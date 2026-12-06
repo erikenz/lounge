@@ -173,6 +173,52 @@ describe("now-playing resolver: identity", () => {
         ?.track.videoId
     ).toBe("kXYiU_JCYtU");
   });
+
+  it("switches after a page reload that swallowed the play event", () => {
+    const resolver = createAnchored();
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+
+    // The reloaded page fetches the new track's player response.
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+
+    // The renderer hooks the element after playback started, so neither `play`
+    // nor `freshStart` ever arrives: only the position and the duration do.
+    resolver.handleVideoEvent(loadedMetadata(185, 3));
+    const effects = resolver.handleVideoEvent({
+      type: "timeupdate",
+      at: 4,
+      currentTime: 0.15,
+      duration: 185,
+      paused: false,
+    });
+
+    const tracks = ofType(effects, "track");
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]?.reason).toBe("duration-match");
+    expect(tracks[0]?.track.videoId).toBe("kXYiU_JCYtU");
+    expect(resolver.getCurrentVideoId()).toBe("kXYiU_JCYtU");
+  });
+
+  it("does not read a paused element at position zero as a fresh start", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+
+    // A page that loads paused carries no evidence that another track started.
+    const effects = resolver.handleVideoEvent({
+      type: "timeupdate",
+      at: 3,
+      currentTime: 0,
+      duration: 185,
+      paused: true,
+    });
+
+    expect(ofType(effects, "track")).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
 });
 
 describe("now-playing resolver: heartbeat authority", () => {

@@ -5,10 +5,13 @@
  * 1. `player/heartbeat` request bodies: plain JSON `{videoId, sequenceNumber}`
  *    reporting audio that is actually playing. Fire ~3s after a skip, then
  *    every ~60s. Used as the authoritative corrector.
- * 2. Fresh start + duration match: on `play` with `currentTime < 1`, match the
- *    video element's duration against recently observed player facts
- *    (|delta| <= 1s). Resolves a skip in well under a second, ignores
- *    prefetches (different durations) and handles repeat-restarts (same track).
+ * 2. Fresh start + duration match: the element starting a track from its very
+ *    beginning (a `play` with `currentTime < 1`, flagged as `freshStart` by the
+ *    renderer — or any event reporting a position inside the first second,
+ *    since a page reload can swallow that `play`). Match the video element's
+ *    duration against recently observed player facts (|delta| <= 1s). Resolves
+ *    a skip in well under a second, ignores prefetches (different durations)
+ *    and handles repeat-restarts (same track).
  * 3. `/next` non-continuation first item: weak anchor, only used when nothing
  *    else is known.
  *
@@ -174,6 +177,36 @@ const toPlaybackPatch = (event: VideoEvent): PlaybackPatch => {
   return patch;
 };
 
+/** Positions below this are "at the start of the track", not "mid-track". */
+const TRACK_START_POSITION_SECONDS = 1;
+
+/**
+ * Whether the element is starting a track from the top.
+ *
+ * The renderer reports `freshStart` as its own message after `play`, but a full
+ * page load (or the re-attach gap that follows an SPA navigation) can drop it:
+ * the element is already playing by the time the renderer hooks it, so neither
+ * `play` nor `freshStart` is ever delivered and the resolver would keep the
+ * previous track forever. A playing element positioned inside the first second
+ * of a track is the same fact, so it is read from any event.
+ *
+ * Events from a paused element are excluded: a page that loads paused is not
+ * evidence that a different track started.
+ */
+const startsFromTop = (event: VideoEvent): boolean => {
+  if (event.freshStart === true) {
+    return true;
+  }
+  if (event.paused === true) {
+    return false;
+  }
+  return (
+    typeof event.currentTime === "number" &&
+    Number.isFinite(event.currentTime) &&
+    event.currentTime < TRACK_START_POSITION_SECONDS
+  );
+};
+
 export const createNowPlayingResolver = (
   options: NowPlayingResolverOptions = {}
 ): NowPlayingResolver => {
@@ -235,7 +268,7 @@ export const createNowPlayingResolver = (
     const effects: ResolverEffect[] = [];
     hooked = true;
     lastEventAt = event.at;
-    if (event.freshStart === true) {
+    if (startsFromTop(event)) {
       awaitingDurationMatch = true;
     }
     if (awaitingDurationMatch && typeof event.duration === "number") {

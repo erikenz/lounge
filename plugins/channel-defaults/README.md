@@ -4,7 +4,7 @@ Remembers a volume per channel and applies it whenever that channel comes up.
 
 ## What it does
 
-- **Component (main process).** Follows track starts. The author of the current track is remembered in `channels` (first-seen order, capped at 50), and if `defaults[author]` exists and differs from the live level by more than 0.001 it is written through the store's writer. The app forwards that write to the page's `<video>` element, so the default takes effect with no UI involved.
+- **Component (main process).** Follows track starts. The author of the current track is remembered in `channels` (first-seen order, capped at 50). A track change to an author with a stored default writes that level immediately through the store's writer, then arms one re-assert for that `videoId`: the next volume change on that same track either differs from the default (a late YouTube restore, or a user change) and the default is written once more, or it already matches and the marker is dropped. That covers both event orderings at the cost of at most one extra write per track start; after the marker is spent, user changes stand. The app forwards each write to the page's `<video>` element, so the default takes effect with no UI involved.
 - The track that is already playing when the plugin is enabled counts as a start, so enabling mid-track has an effect.
 - **Overlay (one window, 280x200).** A frameless, always-on-top panel listing the channels that were played, newest first, each with a number input holding its stored default.
 
@@ -23,4 +23,4 @@ Overlay windows get no preload, so the panel cannot send an edit back to the mai
 
 ## Tests
 
-`pnpm -F @lounge/plugin-channel-defaults test` covers clamping, junk values, `Object.hasOwn` lookups, the played-channel list and its cap, apply/no-op behaviour, the enable-mid-track path, the disposer and the panel HTML.
+`pnpm -F @lounge/plugin-channel-defaults test` covers clamping, junk values, `Object.hasOwn` lookups, the played-channel list and its cap, apply/no-op behaviour, the immediate write plus its single re-assert (both orderings), the enable-mid-track path, the disposer and the panel HTML.

@@ -1,7 +1,12 @@
-import type { Track } from "@lounge/core";
+import type { LoungeStore, Track } from "@lounge/core";
 import { describe, expect, it } from "vitest";
 
-import { readChannels, readDefaults, setChannelDefault } from "./defaults";
+import {
+  readChannels,
+  readDefaults,
+  setChannelDefault,
+  VOLUME_EPSILON,
+} from "./defaults";
 import plugin from "./index";
 import { createTestContext } from "./test-support";
 
@@ -12,6 +17,25 @@ const track = (videoId: string, author: string): Track => ({
   title: `Track ${videoId}`,
   videoId,
 });
+
+/** The video hook's forwarder: one `volumechange` becomes one store write. */
+const reportVolume = (stateStore: LoungeStore, volume: number): void => {
+  const { playback } = stateStore.get();
+  stateStore.update({ playback: { ...playback, volume } });
+};
+
+/** Every level the plugin wrote through the store writer. */
+const recordVolumeWrites = (stateStore: LoungeStore): number[] => {
+  const writes: number[] = [];
+  const { update } = stateStore;
+  stateStore.update = (patch) => {
+    if (patch.playback?.volume !== undefined) {
+      writes.push(patch.playback.volume);
+    }
+    update(patch);
+  };
+  return writes;
+};
 
 describe("channel-defaults definition", () => {
   it("publishes the contract id and a config schema", () => {
@@ -24,15 +48,182 @@ describe("channel-defaults definition", () => {
 });
 
 describe("channel-defaults component", () => {
-  it("applies a channel default when that channel starts", async () => {
+  it("applies the default as soon as the track starts", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+    setChannelDefault(ctx, "Quiet", 0.25);
+
+    const writes = recordVolumeWrites(stateStore);
+    const disposer = plugin.component?.(ctx);
+    stateStore.update({ track: track("one", "Quiet") });
+
+    expect(readChannels(ctx)).toEqual(["Quiet"]);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
+    expect(writes).toEqual([0.25]);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("applies the default when the restore landed before the track change", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+    setChannelDefault(ctx, "Quiet", 0.25);
+
+    const writes = recordVolumeWrites(stateStore);
+    const disposer = plugin.component?.(ctx);
+
+    // The live failure mode: YouTube's restore arrives while the store still
+    // holds the previous (or no) track, so it matches nothing.
+    reportVolume(stateStore, 0.4);
+    stateStore.update({ track: track("one", "Quiet") });
+
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
+    expect(writes).toEqual([0.4, 0.25]);
+
+    // A second restore for the same track is still covered by the re-assert.
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("re-asserts once when the restore lands after the write", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+    setChannelDefault(ctx, "Quiet", 0.25);
+
+    const writes = recordVolumeWrites(stateStore);
+    const disposer = plugin.component?.(ctx);
+    stateStore.update({ track: track("one", "Quiet") });
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
+
+    // The late restore wins against the immediate write, so it is written back.
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
+    expect(writes).toEqual([0.25, 0.4, 0.25]);
+
+    // Marker spent: the echo and any later user change stand.
+    const before = writes.length;
+    reportVolume(stateStore, 0.25);
+    reportVolume(stateStore, 0.9);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.9, 5);
+    expect(writes.length).toBe(before + 2);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("clears the marker when the echo of its own write comes back", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+    setChannelDefault(ctx, "Quiet", 0.25);
+
+    const disposer = plugin.component?.(ctx);
+    stateStore.update({ track: track("one", "Quiet") });
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
+
+    // The video reports its echo with last-bit noise, so the store does notify;
+    // a level already within VOLUME_EPSILON clears the marker without a write.
+    reportVolume(stateStore, 0.25 + VOLUME_EPSILON / 1000);
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.4, 5);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("stomps a user change inside the re-assert window exactly once", async () => {
     const { cleanup, ctx, stateStore } = await createTestContext(plugin);
     setChannelDefault(ctx, "Quiet", 0.25);
 
     const disposer = plugin.component?.(ctx);
     stateStore.update({ track: track("one", "Quiet") });
 
+    // An identical echo is swallowed by the store (same value, no notification),
+    // so the marker is still armed and the first real change is re-asserted.
+    reportVolume(stateStore, 0.25);
+    reportVolume(stateStore, 0.9);
     expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
-    expect(readChannels(ctx)).toEqual(["Quiet"]);
+
+    reportVolume(stateStore, 0.9);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.9, 5);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("never writes when the channel has no default", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+
+    const writes = recordVolumeWrites(stateStore);
+    const disposer = plugin.component?.(ctx);
+    stateStore.update({ track: track("one", "Unknown") });
+
+    expect(writes).toEqual([]);
+    expect(readChannels(ctx)).toEqual(["Unknown"]);
+
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.4, 5);
+    expect(writes).toEqual([0.4]);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("re-arms for the new track when the track changes mid-window", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+    setChannelDefault(ctx, "Quiet", 0.25);
+    setChannelDefault(ctx, "Loud", 0.9);
+
+    const disposer = plugin.component?.(ctx);
+    stateStore.update({ track: track("one", "Quiet") });
+    stateStore.update({ track: track("two", "Loud") });
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.9, 5);
+
+    // The armed level is the new track's, not the one Quiet left behind.
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.9, 5);
+
+    reportVolume(stateStore, 0.5);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.5, 5);
+
+    // A track without a default replaces the marker with nothing.
+    stateStore.update({ track: track("three", "NoDefault") });
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.4, 5);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("keeps the marker across a null track and spends it on the next report", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+    setChannelDefault(ctx, "Quiet", 0.25);
+
+    const disposer = plugin.component?.(ctx);
+    stateStore.update({ track: track("one", "Quiet") });
+
+    // The video is torn down before it reports: track goes null.
+    stateStore.update({ track: null });
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.4, 5);
+
+    // Same track, so no new start; the armed marker still covers its next report.
+    stateStore.update({ track: track("one", "Quiet") });
+    reportVolume(stateStore, 0.35);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
 
     if (typeof disposer === "function") {
       disposer();
@@ -45,9 +236,16 @@ describe("channel-defaults component", () => {
     setChannelDefault(ctx, "Loud", 0.9);
     stateStore.update({ track: track("one", "Loud") });
 
+    const writes = recordVolumeWrites(stateStore);
     const disposer = plugin.component?.(ctx);
 
     expect(stateStore.get().playback.volume).toBeCloseTo(0.9, 5);
+    expect(writes).toEqual([0.9]);
+
+    // Enable-mid-track arms the marker too, so the echo clears it.
+    reportVolume(stateStore, 0.9 + VOLUME_EPSILON / 1000);
+    reportVolume(stateStore, 0.3);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.3, 5);
 
     if (typeof disposer === "function") {
       disposer();
@@ -61,6 +259,11 @@ describe("channel-defaults component", () => {
 
     const disposer = plugin.component?.(ctx);
     stateStore.update({ track: track("one", "Quiet") });
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
+
+    // Marker spent by the re-assert, so the user level stands from here on.
+    reportVolume(stateStore, 0.4);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.25, 5);
 
     const { playback } = stateStore.get();
     stateStore.update({ playback: { ...playback, volume: 0.8 } });
@@ -71,6 +274,7 @@ describe("channel-defaults component", () => {
       disposer();
     }
     stateStore.update({ track: track("two", "Quiet") });
+    reportVolume(stateStore, 0.8);
     expect(stateStore.get().playback.volume).toBeCloseTo(0.8, 5);
 
     await cleanup();

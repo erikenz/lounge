@@ -95,17 +95,37 @@ const overlayWindowOptions = (
   },
 });
 
-/** Adapts a real `BrowserWindow` to the slice the kit drives. */
+/**
+ * Adapts a real `BrowserWindow` to the slice the kit drives.
+ *
+ * A window the app already closed (or whose renderer is gone) is not an error:
+ * teardown runs after Electron may have destroyed windows on the quit path, and
+ * touching a destroyed window throws. Both `close` and `focus` are therefore
+ * gated, so one dead overlay can never abort the rest of teardown.
+ */
 const toOverlayWindow = (options: OverlayWindowOptions): OverlayWindowLike => {
   const window = new BrowserWindow(overlayWindowOptions(options));
+  const isGone = (): boolean =>
+    window.isDestroyed() || window.webContents.isDestroyed();
 
   return {
-    close: () => window.close(),
-    focus: () => window.focus(),
+    close: () => {
+      if (!isGone()) {
+        window.close();
+      }
+    },
+    focus: () => {
+      if (!isGone()) {
+        window.focus();
+      }
+    },
     loadURL: (url) => window.loadURL(url),
     webContents: {
-      setWindowOpenHandler: (handler) =>
-        window.webContents.setWindowOpenHandler(handler),
+      setWindowOpenHandler: (handler) => {
+        if (!isGone()) {
+          window.webContents.setWindowOpenHandler(handler);
+        }
+      },
     },
   };
 };
@@ -283,15 +303,10 @@ export const enablePersistedPlugins = async (
  * remaining overlay.
  */
 export const disposePluginRuntime = (runtime: PluginRuntime): void => {
-  for (const id of runtime.enabled().toReversed()) {
-    try {
-      runtime.disable(id);
-      console.info(`[lounge-music] plugin disabled: ${id}`);
-    } catch (error: unknown) {
-      console.warn(`[lounge-music] plugin disable failed: ${id}`, error);
-    }
-  }
-
+  // Deliberately NOT disabling each plugin: `disable` removes the id from the
+  // persisted enable list, and shutdown must preserve the user's selection.
+  // `dispose` tears down components, overlays and contexts without touching
+  // the list.
   try {
     runtime.dispose();
   } catch (error: unknown) {

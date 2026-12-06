@@ -51,6 +51,12 @@ const DEFAULT_HEIGHT = 800;
 const MIN_WIDTH = 800;
 const MIN_HEIGHT = 600;
 const GEOMETRY_DEBOUNCE_MS = 400;
+/**
+ * Hard ceiling on the graceful quit. A renderer can veto a window close and a
+ * close queued behind a page load may never run at all, so the quit is never
+ * trusted to finish on its own; past this the process exits regardless.
+ */
+const FORCE_EXIT_TIMEOUT_MS = 4000;
 /** Env flags (documented in the README section of the task, not user facing). */
 const RECORD_FIXTURES_ENV = "LOUNGE_RECORD_FIXTURES";
 const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
@@ -66,6 +72,8 @@ let activeCore: IntegrationCore | undefined;
 let configStore: ConfigStore | undefined;
 let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
 let shuttingDown = false;
+/** Pending geometry persist; set while the music window can still be read. */
+let flushGeometry: (() => void) | undefined;
 
 /** Only same-origin music.youtube.com targets are ever loaded on request. */
 const toMusicUrl = (candidate: string): string | undefined => {
@@ -88,17 +96,36 @@ const loadInWindow = async (
   }
 };
 
-const debounce = (task: () => void, delayMs: number): (() => void) => {
+interface Debounced {
+  /** Runs the task after the delay, restarting the timer when called again. */
+  readonly schedule: () => void;
+  /** Runs a pending task right now instead of waiting for the timer. */
+  readonly flush: () => void;
+}
+
+const debounce = (task: () => void, delayMs: number): Debounced => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return () => {
+  const cancel = (): void => {
     if (timer !== undefined) {
       clearTimeout(timer);
+      timer = undefined;
     }
+  };
+  const schedule = (): void => {
+    cancel();
     timer = setTimeout(() => {
       timer = undefined;
       task();
     }, delayMs);
   };
+  const flush = (): void => {
+    if (timer === undefined) {
+      return;
+    }
+    cancel();
+    task();
+  };
+  return { flush, schedule };
 };
 
 const windowOptionsFrom = (
@@ -145,6 +172,18 @@ const createMainWindow = (geometry: WindowState): BrowserWindow => {
       void loadInWindow(window, target);
     }
     return { action: "deny" };
+  });
+
+  // The page installs a `beforeunload` guard once the player is live, and that
+  // guard can veto a window close. A user-initiated close may still be vetoed,
+  // but a close the app itself started must not be: a vetoed quit leaves the
+  // process alive with the plugin runtime and the config store already disposed.
+  window.webContents.on("will-prevent-unload", (event) => {
+    if (!shuttingDown) {
+      return;
+    }
+    console.info("[lounge-music] ignoring page unload veto during shutdown");
+    event.preventDefault();
   });
 
   window.once("ready-to-show", () => {
@@ -333,17 +372,21 @@ const bootstrap = async (): Promise<void> => {
     });
     broadcastSnapshot(bridge, core.store.get());
 
-    const persist = debounce(() => {
+    const geometry = debounce(() => {
       if (configStore) {
         persistWindowState(mainWindow, configStore);
       }
     }, GEOMETRY_DEBOUNCE_MS);
-    mainWindow.on("resize", persist);
-    mainWindow.on("move", persist);
+    flushGeometry = geometry.flush;
+    mainWindow.on("resize", geometry.schedule);
+    mainWindow.on("move", geometry.schedule);
     mainWindow.on("close", () => {
+      // Closing is the last moment the geometry can be read, so the pending
+      // debounce is flushed instead of racing it.
       if (configStore) {
         persistWindowState(mainWindow, configStore);
       }
+      flushGeometry = undefined;
     });
 
     startFixtureRecording(core, process.env[RECORD_FIXTURES_ENV]);
@@ -365,7 +408,7 @@ const bootstrap = async (): Promise<void> => {
     }
 
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
         void loadInWindow(
           createMainWindow(configStore?.get("window") ?? {}),
           MUSIC_URL
@@ -383,6 +426,9 @@ const shutdown = async (): Promise<void> => {
     return;
   }
   shuttingDown = true;
+  // Before anything is torn down: the window is still alive here, the store is
+  // still writable, and this is the last moment the geometry can be recorded.
+  flushGeometry?.();
   if (pluginRuntime !== undefined) {
     disposePluginRuntime(pluginRuntime);
     pluginRuntime = undefined;
@@ -397,6 +443,15 @@ const shutdown = async (): Promise<void> => {
   } catch (error: unknown) {
     console.error("[lounge-music] config flush failed", error);
   }
+  // Dropped, not just flushed: a timer or a last video event may still fire and
+  // must not write to a closed store.
+  configStore = undefined;
+  // The quit below can still be swallowed (a vetoed close, a close queued
+  // behind a page load). Never let that leave a zombie holding no services.
+  setTimeout(() => {
+    console.warn("[lounge-music] quit did not complete; forcing exit");
+    app.exit(0);
+  }, FORCE_EXIT_TIMEOUT_MS).unref();
   app.quit();
 };
 
@@ -409,11 +464,13 @@ app.on("before-quit", (event) => {
   if (shuttingDown) {
     return;
   }
+  console.info("[lounge-music] before-quit: starting shutdown");
   event.preventDefault();
   void shutdown();
 });
 
 app.on("window-all-closed", () => {
+  console.info("[lounge-music] window-all-closed");
   if (process.platform !== "darwin") {
     app.quit();
   }

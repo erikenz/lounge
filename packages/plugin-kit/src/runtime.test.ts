@@ -267,6 +267,25 @@ describe("plugin runtime", () => {
     expect(await codeOf(() => runtime.enable("clock"))).toBe("disposed");
   });
 
+  it("dispose is idempotent: a second call tears nothing down twice", async () => {
+    const { fake, runtime } = await setup([
+      {
+        component: (ctx) => {
+          ctx.overlay("panel", { height: 100, width: 200 });
+        },
+        id: "panel-plugin",
+        name: "Panel plugin",
+      },
+    ]);
+
+    await runtime.enable("panel-plugin");
+    runtime.dispose();
+    runtime.dispose();
+
+    expect(fake.windows().map((window) => window.closeCount())).toEqual([1]);
+    expect(runtime.enabled()).toEqual([]);
+  });
+
   it("rolls back when a component throws", async () => {
     const { fake, runtime, store } = await setup([
       {
