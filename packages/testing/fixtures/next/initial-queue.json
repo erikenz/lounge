@@ -16,10 +16,10 @@
                             "playlistPanelVideoRenderer": {
                               "videoId": "dQw4w9WgXcQ",
                               "title": {
-                                "runs": [{ "text": "Never Gonna Give You Up" }]
+                                "runs": [{ "text": "Sample Song 1" }]
                               },
                               "longBylineText": {
-                                "runs": [{ "text": "Rick Astley" }]
+                                "runs": [{ "text": "Example Artist 1" }]
                               },
                               "lengthSeconds": 213,
                               "selected": true,
@@ -42,9 +42,11 @@
                               "primaryRenderer": {
                                 "playlistPanelVideoRenderer": {
                                   "videoId": "kXYiU_JCYtU",
-                                  "title": { "runs": [{ "text": "Numb" }] },
+                                  "title": {
+                                    "runs": [{ "text": "Sample Song 2" }]
+                                  },
                                   "shortBylineText": {
-                                    "runs": [{ "text": "Linkin Park" }]
+                                    "runs": [{ "text": "Example Artist 2" }]
                                   },
                                   "lengthText": {
                                     "runs": [{ "text": "3:05" }]
@@ -66,7 +68,9 @@
                                     "playlistPanelVideoRenderer": {
                                       "videoId": "counterpartRemix",
                                       "title": {
-                                        "runs": [{ "text": "Numb (remix)" }]
+                                        "runs": [
+                                          { "text": "Sample Song 2 (remix)" }
+                                        ]
                                       },
                                       "lengthText": {
                                         "runs": [{ "text": "3:22" }]
@@ -80,9 +84,11 @@
                           {
                             "playlistPanelVideoRenderer": {
                               "videoId": "kJQP7kiw5Fk",
-                              "title": { "runs": [{ "text": "Despacito" }] },
+                              "title": {
+                                "runs": [{ "text": "Sample Song 3" }]
+                              },
                               "shortBylineText": {
-                                "runs": [{ "text": "Luis Fonsi" }]
+                                "runs": [{ "text": "Example Artist 3" }]
                               },
                               "lengthSeconds": "281",
                               "thumbnail": {

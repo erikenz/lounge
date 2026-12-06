@@ -16,10 +16,10 @@ describe("parseBrowseLyrics", () => {
       return;
     }
     expect(parsed.lines).toEqual([
-      { text: "We're no strangers to love", startTimeMs: 0 },
-      { text: "You know the rules and so do I", startTimeMs: 4200 },
+      { text: "Sample lyric line one", startTimeMs: 0 },
+      { text: "Sample lyric line two", startTimeMs: 4200 },
       {
-        text: "A full commitment's what I'm thinking of",
+        text: "Sample lyric line three",
         startTimeMs: 9000,
       },
     ]);

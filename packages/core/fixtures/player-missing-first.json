@@ -10,13 +10,13 @@
           {
             "videoDetails": {
               "videoId": "kJQP7kiw5Fk",
-              "title": "Despacito",
+              "title": "Sample Song 3",
               "lengthSeconds": "281",
-              "author": "Luis Fonsi",
+              "author": "Example Artist 3",
               "thumbnail": {
                 "thumbnails": [
                   {
-                    "url": "https://lh3.example/despacito.jpg",
+                    "url": "https://lh3.example/song-3.jpg",
                     "width": 336,
                     "height": 188
                   }

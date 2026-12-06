@@ -7,8 +7,8 @@
             "primaryRenderer": {
               "playlistPanelVideoRenderer": {
                 "videoId": "fJ9rUzIMcZQ",
-                "title": { "runs": [{ "text": "Bohemian Rhapsody" }] },
-                "longBylineText": { "runs": [{ "text": "Queen" }] },
+                "title": { "runs": [{ "text": "Sample Song 4" }] },
+                "longBylineText": { "runs": [{ "text": "Example Artist 4" }] },
                 "lengthSeconds": 355,
                 "thumbnail": {
                   "thumbnails": [
@@ -27,7 +27,7 @@
                   "playlistPanelVideoRenderer": {
                     "videoId": "counterpartLive",
                     "title": {
-                      "runs": [{ "text": "Bohemian Rhapsody (live)" }]
+                      "runs": [{ "text": "Sample Song 4 (live)" }]
                     },
                     "lengthText": { "runs": [{ "text": "4:01" }] }
                   }
@@ -39,8 +39,8 @@
         {
           "playlistPanelVideoRenderer": {
             "videoId": "dQw4w9WgXcQ",
-            "title": { "runs": [{ "text": "Never Gonna Give You Up" }] },
-            "shortBylineText": { "runs": [{ "text": "Rick Astley" }] },
+            "title": { "runs": [{ "text": "Sample Song 1" }] },
+            "shortBylineText": { "runs": [{ "text": "Example Artist 1" }] },
             "lengthSeconds": 213
           }
         }

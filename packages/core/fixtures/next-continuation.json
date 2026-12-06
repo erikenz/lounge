@@ -7,8 +7,8 @@
             "primaryRenderer": {
               "playlistPanelVideoRenderer": {
                 "videoId": "fJ9rUzIMcZQ",
-                "title": { "runs": [{ "text": "Bohemian Rhapsody" }] },
-                "longBylineText": { "runs": [{ "text": "Queen" }] },
+                "title": { "runs": [{ "text": "Sample Song 4" }] },
+                "longBylineText": { "runs": [{ "text": "Example Artist 4" }] },
                 "lengthSeconds": 355
               }
             },
@@ -17,7 +17,7 @@
                 "counterpartRenderer": {
                   "playlistPanelVideoRenderer": {
                     "videoId": "unused-counterpart",
-                    "title": { "runs": [{ "text": "Counterpart" }] }
+                    "title": { "runs": [{ "text": "Sample Song 9" }] }
                   }
                 }
               }
@@ -27,15 +27,15 @@
         {
           "playlistPanelVideoRenderer": {
             "videoId": "9bZkp7q19f0",
-            "title": { "simpleText": "Gangnam Style" },
-            "shortBylineText": { "runs": [{ "text": "PSY" }] },
+            "title": { "simpleText": "Sample Song 6" },
+            "shortBylineText": { "runs": [{ "text": "Example Artist 6" }] },
             "lengthText": { "runs": [{ "text": "4:13" }] }
           }
         },
         {
           "playlistPanelVideoRenderer": {
             "videoId": "fJ9rUzIMcZQ",
-            "title": { "runs": [{ "text": "Bohemian Rhapsody (duplicate)" }] },
+            "title": { "runs": [{ "text": "Sample Song 4 (duplicate)" }] },
             "lengthSeconds": 355
           }
         }

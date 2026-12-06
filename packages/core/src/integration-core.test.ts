@@ -61,7 +61,7 @@ describe("integration core", () => {
 
     const state = core.store.get();
     expect(state.track?.videoId).toBe("dQw4w9WgXcQ");
-    expect(state.track?.title).toBe("Never Gonna Give You Up");
+    expect(state.track?.title).toBe("Sample Song 1");
     expect(state.queue).toHaveLength(3);
     expect(state.playability).toEqual({ status: "OK", reason: null });
     const { lyrics } = state;
@@ -89,8 +89,8 @@ describe("integration core", () => {
     deliver(fake, "player-2", PLAYER_URL, {
       videoDetails: {
         videoId: "kXYiU_JCYtU",
-        title: "Numb",
-        author: "Linkin Park",
+        title: "Sample Song 2",
+        author: "Example Artist 2",
         lengthSeconds: 185,
       },
     });

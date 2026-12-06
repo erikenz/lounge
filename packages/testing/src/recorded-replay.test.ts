@@ -1,12 +1,16 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
   createNowPlayingResolver,
+  deepFindAll,
+  isRecord,
+  NO_LYRICS,
   parseBrowseLyrics,
   parseNext,
   parsePlayer,
+  readText,
 } from "@lounge/core";
 import type { JsonValue } from "@lounge/core";
 import { describe, expect, it } from "vitest";
@@ -14,7 +18,8 @@ import { describe, expect, it } from "vitest";
 import { networkRequest, networkResponse } from "./support/network-events";
 
 /**
- * Replay of REAL, redacted YouTube Music traffic.
+ * Replay of REAL, redacted YouTube Music traffic. Expectations are derived
+ * from the recording, never from the titles or artists it happens to contain.
  *
  * `fixtures/recorded/` holds a session captured in filename order
  * (`<timestamp>-<endpoint>-<n>.json`), so replaying it in that order reproduces
@@ -36,6 +41,13 @@ const RECORDED_DIRECTORY = fileURLToPath(
   new URL("../fixtures/recorded/", import.meta.url)
 );
 
+/**
+ * Recorded traffic is real personal session data: it is gitignored and exists
+ * only on machines where someone ran the fixture recorder. Without it, these
+ * tests skip — the committed suite must never depend on local recordings.
+ */
+const HAS_RECORDED_FIXTURES = existsSync(RECORDED_DIRECTORY);
+
 const ENDPOINT_PATTERN =
   /-(?<endpoint>browse|heartbeat|next|player)-\d+\.json$/u;
 
@@ -53,6 +65,9 @@ const endpointFromFileName = (file: string): RecordedEndpoint => {
 };
 
 const loadRecorded = (): readonly RecordedFixture[] =>
+  HAS_RECORDED_FIXTURES ? buildRecorded() : [];
+
+const buildRecorded = (): readonly RecordedFixture[] =>
   readdirSync(RECORDED_DIRECTORY)
     .filter((file) => file.endsWith(".json"))
     .toSorted()
@@ -74,6 +89,15 @@ const nonEmptyNext = recorded.filter((fixture) => {
     parseNext(fixture.responseJson ?? null, fixture.url).queueItems.length > 0
   );
 });
+
+const descriptionShelves = (fixture: RecordedFixture): readonly unknown[] =>
+  deepFindAll(fixture.responseJson ?? null, "musicDescriptionShelfRenderer");
+
+/** True when a description shelf attributes its content ("Source: ..."). */
+const attributesSource = (fixture: RecordedFixture): boolean =>
+  descriptionShelves(fixture).some(
+    (shelf) => isRecord(shelf) && readText(shelf["footer"]).length > 0
+  );
 
 /** Replays the whole recording and returns the resolver plus what was seen. */
 const replaySession = () => {
@@ -134,7 +158,7 @@ const replaySession = () => {
   return { emptyNextEffects, lastPlayedVideoId, resolver };
 };
 
-describe("recorded real-traffic replay", () => {
+describe.skipIf(!HAS_RECORDED_FIXTURES)("recorded real-traffic replay", () => {
   it("loads the recorded session in filename order", () => {
     expect(recorded.length).toBeGreaterThan(20);
     expect(recorded.map((fixture) => fixture.file)).toEqual(
@@ -181,48 +205,52 @@ describe("recorded real-traffic replay", () => {
   });
 });
 
-describe("recorded browse shelves", () => {
+describe.skipIf(!HAS_RECORDED_FIXTURES)("recorded browse shelves", () => {
   const browseFiles = recorded.filter(
     (fixture) => fixture.endpoint === "browse"
   );
 
-  it("parses the real lyrics shelf as static lyrics", () => {
-    const lyricsFile = browseFiles.find((fixture) =>
-      fixture.file.endsWith("-browse-7.json")
+  // Every expectation below is derived from the recording itself: no title,
+  // artist or lyric line from the captured session is ever named in this file.
+  it("parses recorded lyrics shelves as static lyrics", () => {
+    const withLyrics = browseFiles.filter(
+      (fixture) =>
+        parseBrowseLyrics(fixture.responseJson ?? null).kind === "static"
     );
-    expect(lyricsFile).toBeDefined();
+    expect(withLyrics.length).toBeGreaterThan(0);
 
-    const parsed = parseBrowseLyrics(lyricsFile?.responseJson ?? null);
-    expect(parsed.kind).toBe("static");
-    if (parsed.kind !== "static") {
-      return;
+    for (const fixture of withLyrics) {
+      const parsed = parseBrowseLyrics(fixture.responseJson ?? null);
+      expect(parsed.kind, fixture.file).toBe("static");
+      if (parsed.kind !== "static") {
+        continue;
+      }
+      // Real lyric prose, not a shelf heading or a one-line editorial blurb.
+      expect(parsed.lyrics.text.length, fixture.file).toBeGreaterThan(50);
     }
-    expect(parsed.lyrics.text).toContain("Houdini");
   });
 
-  it("rejects editorial description shelves as no lyrics", () => {
-    const editorial = browseFiles.filter((fixture) =>
-      fixture.file.endsWith("-browse-4.json")
+  it("rejects description shelves that carry no source footer", () => {
+    const editorial = browseFiles.filter(
+      (fixture) =>
+        descriptionShelves(fixture).length > 0 && !attributesSource(fixture)
     );
-    expect(editorial).toHaveLength(1);
+    expect(editorial.length).toBeGreaterThan(0);
 
     for (const fixture of editorial) {
       expect(
         parseBrowseLyrics(fixture.responseJson ?? null),
         fixture.file
-      ).toEqual({ kind: "none" });
+      ).toEqual(NO_LYRICS);
     }
   });
 
-  it("treats every recorded browse response except the lyrics shelf as none", () => {
+  it("reads a shelf as lyrics exactly when it attributes its source", () => {
     for (const fixture of browseFiles) {
-      if (fixture.file.endsWith("-browse-7.json")) {
-        continue;
-      }
-      expect(
-        parseBrowseLyrics(fixture.responseJson ?? null),
-        fixture.file
-      ).toEqual({ kind: "none" });
+      const parsed = parseBrowseLyrics(fixture.responseJson ?? null);
+      expect(parsed.kind === "static", fixture.file).toBe(
+        attributesSource(fixture)
+      );
     }
   });
 });

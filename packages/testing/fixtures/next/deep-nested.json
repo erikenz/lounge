@@ -14,10 +14,10 @@
                           "playlistPanelVideoRenderer": {
                             "videoId": "5NV6Rdv1a3I",
                             "title": {
-                              "runs": [{ "text": "Wake Me Up" }]
+                              "runs": [{ "text": "Sample Song 7" }]
                             },
                             "longBylineText": {
-                              "runs": [{ "text": "Avicii" }]
+                              "runs": [{ "text": "Example Artist 7" }]
                             },
                             "lengthSeconds": "248",
                             "thumbnail": {
@@ -37,7 +37,7 @@
                               "playlistPanelVideoRenderer": {
                                 "videoId": "counterpartDeep",
                                 "title": {
-                                  "runs": [{ "text": "Wake Me Up (radio)" }]
+                                  "runs": [{ "text": "Sample Song 7 (radio)" }]
                                 },
                                 "lengthText": { "runs": [{ "text": "4:09" }] }
                               }
@@ -49,9 +49,9 @@
                     {
                       "playlistPanelVideoRenderer": {
                         "videoId": "7wtfhZwyrcc",
-                        "title": { "simpleText": "Believer" },
+                        "title": { "simpleText": "Sample Song 8" },
                         "shortBylineText": {
-                          "runs": [{ "text": "Imagine Dragons" }]
+                          "runs": [{ "text": "Example Artist 8" }]
                         },
                         "lengthText": { "runs": [{ "text": "3:24" }] }
                       }

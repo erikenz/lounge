@@ -8,7 +8,7 @@ import { parseNext } from "./parse-next";
 const INITIAL_URL =
   "https://music.youtube.com/youtubei/v1/next?prettyPrint=false";
 const CONTINUATION_URL =
-  "https://music.youtube.com/youtubei/v1/next?prettyPrint=false&continuation=4qmFsgJNEhhVZ2t4aA";
+  "https://music.youtube.com/youtubei/v1/next?prettyPrint=false&continuation=SYNTHETIC_TEST_CONTINUATION_TOKEN";
 
 describe("parseNext", () => {
   it("reads queue items from playlistPanelVideoRenderer entries", () => {
@@ -22,12 +22,12 @@ describe("parseNext", () => {
     ]);
     expect(parsed.queueItems[0]).toEqual({
       videoId: "dQw4w9WgXcQ",
-      title: "Never Gonna Give You Up",
-      author: "Rick Astley",
+      title: "Sample Song 1",
+      author: "Example Artist 1",
       lengthSeconds: 213,
       thumbnails: [
         {
-          url: "https://lh3.example/rick-60.jpg",
+          url: "https://lh3.example/song-1-60.jpg",
           width: 60,
           height: 60,
         },
@@ -45,7 +45,7 @@ describe("parseNext", () => {
       "fJ9rUzIMcZQ",
       "9bZkp7q19f0",
     ]);
-    expect(parsed.queueItems[1]?.title).toBe("Gangnam Style");
+    expect(parsed.queueItems[1]?.title).toBe("Sample Song 6");
     expect(parsed.queueItems[1]?.lengthSeconds).toBe(253);
   });
 
@@ -55,8 +55,8 @@ describe("parseNext", () => {
     expect(parsed.queueItems).toHaveLength(1);
     expect(parsed.queueItems[0]).toEqual({
       videoId: "y6120QOlsfU",
-      title: "Sandstorm",
-      author: "Darude",
+      title: "Sample Song 5",
+      author: "Example Artist 5",
       lengthSeconds: 3723,
       thumbnails: [],
     });

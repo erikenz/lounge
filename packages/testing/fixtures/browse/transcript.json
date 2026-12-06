@@ -15,7 +15,7 @@
                           "startMs": "0",
                           "endMs": "3120",
                           "snippet": {
-                            "runs": [{ "text": "We're no strangers to love" }]
+                            "runs": [{ "text": "Sample lyric line one" }]
                           }
                         }
                       },
@@ -24,9 +24,7 @@
                           "startMs": "4200",
                           "endMs": "8010",
                           "snippet": {
-                            "runs": [
-                              { "text": "You know the rules and so do I" }
-                            ]
+                            "runs": [{ "text": "Sample lyric line two" }]
                           }
                         }
                       }

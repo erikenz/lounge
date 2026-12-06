@@ -331,7 +331,7 @@ describe("now-playing resolver: lyrics", () => {
       return;
     }
     expect(lyrics.lines[0]).toEqual({
-      text: "We're no strangers to love",
+      text: "Sample lyric line one",
       startTimeMs: 0,
     });
     expect(

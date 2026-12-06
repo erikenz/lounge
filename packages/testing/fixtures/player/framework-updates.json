@@ -56,8 +56,8 @@
             "musicQueueItemRenderer": {
               "playlistPanelVideoRenderer": {
                 "videoId": "kXYiU_JCYtU",
-                "title": { "runs": [{ "text": "Numb" }] },
-                "longBylineText": { "runs": [{ "text": "Linkin Park" }] },
+                "title": { "runs": [{ "text": "Sample Song 2" }] },
+                "longBylineText": { "runs": [{ "text": "Example Artist 2" }] },
                 "lengthText": { "runs": [{ "text": "3:05" }] }
               }
             }
@@ -73,9 +73,9 @@
     },
     "videoDetails": {
       "videoId": "kXYiU_JCYtU",
-      "title": "Numb",
+      "title": "Sample Song 2",
       "lengthSeconds": "185",
-      "author": "Linkin Park",
+      "author": "Example Artist 2",
       "isLiveContent": false,
       "thumbnail": {
         "thumbnails": [

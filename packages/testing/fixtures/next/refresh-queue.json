@@ -14,9 +14,11 @@
                           {
                             "playlistPanelVideoRenderer": {
                               "videoId": "y6120QOlsfU",
-                              "title": { "runs": [{ "text": "Sandstorm" }] },
+                              "title": {
+                                "runs": [{ "text": "Sample Song 5" }]
+                              },
                               "longBylineText": {
-                                "runs": [{ "text": "Darude" }]
+                                "runs": [{ "text": "Example Artist 5" }]
                               },
                               "lengthText": { "runs": [{ "text": "2:46" }] }
                             }
@@ -25,10 +27,10 @@
                             "playlistPanelVideoRenderer": {
                               "videoId": "9bZkp7q19f0",
                               "title": {
-                                "runs": [{ "text": "Gangnam Style" }]
+                                "runs": [{ "text": "Sample Song 6" }]
                               },
                               "shortBylineText": {
-                                "runs": [{ "text": "PSY" }]
+                                "runs": [{ "text": "Example Artist 6" }]
                               },
                               "lengthText": { "runs": [{ "text": "4:13" }] }
                             }

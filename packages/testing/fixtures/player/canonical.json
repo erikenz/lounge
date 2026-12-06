@@ -6,7 +6,7 @@
         "service": "GFEEDBACK",
         "params": [
           { "key": "is_sonic", "value": "false" },
-          { "key": "browse_id", "value": "UCuAXFkgsw1L7xaCfnd5JJOw" }
+          { "key": "browse_id", "value": "UCexampleChannel1" }
         ]
       },
       {
@@ -23,12 +23,12 @@
   "playerResponse": {
     "videoDetails": {
       "videoId": "dQw4w9WgXcQ",
-      "title": "Never Gonna Give You Up",
+      "title": "Sample Song 1",
       "lengthSeconds": 213,
-      "author": "Rick Astley",
-      "channelId": "UCuAXFkgsw1L7xaCfnd5JJOw",
+      "author": "Example Artist 1",
+      "channelId": "UCexampleChannel1",
       "isLiveContent": false,
-      "keywords": ["rick astley", "never gonna give you up", "rickroll"],
+      "keywords": ["example artist 1", "sample song 1", "example"],
       "thumbnail": {
         "thumbnails": [
           {

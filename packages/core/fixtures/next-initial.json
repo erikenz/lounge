@@ -15,17 +15,17 @@
                             "playlistPanelVideoRenderer": {
                               "videoId": "dQw4w9WgXcQ",
                               "title": {
-                                "runs": [{ "text": "Never Gonna Give You Up" }]
+                                "runs": [{ "text": "Sample Song 1" }]
                               },
                               "longBylineText": {
-                                "runs": [{ "text": "Rick Astley" }]
+                                "runs": [{ "text": "Example Artist 1" }]
                               },
                               "lengthSeconds": 213,
                               "selected": true,
                               "thumbnail": {
                                 "thumbnails": [
                                   {
-                                    "url": "https://lh3.example/rick-60.jpg",
+                                    "url": "https://lh3.example/song-1-60.jpg",
                                     "width": 60,
                                     "height": 60
                                   }
@@ -39,9 +39,11 @@
                           {
                             "playlistPanelVideoRenderer": {
                               "videoId": "kXYiU_JCYtU",
-                              "title": { "runs": [{ "text": "Numb" }] },
+                              "title": {
+                                "runs": [{ "text": "Sample Song 2" }]
+                              },
                               "shortBylineText": {
-                                "runs": [{ "text": "Linkin Park" }]
+                                "runs": [{ "text": "Example Artist 2" }]
                               },
                               "lengthText": { "runs": [{ "text": "3:05" }] }
                             }
@@ -49,9 +51,11 @@
                           {
                             "playlistPanelVideoRenderer": {
                               "videoId": "kJQP7kiw5Fk",
-                              "title": { "runs": [{ "text": "Despacito" }] },
+                              "title": {
+                                "runs": [{ "text": "Sample Song 3" }]
+                              },
                               "shortBylineText": {
-                                "runs": [{ "text": "Luis Fonsi" }]
+                                "runs": [{ "text": "Example Artist 3" }]
                               },
                               "lengthSeconds": "281"
                             }

@@ -5,3 +5,6 @@ out/
 *.tsbuildinfo
 coverage/
 .DS_Store
+
+# Real recorded traffic is personal session data - local only, never committed.
+packages/testing/fixtures/recorded/

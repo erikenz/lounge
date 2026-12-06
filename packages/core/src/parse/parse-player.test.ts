@@ -12,13 +12,13 @@ describe("parsePlayer", () => {
 
     expect(info).not.toBeNull();
     expect(info?.videoId).toBe("dQw4w9WgXcQ");
-    expect(info?.title).toBe("Never Gonna Give You Up");
-    expect(info?.author).toBe("Rick Astley");
+    expect(info?.title).toBe("Sample Song 1");
+    expect(info?.author).toBe("Example Artist 1");
     expect(info?.lengthSeconds).toBe(213);
     expect(info?.playabilityStatus).toEqual({ status: "OK", reason: null });
     expect(info?.thumbnails).toHaveLength(2);
     expect(info?.thumbnails[1]).toEqual({
-      url: "https://lh3.example/rick-large.jpg",
+      url: "https://lh3.example/song-1-large.jpg",
       width: 720,
       height: 720,
     });

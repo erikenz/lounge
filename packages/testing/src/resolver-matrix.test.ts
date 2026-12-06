@@ -56,7 +56,7 @@ describe("queue anchor (weakest authority)", () => {
 
     const state = harness.state();
     expect(state.track?.videoId).toBe(CANONICAL_ID);
-    expect(state.track?.title).toBe("Never Gonna Give You Up");
+    expect(state.track?.title).toBe("Sample Song 1");
     expect(state.track?.lengthSeconds).toBe(213);
     // The wrapper's counterpart renderer is offered in a row menu, not queued.
     expect(state.queue.map((item) => item.videoId)).toEqual([
@@ -125,7 +125,7 @@ describe("player responses are facts, never now playing", () => {
     });
     expect(harness.state().track?.videoId).toBe(CANONICAL_ID);
 
-    // The prefetch advertises 999s, the real Despacito plays 281s.
+    // The prefetch advertises 999s, the actual playback is 281s.
     harness.emitVideo({
       at: 2000,
       currentTime: 0,
@@ -182,7 +182,7 @@ describe("skip detection (fresh start + duration match)", () => {
 
     const state = harness.state();
     expect(state.track?.videoId).toBe(SECOND_ID);
-    expect(state.track?.title).toBe("Numb");
+    expect(state.track?.title).toBe("Sample Song 2");
   });
 
   it("does not switch when a fresh start matches the current track (skip back)", () => {
@@ -321,7 +321,7 @@ describe("heartbeat correction (strongest authority)", () => {
 
     const state = harness.state();
     expect(state.track?.videoId).toBe("fJ9rUzIMcZQ");
-    expect(state.track?.title).toBe("Bohemian Rhapsody");
+    expect(state.track?.title).toBe("Sample Song 4");
   });
 
   it("ignores a heartbeat for a video known to neither facts nor queue", () => {

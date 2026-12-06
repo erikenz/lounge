@@ -11,19 +11,19 @@
   "playerResponse": {
     "videoDetails": {
       "videoId": "dQw4w9WgXcQ",
-      "title": "Never Gonna Give You Up",
+      "title": "Sample Song 1",
       "lengthSeconds": "213",
-      "author": "Rick Astley",
+      "author": "Example Artist 1",
       "isLiveContent": false,
       "thumbnail": {
         "thumbnails": [
           {
-            "url": "https://lh3.example/rick-small.jpg",
+            "url": "https://lh3.example/song-1-small.jpg",
             "width": 120,
             "height": 120
           },
           {
-            "url": "https://lh3.example/rick-large.jpg",
+            "url": "https://lh3.example/song-1-large.jpg",
             "width": 720,
             "height": 720
           }

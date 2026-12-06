@@ -56,7 +56,7 @@ describe("fixture library", () => {
       // The first `videoDetails` in the tree has no videoId and must be skipped.
       expect(info?.videoId).toBe("kXYiU_JCYtU");
       expect(info?.lengthSeconds).toBe(185);
-      expect(info?.title).toBe("Numb");
+      expect(info?.title).toBe("Sample Song 2");
       expect(info?.playabilityStatus?.status).toBe("UNPLAYABLE");
     });
 
