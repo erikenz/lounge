@@ -1,0 +1,92 @@
+/**
+ * Lyrics parser.
+ *
+ * Current YouTube Music delivers lyrics inside `browse` responses, not through
+ * `get_lyrics`; both endpoints are routed here so either shape works.
+ */
+
+import { deepFind, deepFindAll, deepFindRecord } from "../deep-find";
+import { isRecord, readNumber, readString, readText } from "../json";
+import type { JsonValue } from "../json";
+import type { StaticLyrics, TimedLyric } from "../types";
+
+export type ParsedLyrics =
+  | { readonly kind: "timed"; readonly lines: readonly TimedLyric[] }
+  | { readonly kind: "static"; readonly lyrics: StaticLyrics }
+  | { readonly kind: "none" };
+
+export const NO_LYRICS: ParsedLyrics = { kind: "none" };
+
+const toTimedLine = (value: unknown): TimedLyric | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const text = readString(value, "text") ?? readText(value["text"]);
+  const rawStartMs = readNumber(value, "startTimeMs");
+  // The wire contract (see @lounge/ipc lyricsSchema) requires non-negative
+  // integer start times; junk timestamps never make a lyric line.
+  if (
+    !text ||
+    rawStartMs === null ||
+    !Number.isFinite(rawStartMs) ||
+    rawStartMs < 0
+  ) {
+    return null;
+  }
+  const startTimeMs = Math.round(rawStartMs);
+  return { text, startTimeMs };
+};
+
+const collectFromMatch = (match: unknown, lines: TimedLyric[]): void => {
+  const entries = Array.isArray(match) ? match : [match];
+  for (const entry of entries) {
+    const line = toTimedLine(entry);
+    if (line) {
+      lines.push(line);
+    }
+  }
+};
+
+const collectTimedLines = (responseJson: JsonValue): TimedLyric[] => {
+  const lines: TimedLyric[] = [];
+  const seen = new Set<string>();
+  for (const lyricsData of deepFindAll(responseJson, "lyricsData")) {
+    for (const match of deepFindAll(lyricsData, "lyricLine")) {
+      collectFromMatch(match, lines);
+    }
+  }
+  const unique = lines.filter((line) => {
+    const key = `${line.startTimeMs}\u0000${line.text}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+  return unique.toSorted((a, b) => a.startTimeMs - b.startTimeMs);
+};
+
+const collectStaticLyrics = (responseJson: JsonValue): StaticLyrics | null => {
+  const shelf = deepFindRecord(responseJson, "musicDescriptionShelfRenderer");
+  if (!shelf) {
+    return null;
+  }
+  const text = readText(shelf["description"]) || readText(shelf["footer"]);
+  return text.length > 0 ? { kind: "static", text } : null;
+};
+
+export const parseBrowseLyrics = (responseJson: JsonValue): ParsedLyrics => {
+  const lines = collectTimedLines(responseJson);
+  if (lines.length > 0) {
+    return { kind: "timed", lines };
+  }
+  const staticLyrics = collectStaticLyrics(responseJson);
+  if (staticLyrics) {
+    return { kind: "static", lyrics: staticLyrics };
+  }
+  return NO_LYRICS;
+};
+
+/** True when the payload contains any lyrics renderer at all. */
+export const hasLyricsRenderer = (responseJson: JsonValue): boolean =>
+  deepFind(responseJson, "lyricsData") !== undefined;

@@ -1,0 +1,20 @@
+{
+  "name": "@lounge/ipc",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed, zod-validated IPC bridge between the Lounge main process and its renderer bridge",
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "tsgo --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

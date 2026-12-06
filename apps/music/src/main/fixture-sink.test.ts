@@ -1,0 +1,180 @@
+/**
+ * Fixture redaction tests.
+ *
+ * Fixtures are checked in and shared, so credential material must never reach
+ * disk. These tests drive the pure redaction/mapping exports plus the sink's
+ * failure handling; the filesystem write is injected.
+ */
+
+import type { JsonValue } from "@lounge/core";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  createFixtureSink,
+  redactFixture,
+  toFixtureRecord,
+} from "./fixture-sink";
+import type { FixtureValue } from "./fixture-sink";
+
+const REDACTED = "[redacted]";
+
+const record = (value: Record<string, unknown>): FixtureValue =>
+  value as FixtureValue;
+
+describe("redactFixture", () => {
+  it("strips Authorization and Cookie header values", () => {
+    const input = record({
+      headers: {
+        Authorization: "Bearer secret-token",
+        Cookie: "SID=abc123",
+        "Set-Cookie": "SID=abc123; HttpOnly",
+        "X-Goog-Api-Key": "key-123",
+        "Content-Type": "application/json",
+      },
+    });
+
+    const output = redactFixture(input) as Record<string, FixtureValue>;
+    const headers = output["headers"] as Record<string, FixtureValue>;
+
+    expect(headers["Authorization"]).toBe(REDACTED);
+    expect(headers["Cookie"]).toBe(REDACTED);
+    expect(headers["Set-Cookie"]).toBe(REDACTED);
+    expect(headers["X-Goog-Api-Key"]).toBe(REDACTED);
+    expect(headers["Content-Type"]).toBe("application/json");
+  });
+
+  it("redacts at any depth, including arrays", () => {
+    const input = record({
+      requestJson: {
+        context: {
+          client: {
+            headers: [{ authorization: "Bearer deep-secret" }],
+          },
+        },
+      },
+    });
+
+    const output = redactFixture(input) as Record<string, FixtureValue>;
+    const request = output["requestJson"] as Record<string, FixtureValue>;
+    const context = request["context"] as Record<string, FixtureValue>;
+    const client = context["client"] as Record<string, FixtureValue>;
+    const [header] = client["headers"] as Record<string, FixtureValue>[];
+
+    expect(header?.["authorization"]).toBe(REDACTED);
+  });
+
+  it("passes clean entries through unchanged", () => {
+    const input = record({
+      lyrics: { lines: ["one", "two"], kind: "timed" },
+      title: "A Song",
+      videoId: "abcdefghijk",
+    });
+
+    expect(redactFixture(input)).toEqual(input);
+  });
+
+  it("leaves non-object values alone", () => {
+    expect(redactFixture("plain")).toBe("plain");
+    expect(redactFixture(7)).toBe(7);
+    expect(redactFixture(null)).toBeNull();
+  });
+});
+
+describe("toFixtureRecord", () => {
+  it("keeps the url and only the payloads that were captured", () => {
+    expect(
+      toFixtureRecord({
+        endpoint: "heartbeat",
+        requestJson: { playback: true } as JsonValue,
+        url: "https://music.youtube.com/youtubei/v1/player",
+      })
+    ).toEqual({
+      requestJson: { playback: true },
+      url: "https://music.youtube.com/youtubei/v1/player",
+    });
+  });
+
+  it("carries headers when a transport supplies them", () => {
+    const wireRecord = toFixtureRecord({
+      endpoint: "next",
+      headers: { Cookie: "SID=abc123" },
+      url: "https://music.youtube.com/youtubei/v1/next",
+    });
+
+    // `toFixtureRecord` copies; redaction is applied by the sink, not here.
+    expect(wireRecord["headers"]).toEqual({ Cookie: "SID=abc123" });
+  });
+});
+
+describe("createFixtureSink", () => {
+  it("writes a redacted document under the injected clock", async () => {
+    const writes: { contents: string; filePath: string }[] = [];
+    const sink = createFixtureSink({
+      directory: "/fixtures",
+      now: () => 1234,
+      write: (filePath: string, contents: string) => {
+        writes.push({ contents, filePath });
+        return Promise.resolve();
+      },
+    });
+
+    sink.record({
+      endpoint: "player",
+      headers: { Authorization: "Bearer secret-token" },
+      url: "https://music.youtube.com/youtubei/v1/player",
+    });
+    await Promise.resolve();
+
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.filePath).toBe("/fixtures/1234-player-1.json");
+    expect(writes[0]?.contents).not.toContain("secret-token");
+    expect(writes[0]?.contents).toContain(REDACTED);
+  });
+
+  it("never throws on malformed input", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    const sink = createFixtureSink({ directory: "/fixtures", write });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {
+      // Silence the expected report.
+    });
+
+    const poison: Record<string, unknown> = {
+      toJSON: () => {
+        throw new Error("not serialisable");
+      },
+    };
+
+    expect(() =>
+      sink.record({
+        endpoint: "player",
+        requestJson: poison as unknown as JsonValue,
+        url: "https://music.youtube.com/youtubei/v1/player",
+      })
+    ).not.toThrow();
+
+    await Promise.resolve();
+    expect(write).not.toHaveBeenCalled();
+    errorLog.mockRestore();
+  });
+
+  it("never throws when the write itself fails", async () => {
+    const sink = createFixtureSink({
+      directory: "/fixtures",
+      write: () => Promise.reject(new Error("disk full")),
+    });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {
+      // Silence the expected report.
+    });
+
+    expect(() =>
+      sink.record({
+        endpoint: "next",
+        url: "https://music.youtube.com/youtubei/v1/next",
+      })
+    ).not.toThrow();
+
+    await Promise.resolve();
+    await Promise.resolve();
+    errorLog.mockRestore();
+  });
+});

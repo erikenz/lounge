@@ -1,0 +1,34 @@
+{
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": [
+        {
+          "payload": {
+            "musicEntity": {
+              "lyricsData": {
+                "timedLyrics": {
+                  "lyricLine": [
+                    { "text": "We're no strangers to love", "startTimeMs": 0 },
+                    {
+                      "text": "You know the rules and so do I",
+                      "startTimeMs": "4200"
+                    },
+                    {
+                      "text": "A full commitment's what I'm thinking of",
+                      "startTimeMs": 9000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [{ "tabRenderer": { "content": {} } }]
+    }
+  }
+}

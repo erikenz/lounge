@@ -1,0 +1,270 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createFakeWebContents } from "../test-support/fake-web-contents";
+import {
+  CDP_PROTOCOL_VERSION,
+  MAX_POST_DATA_SIZE,
+  createNetworkInterceptor,
+} from "./interceptor";
+import type {
+  NetworkRequestEvent,
+  NetworkResponseEvent,
+} from "./network-events";
+
+const PLAYER_URL =
+  "https://music.youtube.com/youtubei/v1/player?prettyPrint=false";
+const HEARTBEAT_URL =
+  "https://music.youtube.com/youtubei/v1/player/heartbeat?prettyPrint=false";
+const NEXT_URL = "https://music.youtube.com/youtubei/v1/next?prettyPrint=false";
+const LIKE_URL =
+  "https://music.youtube.com/youtubei/v1/like/like?prettyPrint=false";
+const IMAGE_URL = "https://lh3.googleusercontent.com/cover.jpg";
+
+const requestWillBeSent = (
+  requestId: string,
+  url: string,
+  postData?: string
+) => ({
+  requestId,
+  request: { url, method: postData ? "POST" : "GET", postData },
+});
+
+describe("network interceptor", () => {
+  it("attaches with CDP 1.3 and enables Network with a large post-data budget", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    interceptor.start();
+
+    const [attach] = fake.sentCommands();
+    expect(attach?.method).toBe("Debugger.attach");
+    expect(attach?.params).toEqual({ protocolVersion: CDP_PROTOCOL_VERSION });
+    expect(fake.sentCommands()[1]).toEqual({
+      method: "Network.enable",
+      params: { maxPostDataSize: MAX_POST_DATA_SIZE },
+    });
+    expect(MAX_POST_DATA_SIZE).toBe(1_000_000);
+    expect(interceptor.isAttached()).toBe(true);
+  });
+
+  it("is idempotent when started twice", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    interceptor.start();
+    interceptor.start();
+
+    expect(fake.attachCalls()).toBe(1);
+    expect(
+      fake.sentMethods().filter((method) => method === "Network.enable")
+    ).toHaveLength(1);
+  });
+
+  it("captures heartbeat POST bodies as requests, without fetching bodies", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const onRequest = vi.fn<(event: NetworkRequestEvent) => void>();
+    interceptor.onRequest(onRequest);
+    interceptor.start();
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent(
+        "hb-1",
+        HEARTBEAT_URL,
+        JSON.stringify({ videoId: "abc", sequenceNumber: 3 })
+      )
+    );
+
+    expect(onRequest).toHaveBeenCalledWith({
+      endpoint: "heartbeat",
+      requestId: "hb-1",
+      url: HEARTBEAT_URL,
+      requestJson: { videoId: "abc", sequenceNumber: 3 },
+    });
+    expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
+  });
+
+  it("fetches response bodies only at loadingFinished", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const onResponse = vi.fn<(event: NetworkResponseEvent) => void>();
+    interceptor.onResponse(onResponse);
+    interceptor.start();
+    fake.setResponseBody(JSON.stringify({ videoDetails: { videoId: "abc" } }));
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", PLAYER_URL, JSON.stringify({ videoId: "abc" }))
+    );
+
+    // CRITICAL: nothing may be read at responseReceived time.
+    fake.emitMessage("Network.responseReceived", {
+      requestId: "req-1",
+      response: { url: PLAYER_URL },
+    });
+    expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
+    expect(onResponse).not.toHaveBeenCalled();
+
+    fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
+
+    expect(onResponse).toHaveBeenCalledTimes(1);
+    expect(onResponse.mock.calls[0]?.[0]).toEqual({
+      endpoint: "player",
+      requestId: "req-1",
+      url: PLAYER_URL,
+      requestJson: { videoId: "abc" },
+      responseJson: { videoDetails: { videoId: "abc" } },
+    });
+  });
+
+  it("emits a response without a body when the body is unavailable", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const onResponse = vi.fn<(event: NetworkResponseEvent) => void>();
+    interceptor.onResponse(onResponse);
+    interceptor.start();
+    fake.setResponseBody(null);
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", NEXT_URL)
+    );
+    fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
+
+    expect(onResponse).toHaveBeenCalledTimes(1);
+    expect(onResponse.mock.calls[0]?.[0]?.responseJson).toBeUndefined();
+  });
+
+  it("counts unmatched InnerTube traffic as coverage without parsing it", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const onRequest = vi.fn();
+    const onResponse = vi.fn();
+    interceptor.onRequest(onRequest);
+    interceptor.onResponse(onResponse);
+    interceptor.start();
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("like-1", LIKE_URL, JSON.stringify({ target: {} }))
+    );
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", PLAYER_URL)
+    );
+    fake.emitMessage("Network.loadingFinished", { requestId: "like-1" });
+
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    expect(onResponse).not.toHaveBeenCalled();
+    const coverage = interceptor.getCoverage();
+    expect(coverage.counts.player).toBe(1);
+    expect(coverage.counts.other).toBe(1);
+    expect(coverage.unmatchedYouTubeiRequests).toBe(1);
+    expect(coverage.unmatchedYouTubeiPaths).toEqual(["/youtubei/v1/like/like"]);
+  });
+
+  it("ignores traffic that is not InnerTube", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const onRequest = vi.fn();
+    interceptor.onRequest(onRequest);
+    interceptor.start();
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("img-1", IMAGE_URL)
+    );
+    fake.emitMessage("Network.loadingFinished", { requestId: "img-1" });
+
+    expect(onRequest).not.toHaveBeenCalled();
+    expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
+    expect(interceptor.getCoverage().counts.other).toBe(0);
+  });
+
+  it("tolerates a failed request without leaking pending state", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const onResponse = vi.fn();
+    interceptor.onResponse(onResponse);
+    interceptor.start();
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", NEXT_URL)
+    );
+    fake.emitMessage("Network.loadingFailed", { requestId: "req-1" });
+    fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
+
+    expect(onResponse).not.toHaveBeenCalled();
+  });
+
+  it("re-attaches after a debugger detach on navigation", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    interceptor.start();
+
+    fake.emitDetach("target navigated");
+    expect(interceptor.isAttached()).toBe(false);
+
+    interceptor.start();
+
+    expect(fake.attachCalls()).toBe(2);
+    expect(
+      fake.sentMethods().filter((method) => method === "Network.enable")
+    ).toHaveLength(2);
+  });
+
+  it("stays attached when Electron throws because it is already attached", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    fake.throwOnAttach();
+    interceptor.start();
+    interceptor.start();
+
+    expect(fake.attachCalls()).toBe(1);
+    expect(interceptor.isAttached()).toBe(true);
+  });
+
+  it("reports a failed attach and allows a retry", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    fake.failAttach(new Error("no target"));
+    interceptor.start();
+
+    expect(interceptor.isAttached()).toBe(false);
+    expect(fake.sentMethods()).not.toContain("Network.enable");
+
+    fake.failAttach(null);
+    interceptor.start();
+
+    expect(interceptor.isAttached()).toBe(true);
+    expect(fake.sentMethods()).toContain("Network.enable");
+  });
+
+  it("stops idempotently and detaches once", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    interceptor.start();
+    interceptor.stop();
+    interceptor.stop();
+
+    expect(fake.detachCalls()).toBe(1);
+    expect(interceptor.isAttached()).toBe(false);
+    expect(fake.sentMethods()).toEqual(["Debugger.attach", "Network.enable"]);
+  });
+
+  it("unsubscribes handlers", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const onRequest = vi.fn();
+    const unsubscribe = interceptor.onRequest(onRequest);
+    interceptor.start();
+    unsubscribe();
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", PLAYER_URL)
+    );
+
+    expect(onRequest).not.toHaveBeenCalled();
+  });
+});

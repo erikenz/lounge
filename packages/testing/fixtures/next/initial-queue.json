@@ -1,0 +1,111 @@
+{
+  "responseContext": { "visitorData": "CglxdWV1ZTEyMw==" },
+  "contents": {
+    "singleColumnMusicWatchNextResultsRenderer": {
+      "tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": {
+          "tabs": [
+            {
+              "tabRenderer": {
+                "content": {
+                  "musicQueueRenderer": {
+                    "content": {
+                      "playlistPanelRenderer": {
+                        "contents": [
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "videoId": "dQw4w9WgXcQ",
+                              "title": {
+                                "runs": [{ "text": "Never Gonna Give You Up" }]
+                              },
+                              "longBylineText": {
+                                "runs": [{ "text": "Rick Astley" }]
+                              },
+                              "lengthSeconds": 213,
+                              "selected": true,
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+                                    "width": 60,
+                                    "height": 60
+                                  }
+                                ]
+                              },
+                              "navigationEndpoint": {
+                                "watchEndpoint": { "videoId": "dQw4w9WgXcQ" }
+                              }
+                            }
+                          },
+                          {
+                            "playlistPanelVideoWrapperRenderer": {
+                              "primaryRenderer": {
+                                "playlistPanelVideoRenderer": {
+                                  "videoId": "kXYiU_JCYtU",
+                                  "title": { "runs": [{ "text": "Numb" }] },
+                                  "shortBylineText": {
+                                    "runs": [{ "text": "Linkin Park" }]
+                                  },
+                                  "lengthText": {
+                                    "runs": [{ "text": "3:05" }]
+                                  },
+                                  "thumbnail": {
+                                    "thumbnails": [
+                                      {
+                                        "url": "https://i.ytimg.com/vi/kXYiU_JCYtU/default.jpg",
+                                        "width": 60,
+                                        "height": 60
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              "counterpart": [
+                                {
+                                  "counterpartRenderer": {
+                                    "playlistPanelVideoRenderer": {
+                                      "videoId": "counterpartRemix",
+                                      "title": {
+                                        "runs": [{ "text": "Numb (remix)" }]
+                                      },
+                                      "lengthText": {
+                                        "runs": [{ "text": "3:22" }]
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "videoId": "kJQP7kiw5Fk",
+                              "title": { "runs": [{ "text": "Despacito" }] },
+                              "shortBylineText": {
+                                "runs": [{ "text": "Luis Fonsi" }]
+                              },
+                              "lengthSeconds": "281",
+                              "thumbnail": {
+                                "thumbnails": [
+                                  {
+                                    "url": "https://i.ytimg.com/vi/kJQP7kiw5Fk/default.jpg",
+                                    "width": 60,
+                                    "height": 60
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

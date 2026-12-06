@@ -1,0 +1,68 @@
+{
+  "payload": {
+    "levelOne": {
+      "levelTwo": [
+        {
+          "items": [
+            {
+              "musicQueueItemWrapperRenderer": {
+                "levelThree": {
+                  "rows": [
+                    {
+                      "playlistPanelVideoWrapperRenderer": {
+                        "primaryRenderer": {
+                          "playlistPanelVideoRenderer": {
+                            "videoId": "5NV6Rdv1a3I",
+                            "title": {
+                              "runs": [{ "text": "Wake Me Up" }]
+                            },
+                            "longBylineText": {
+                              "runs": [{ "text": "Avicii" }]
+                            },
+                            "lengthSeconds": "248",
+                            "thumbnail": {
+                              "thumbnails": [
+                                {
+                                  "url": "https://i.ytimg.com/vi/5NV6Rdv1a3I/default.jpg",
+                                  "width": 60,
+                                  "height": 60
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "counterpart": [
+                          {
+                            "counterpartRenderer": {
+                              "playlistPanelVideoRenderer": {
+                                "videoId": "counterpartDeep",
+                                "title": {
+                                  "runs": [{ "text": "Wake Me Up (radio)" }]
+                                },
+                                "lengthText": { "runs": [{ "text": "4:09" }] }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "playlistPanelVideoRenderer": {
+                        "videoId": "7wtfhZwyrcc",
+                        "title": { "simpleText": "Believer" },
+                        "shortBylineText": {
+                          "runs": [{ "text": "Imagine Dragons" }]
+                        },
+                        "lengthText": { "runs": [{ "text": "3:24" }] }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

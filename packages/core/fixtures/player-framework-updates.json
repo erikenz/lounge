@@ -1,0 +1,38 @@
+{
+  "responseContext": { "visitorData": "Cgt2aXNpdG9y" },
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": [
+        {
+          "payload": {
+            "musicTrack": {
+              "track": {
+                "videoDetails": {
+                  "videoId": "kXYiU_JCYtU",
+                  "title": "Numb",
+                  "lengthSeconds": 185,
+                  "author": "Linkin Park",
+                  "thumbnail": {
+                    "thumbnails": [
+                      {
+                        "url": "https://lh3.example/numb.jpg",
+                        "width": 544,
+                        "height": 544
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "playerResponse": {
+    "playabilityStatus": {
+      "status": "UNPLAYABLE",
+      "reason": "This video is not available"
+    }
+  }
+}

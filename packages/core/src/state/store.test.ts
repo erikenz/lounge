@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createInitialState, createLoungeStore } from "./store";
+
+describe("lounge store", () => {
+  it("starts with a complete idle snapshot", () => {
+    expect(createInitialState()).toEqual({
+      track: null,
+      playability: null,
+      playback: { paused: true, currentTime: 0, duration: 0, volume: 1 },
+      queue: [],
+      lyrics: null,
+      videoHookHealth: { hooked: false, lastEventAt: null },
+    });
+    expect(createLoungeStore().get()).toEqual(createInitialState());
+  });
+
+  it("returns immutable replacement snapshots", () => {
+    const store = createLoungeStore();
+    const before = store.get();
+    const queue = [
+      {
+        videoId: "a",
+        title: "A",
+        author: "X",
+        lengthSeconds: 1,
+        thumbnails: [],
+      },
+    ];
+
+    store.update({ queue });
+
+    expect(store.get()).not.toBe(before);
+    expect(before.queue).toEqual([]);
+    expect(store.get().queue).toBe(queue);
+  });
+
+  it("notifies subscribers with the new snapshot", () => {
+    const store = createLoungeStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    store.update({
+      playback: { paused: false, currentTime: 3, duration: 10, volume: 1 },
+    });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0]?.[0]).toBe(store.get());
+    expect(store.get().playback.paused).toBe(false);
+  });
+
+  it("does not notify when a patch changes nothing", () => {
+    const store = createLoungeStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    store.update({ track: null });
+    store.update({
+      playback: { paused: true, currentTime: 0, duration: 0, volume: 1 },
+    });
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("compares nested objects field by field", () => {
+    const store = createLoungeStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const playback = { paused: true, currentTime: 0, duration: 0, volume: 1 };
+
+    store.update({ playback });
+    expect(listener).not.toHaveBeenCalled();
+
+    store.update({ playback: { ...playback, volume: 0.5 } });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.get().playback.volume).toBe(0.5);
+
+    store.update({ playback: { ...playback, volume: 0.5 } });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops notifying after unsubscribe and tolerates double unsubscribe", () => {
+    const store = createLoungeStore();
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
+    unsubscribe();
+    unsubscribe();
+
+    store.update({ lyrics: null });
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("notifies every subscriber and keeps them independent", () => {
+    const store = createLoungeStore();
+    const first = vi.fn();
+    const second = vi.fn();
+    store.subscribe(first);
+    const unsubscribeSecond = store.subscribe(second);
+
+    store.update({ playability: { status: "OK", reason: null } });
+    unsubscribeSecond();
+    store.update({ playability: { status: "UNPLAYABLE", reason: "nope" } });
+
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(store.get().playability).toEqual({
+      status: "UNPLAYABLE",
+      reason: "nope",
+    });
+  });
+
+  it("survives a subscriber that unsubscribes during notification", () => {
+    const store = createLoungeStore();
+    const second = vi.fn();
+    const unsubscribeFirst = store.subscribe(() => unsubscribeFirst());
+
+    store.subscribe(second);
+    store.update({ playability: { status: "OK", reason: null } });
+
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,0 +1,17 @@
+{
+  "lyrics": {
+    "content": {
+      "lyricsData": {
+        "lyricLine": [
+          { "text": "Second line arrives first", "startTimeMs": 8000 },
+          { "text": "First line arrives second", "startTimeMs": 1000 },
+          {
+            "text": "Third line, offset form",
+            "startTimeMs": 12000,
+            "offsetMs": 12000
+          }
+        ]
+      }
+    }
+  }
+}

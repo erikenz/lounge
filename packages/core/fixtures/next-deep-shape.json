@@ -1,0 +1,22 @@
+{
+  "payload": {
+    "nested": {
+      "deeper": [
+        {
+          "items": [
+            {
+              "musicQueueItemRenderer": {
+                "playlistPanelVideoRenderer": {
+                  "videoId": "y6120QOlsfU",
+                  "title": { "runs": [{ "text": "Sandstorm" }] },
+                  "longBylineText": { "runs": [{ "text": "Darude" }] },
+                  "lengthText": { "runs": [{ "text": "1:02:03" }] }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

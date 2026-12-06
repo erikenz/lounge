@@ -1,0 +1,408 @@
+import { describe, expect, it } from "vitest";
+
+import noLyrics from "../../fixtures/browse-lyrics-none.json";
+import staticLyrics from "../../fixtures/browse-lyrics-static.json";
+import timedLyrics from "../../fixtures/browse-lyrics-timed.json";
+import continuationNext from "../../fixtures/next-continuation.json";
+import initialNext from "../../fixtures/next-initial.json";
+import basicPlayer from "../../fixtures/player-basic.json";
+import frameworkUpdatesPlayer from "../../fixtures/player-framework-updates.json";
+import type { JsonValue } from "../json";
+import { createNowPlayingResolver } from "./resolver";
+import type { ResolverEffect, VideoEvent } from "./resolver";
+
+const URLs = {
+  player: "https://music.youtube.com/youtubei/v1/player?prettyPrint=false",
+  heartbeat:
+    "https://music.youtube.com/youtubei/v1/player/heartbeat?prettyPrint=false",
+  next: "https://music.youtube.com/youtubei/v1/next?prettyPrint=false",
+  continuation:
+    "https://music.youtube.com/youtubei/v1/next?prettyPrint=false&continuation=abc123",
+  browse: "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
+};
+
+type EffectType = ResolverEffect["type"];
+
+const ofType = <T extends EffectType>(
+  effects: readonly ResolverEffect[],
+  type: T
+): Extract<ResolverEffect, { type: T }>[] =>
+  effects.filter(
+    (effect): effect is Extract<ResolverEffect, { type: T }> =>
+      effect.type === type
+  );
+
+const response = (
+  endpoint: "player" | "next" | "browse",
+  url: string,
+  payload: JsonValue
+) => ({ endpoint, requestId: `${endpoint}-1`, url, responseJson: payload });
+
+const play = (freshStart: boolean, at = 1): VideoEvent => ({
+  type: "play",
+  at,
+  currentTime: freshStart ? 0 : 12,
+  paused: false,
+  freshStart,
+});
+
+const loadedMetadata = (duration: number, at = 2): VideoEvent => ({
+  type: "loadedmetadata",
+  at,
+  duration,
+});
+
+const createAnchored = () => {
+  const resolver = createNowPlayingResolver();
+  resolver.handleResponse(response("player", URLs.player, basicPlayer));
+  resolver.handleResponse(response("next", URLs.next, initialNext));
+  return resolver;
+};
+
+describe("now-playing resolver: identity", () => {
+  it("anchors initial playback on the first item of a non-continuation response", () => {
+    const resolver = createNowPlayingResolver();
+    resolver.handleResponse(response("player", URLs.player, basicPlayer));
+    const effects = resolver.handleResponse(
+      response("next", URLs.next, initialNext)
+    );
+
+    const tracks = ofType(effects, "track");
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]?.reason).toBe("queue-anchor");
+    expect(tracks[0]?.track.videoId).toBe("dQw4w9WgXcQ");
+    expect(ofType(effects, "queue")[0]?.queue).toHaveLength(3);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("never treats a player response as now playing", () => {
+    const resolver = createNowPlayingResolver();
+    const effects = resolver.handleResponse(
+      response("player", URLs.player, basicPlayer)
+    );
+
+    expect(ofType(effects, "track")).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBeNull();
+    expect(resolver.getRecentTracks().get("dQw4w9WgXcQ")?.lengthSeconds).toBe(
+      213
+    );
+  });
+
+  it("does not re-anchor from later next responses once a track is known", () => {
+    const resolver = createAnchored();
+    const effects = resolver.handleResponse(
+      response("next", URLs.next, initialNext)
+    );
+
+    expect(effects).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("resolves a forward skip from duration alone, before any heartbeat", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+
+    expect(ofType(resolver.handleVideoEvent(play(true)), "track")).toEqual([]);
+    const effects = resolver.handleVideoEvent(loadedMetadata(185));
+
+    const tracks = ofType(effects, "track");
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]?.reason).toBe("duration-match");
+    expect(tracks[0]?.track.videoId).toBe("kXYiU_JCYtU");
+    expect(resolver.getCurrentVideoId()).toBe("kXYiU_JCYtU");
+  });
+
+  it("resolves a backward skip from duration alone", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+    resolver.handleVideoEvent(play(true));
+    resolver.handleVideoEvent(loadedMetadata(185));
+    expect(resolver.getCurrentVideoId()).toBe("kXYiU_JCYtU");
+
+    resolver.handleVideoEvent(play(true, 100));
+    const effects = resolver.handleVideoEvent(loadedMetadata(213, 101));
+
+    expect(ofType(effects, "track")[0]?.track.videoId).toBe("dQw4w9WgXcQ");
+    expect(ofType(effects, "track")[0]?.reason).toBe("duration-match");
+  });
+
+  it("treats a repeat restart of the same track as no switch", () => {
+    const resolver = createAnchored();
+    resolver.handleVideoEvent(play(true));
+    expect(
+      ofType(resolver.handleVideoEvent(loadedMetadata(213)), "track")
+    ).toEqual([]);
+
+    resolver.handleVideoEvent(play(true, 200));
+    expect(
+      ofType(resolver.handleVideoEvent(loadedMetadata(213, 201)), "track")
+    ).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("ignores prefetched facts whose duration does not match the element", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+
+    resolver.handleVideoEvent(play(true));
+    expect(resolver.handleVideoEvent(loadedMetadata(213, 3))).toHaveLength(2);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("waits for more information when the duration matches nothing yet", () => {
+    const resolver = createAnchored();
+
+    resolver.handleVideoEvent(play(true));
+    expect(
+      ofType(resolver.handleVideoEvent(loadedMetadata(999, 3)), "track")
+    ).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+
+    // The fact arrives late; the next event resolves the pending match.
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+    expect(
+      ofType(resolver.handleVideoEvent(loadedMetadata(185, 4)), "track")[0]
+        ?.track.videoId
+    ).toBe("kXYiU_JCYtU");
+  });
+});
+
+describe("now-playing resolver: heartbeat authority", () => {
+  it("switches on a heartbeat body reporting different audio", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+
+    const effects = resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "hb-1",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "kXYiU_JCYtU", sequenceNumber: 2 },
+    });
+
+    const tracks = ofType(effects, "track");
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]?.reason).toBe("heartbeat");
+    expect(tracks[0]?.track.videoId).toBe("kXYiU_JCYtU");
+  });
+
+  it("does not switch when the heartbeat agrees with the current track", () => {
+    const resolver = createAnchored();
+    const effects = resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "hb-1",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "dQw4w9WgXcQ", sequenceNumber: 7 },
+    });
+
+    expect(effects).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("ignores videoId bodies on requests that are not heartbeats", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+
+    const effects = resolver.handleRequest({
+      endpoint: "player",
+      requestId: "player-2",
+      url: URLs.player,
+      requestJson: { videoId: "kXYiU_JCYtU" },
+    });
+
+    expect(effects).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("ignores heartbeats for videos it has no facts about", () => {
+    const resolver = createAnchored();
+    const effects = resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "hb-1",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "unknown-video", sequenceNumber: 1 },
+    });
+
+    expect(effects).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("a heartbeat cancels a pending, now-stale duration match", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+    resolver.handleVideoEvent(play(true));
+    resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "hb-1",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "kXYiU_JCYtU", sequenceNumber: 1 },
+    });
+
+    expect(
+      ofType(resolver.handleVideoEvent(loadedMetadata(213, 3)), "track")
+    ).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBe("kXYiU_JCYtU");
+  });
+});
+
+describe("now-playing resolver: queue", () => {
+  it("appends continuation items without switching tracks", () => {
+    const resolver = createAnchored();
+    const effects = resolver.handleResponse(
+      response("next", URLs.continuation, continuationNext)
+    );
+
+    expect(ofType(effects, "track")).toEqual([]);
+    const queue = ofType(effects, "queue")[0]?.queue ?? [];
+    expect(queue.map((item) => item.videoId)).toEqual([
+      "dQw4w9WgXcQ",
+      "kXYiU_JCYtU",
+      "kJQP7kiw5Fk",
+      "fJ9rUzIMcZQ",
+      "9bZkp7q19f0",
+    ]);
+  });
+
+  it("replaces the queue on a non-continuation response", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("next", URLs.continuation, continuationNext)
+    );
+    const effects = resolver.handleResponse(
+      response("next", URLs.next, initialNext)
+    );
+
+    expect(ofType(effects, "queue")[0]?.queue).toHaveLength(3);
+    expect(ofType(effects, "track")).toEqual([]);
+  });
+});
+
+describe("now-playing resolver: lyrics", () => {
+  it("emits timed lyrics once", () => {
+    const resolver = createNowPlayingResolver();
+    const effects = resolver.handleResponse(
+      response("browse", URLs.browse, timedLyrics)
+    );
+
+    const lyrics = ofType(effects, "lyrics")[0]?.lyrics;
+    expect(lyrics?.kind).toBe("timed");
+    if (lyrics?.kind !== "timed") {
+      return;
+    }
+    expect(lyrics.lines[0]).toEqual({
+      text: "We're no strangers to love",
+      startTimeMs: 0,
+    });
+    expect(
+      resolver.handleResponse(response("browse", URLs.browse, timedLyrics))
+    ).toEqual([]);
+  });
+
+  it("emits static lyrics when only a description shelf is present", () => {
+    const resolver = createNowPlayingResolver();
+    const effects = resolver.handleResponse(
+      response("browse", URLs.browse, staticLyrics)
+    );
+
+    expect(ofType(effects, "lyrics")[0]?.lyrics).toEqual({
+      kind: "static",
+      text: "Static line one\nStatic line two",
+    });
+  });
+
+  it("clears lyrics when the browser response has none", () => {
+    const resolver = createNowPlayingResolver();
+    resolver.handleResponse(response("browse", URLs.browse, timedLyrics));
+
+    const effects = resolver.handleResponse(
+      response("browse", URLs.browse, noLyrics)
+    );
+    expect(ofType(effects, "lyrics")[0]?.lyrics).toBeNull();
+  });
+});
+
+describe("now-playing resolver: playability and playback", () => {
+  it("reports playability only when it changes", () => {
+    const resolver = createNowPlayingResolver();
+
+    expect(
+      ofType(
+        resolver.handleResponse(response("player", URLs.player, basicPlayer)),
+        "playability"
+      )[0]?.playability
+    ).toEqual({ status: "OK", reason: null });
+    expect(
+      resolver.handleResponse(response("player", URLs.player, basicPlayer))
+    ).toEqual([]);
+    expect(
+      ofType(
+        resolver.handleResponse(
+          response("player", URLs.player, frameworkUpdatesPlayer)
+        ),
+        "playability"
+      )[0]?.playability
+    ).toEqual({ status: "UNPLAYABLE", reason: "This video is not available" });
+  });
+
+  it("mirrors playback state and marks hook health", () => {
+    const resolver = createNowPlayingResolver();
+    const first = resolver.handleVideoEvent(play(true, 500));
+
+    expect(ofType(first, "hook-health")).toEqual([
+      { type: "hook-health", hooked: true, lastEventAt: 500 },
+    ]);
+    expect(ofType(first, "playback")[0]?.playback).toEqual({
+      paused: false,
+      currentTime: 0,
+      duration: undefined,
+      volume: undefined,
+    });
+
+    const progress = resolver.handleVideoEvent({
+      type: "timeupdate",
+      at: 900,
+      currentTime: 42.5,
+      duration: 213,
+      paused: false,
+      volume: 0.4,
+    });
+    expect(ofType(progress, "playback")[0]?.playback).toEqual({
+      paused: false,
+      currentTime: 42.5,
+      duration: 213,
+      volume: 0.4,
+    });
+    expect(ofType(progress, "hook-health")[0]?.lastEventAt).toBe(900);
+
+    const paused = resolver.handleVideoEvent({ type: "pause", at: 1000 });
+    expect(ofType(paused, "playback")[0]?.playback).toEqual({ paused: true });
+
+    const ended = resolver.handleVideoEvent({ type: "ended", at: 1100 });
+    expect(ofType(ended, "playback")[0]?.playback).toEqual({ paused: true });
+  });
+
+  it("drops non-finite duration and currentTime values", () => {
+    const resolver = createNowPlayingResolver();
+    const effects = resolver.handleVideoEvent({
+      type: "timeupdate",
+      at: 1,
+      currentTime: Number.NaN,
+      duration: Number.POSITIVE_INFINITY,
+    });
+
+    expect(ofType(effects, "playback")).toEqual([]);
+  });
+});

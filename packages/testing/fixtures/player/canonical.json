@@ -1,0 +1,66 @@
+{
+  "responseContext": {
+    "visitorData": "CgtjYW5vbmljYWwxMjM=",
+    "serviceTrackingParams": [
+      {
+        "service": "GFEEDBACK",
+        "params": [
+          { "key": "is_sonic", "value": "false" },
+          { "key": "browse_id", "value": "UCuAXFkgsw1L7xaCfnd5JJOw" }
+        ]
+      },
+      {
+        "service": "CSI",
+        "params": [{ "key": "c", "value": "WEB_REMIX" }]
+      }
+    ]
+  },
+  "playabilityStatus": {
+    "status": "OK",
+    "playableInEmbed": true,
+    "contextParams": "Q0FFU0FnZ0I="
+  },
+  "playerResponse": {
+    "videoDetails": {
+      "videoId": "dQw4w9WgXcQ",
+      "title": "Never Gonna Give You Up",
+      "lengthSeconds": 213,
+      "author": "Rick Astley",
+      "channelId": "UCuAXFkgsw1L7xaCfnd5JJOw",
+      "isLiveContent": false,
+      "keywords": ["rick astley", "never gonna give you up", "rickroll"],
+      "thumbnail": {
+        "thumbnails": [
+          {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        ]
+      }
+    },
+    "streamingData": {
+      "expiresInSeconds": "21540",
+      "adaptiveFormats": [
+        {
+          "itag": 251,
+          "mimeType": "audio/webm; codecs=\"opus\"",
+          "bitrate": 130000,
+          "contentLength": "3562930",
+          "audioQuality": "AUDIO_QUALITY_MEDIUM"
+        }
+      ]
+    },
+    "playbackTracking": {
+      "videostatsPlaybackUrl": {
+        "baseUrl": "https://s.youtube.com/api/stats/playback?ns=yt"
+      }
+    }
+  },
+  "trackingParams": "CAMQu2MQAA=="
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@lounge/fixture-recorder",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CLI that records real YouTube Music InnerTube traffic as test fixtures",
+  "bin": {
+    "lounge-record": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "type": "module",
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "build": "echo '@lounge/fixture-recorder runs TypeScript sources through Node type stripping; no build output.'",
+    "record": "node src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

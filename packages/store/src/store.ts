@@ -1,0 +1,256 @@
+/**
+ * Config store factory.
+ *
+ * One JSON document per app in an injected directory (the Electron main process
+ * passes `app.getPath("userData")`; tests pass a temp directory). No Electron
+ * import lives here, so the store is fully unit-testable.
+ */
+import path from "node:path";
+
+import type { z } from "zod";
+
+import type { AtomicWriteDeps } from "./atomic";
+import { StoreError } from "./errors";
+import { createConsoleLogger } from "./logger";
+import type { Logger } from "./logger";
+import {
+  assertFileName,
+  assertPluginId,
+  assertWritablePath,
+  readConfigPath,
+  splitConfigPath,
+  writeConfigPath,
+} from "./paths";
+import {
+  backupInvalidFile,
+  createJsonWriter,
+  DEFAULT_DEBOUNCE_MS,
+  readJsonFile,
+} from "./persistence";
+import type { JsonWriter } from "./persistence";
+import { configSchema, createDefaultConfig } from "./schema";
+import type {
+  ConfigSchema,
+  JsonValue,
+  LoungeConfig,
+  WindowState,
+} from "./schema";
+
+/** Compiled-time allow-list of readable/writable config paths. */
+export type ConfigPath =
+  | "plugins"
+  | "version"
+  | "volume"
+  | "window"
+  | `plugins.${string}`
+  | `window.${keyof WindowState}`;
+
+type PathValue<P extends ConfigPath> = P extends `window.${infer K}`
+  ? K extends keyof WindowState
+    ? WindowState[K]
+    : never
+  : P extends `plugins.${string}`
+    ? JsonValue
+    : P extends "window"
+      ? WindowState
+      : P extends "volume" | "version"
+        ? number
+        : P extends "plugins"
+          ? Record<string, JsonValue>
+          : never;
+
+export interface ConfigStoreOptions {
+  /** Directory holding the config file; created on first write. */
+  directory: string;
+  /** Bare file name, e.g. `"config.json"`. */
+  fileName: string;
+  /** Root schema override; defaults to `configSchema`. */
+  schema?: ConfigSchema;
+  logger?: Logger;
+  /** Coalescing window for writes; defaults to 50ms. */
+  debounceMs?: number;
+  /** Test seam for atomic-write behavior. */
+  writeDeps?: Partial<AtomicWriteDeps>;
+}
+
+export interface ConfigStore {
+  readonly directory: string;
+  readonly filePath: string;
+  get: <P extends ConfigPath>(path: P) => PathValue<P> | undefined;
+  set: <P extends ConfigPath>(path: P, value: PathValue<P>) => void;
+  getPluginConfig: <T = JsonValue>(pluginId: string) => T | undefined;
+  setPluginConfig: <T>(pluginId: string, value: T, schema?: z.ZodType<T>) => T;
+  /** Snapshot of the whole config (a defensive clone). */
+  all: () => LoungeConfig;
+  /** Persist pending changes immediately, after earlier queued writes. */
+  flush: () => Promise<void>;
+  /** Save pending changes and stop accepting mutations. */
+  dispose: () => Promise<void>;
+}
+
+const clone = <T>(value: T): T => structuredClone(value);
+
+/**
+ * Open (or create) a config store. Resolves once the file has been loaded and
+ * validated; a missing file yields defaults, an invalid one is backed up.
+ */
+export const createConfigStore = async (
+  options: ConfigStoreOptions
+): Promise<ConfigStore> => {
+  const directory = path.resolve(options.directory);
+  const fileName = assertFileName(options.fileName);
+  const filePath = path.join(directory, fileName);
+  const schema = options.schema ?? configSchema;
+  const logger = options.logger ?? createConsoleLogger("@lounge/store");
+
+  // Seed from the schema itself so a custom schema's defaults and coercion
+  // apply on first launch, not just on load.
+  const createInitialConfig = (): LoungeConfig => {
+    const parsed = schema.safeParse({});
+    return parsed.success ? parsed.data : createDefaultConfig();
+  };
+
+  let config = createInitialConfig();
+  let disposed = false;
+
+  const writer: JsonWriter = createJsonWriter({
+    filePath,
+    debounceMs: options.debounceMs ?? DEFAULT_DEBOUNCE_MS,
+    logger,
+    writeDeps: options.writeDeps,
+    getSnapshot: () => config,
+  });
+
+  const recoverFromInvalidFile = async (
+    reason: string,
+    detail: unknown
+  ): Promise<void> => {
+    try {
+      const backupPath = await backupInvalidFile(filePath);
+      logger.warn(`Invalid config in ${filePath}; starting from defaults`, {
+        backupPath,
+        detail,
+        reason,
+      });
+    } catch (error) {
+      logger.error(`Could not back up invalid config ${filePath}`, {
+        detail,
+        error,
+        reason,
+      });
+    }
+    writer.markDirty();
+    await writer.flush();
+  };
+
+  const loaded = await readJsonFile(filePath, { logger });
+  if (loaded.status === "loaded") {
+    const parsed = schema.safeParse(loaded.value);
+    if (parsed.success) {
+      config = parsed.data;
+    } else {
+      await recoverFromInvalidFile("schema validation failed", parsed.error);
+    }
+  } else if (loaded.status === "corrupt") {
+    // `readJsonFile` already backed the file up; persist a fresh document so the
+    // next launch does not hit the same corrupt file again.
+    writer.markDirty();
+    await writer.flush();
+  }
+
+  const commit = (candidate: unknown): void => {
+    const parsed = schema.safeParse(candidate);
+    if (!parsed.success) {
+      throw new StoreError(
+        "invalid-config",
+        `Config update failed validation for ${filePath}`,
+        { cause: parsed.error }
+      );
+    }
+    config = parsed.data;
+    writer.markDirty();
+  };
+
+  const setValue = (configPath: string, value: unknown): void => {
+    if (disposed) {
+      throw new StoreError(
+        "disposed",
+        "Cannot write to a disposed config store"
+      );
+    }
+    const segments = splitConfigPath(configPath);
+    assertWritablePath(segments);
+    const candidate = writeConfigPath(
+      clone(config) as Record<string, unknown>,
+      segments,
+      value
+    );
+    commit(candidate);
+  };
+
+  const getValue = (configPath: string): JsonValue | undefined => {
+    const segments = splitConfigPath(configPath);
+    assertWritablePath(segments);
+    return readConfigPath(config, segments);
+  };
+
+  const getPluginConfig = <T = JsonValue>(pluginId: string): T | undefined => {
+    const id = assertPluginId(pluginId);
+    const value = config.plugins[id];
+    return value === undefined ? undefined : (clone(value) as T);
+  };
+
+  const setPluginConfig = <T>(
+    pluginId: string,
+    value: T,
+    pluginSchema?: z.ZodType<T>
+  ): T => {
+    const id = assertPluginId(pluginId);
+    if (disposed) {
+      throw new StoreError(
+        "disposed",
+        "Cannot write to a disposed config store"
+      );
+    }
+
+    let next = value;
+    if (pluginSchema) {
+      const parsed = pluginSchema.safeParse(value);
+      if (!parsed.success) {
+        throw new StoreError(
+          "invalid-config",
+          `Invalid config for plugin "${id}"`,
+          { cause: parsed.error }
+        );
+      }
+      next = parsed.data;
+    }
+
+    commit({
+      ...clone(config),
+      plugins: { ...config.plugins, [id]: clone(next) },
+    });
+    return next;
+  };
+
+  return {
+    directory,
+    filePath,
+    get: <P extends ConfigPath>(configPath: P) =>
+      getValue(configPath) as PathValue<P> | undefined,
+    set: <P extends ConfigPath>(configPath: P, value: PathValue<P>) => {
+      setValue(configPath, value);
+    },
+    getPluginConfig,
+    setPluginConfig,
+    all: () => clone(config),
+    flush: () => writer.flush(),
+    dispose: async () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      await writer.dispose();
+    },
+  };
+};

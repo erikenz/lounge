@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+
+import continuationFixture from "../../fixtures/next-continuation.json";
+import deepShapeFixture from "../../fixtures/next-deep-shape.json";
+import initialFixture from "../../fixtures/next-initial.json";
+import { parseNext } from "./parse-next";
+
+const INITIAL_URL =
+  "https://music.youtube.com/youtubei/v1/next?prettyPrint=false";
+const CONTINUATION_URL =
+  "https://music.youtube.com/youtubei/v1/next?prettyPrint=false&continuation=4qmFsgJNEhhVZ2t4aA";
+
+describe("parseNext", () => {
+  it("reads queue items from playlistPanelVideoRenderer entries", () => {
+    const parsed = parseNext(initialFixture, INITIAL_URL);
+
+    expect(parsed.isContinuation).toBe(false);
+    expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+      "dQw4w9WgXcQ",
+      "kXYiU_JCYtU",
+      "kJQP7kiw5Fk",
+    ]);
+    expect(parsed.queueItems[0]).toEqual({
+      videoId: "dQw4w9WgXcQ",
+      title: "Never Gonna Give You Up",
+      author: "Rick Astley",
+      lengthSeconds: 213,
+      thumbnails: [
+        {
+          url: "https://lh3.example/rick-60.jpg",
+          width: 60,
+          height: 60,
+        },
+      ],
+    });
+    expect(parsed.queueItems[1]?.lengthSeconds).toBe(185);
+    expect(parsed.queueItems[2]?.lengthSeconds).toBe(281);
+  });
+
+  it("flags continuations by URL and unwraps wrapper renderers", () => {
+    const parsed = parseNext(continuationFixture, CONTINUATION_URL);
+
+    expect(parsed.isContinuation).toBe(true);
+    expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+      "fJ9rUzIMcZQ",
+      "9bZkp7q19f0",
+    ]);
+    expect(parsed.queueItems[1]?.title).toBe("Gangnam Style");
+    expect(parsed.queueItems[1]?.lengthSeconds).toBe(253);
+  });
+
+  it("finds renderers nested behind arbitrary shapes and parses clock text", () => {
+    const parsed = parseNext(deepShapeFixture, INITIAL_URL);
+
+    expect(parsed.queueItems).toHaveLength(1);
+    expect(parsed.queueItems[0]).toEqual({
+      videoId: "y6120QOlsfU",
+      title: "Sandstorm",
+      author: "Darude",
+      lengthSeconds: 3723,
+      thumbnails: [],
+    });
+  });
+
+  it("returns empty results for shape changes instead of throwing", () => {
+    expect(parseNext({}, INITIAL_URL)).toEqual({
+      queueItems: [],
+      isContinuation: false,
+    });
+    expect(parseNext(null, CONTINUATION_URL).queueItems).toEqual([]);
+    expect(
+      parseNext({ contents: "not a renderer" }, INITIAL_URL).queueItems
+    ).toEqual([]);
+  });
+});

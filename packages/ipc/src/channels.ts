@@ -1,0 +1,137 @@
+import type { z } from "zod";
+
+import { createFailure, IpcBridgeError } from "./errors";
+import {
+  stateSnapshotSchema,
+  videoEventSchema,
+  videoHealthSchema,
+} from "./schemas";
+
+/** Which side of the process boundary may originate a message. */
+export type IpcDirection = "main->renderer" | "renderer->main";
+
+/**
+ * One entry of a channel registry.
+ *
+ * `payload` is always validated on the receiving side. `response` is only
+ * meaningful for `renderer->main` channels that answer an `invoke`; when it is
+ * absent the caller receives `undefined` and any handler return value is
+ * discarded.
+ */
+export interface ChannelDefinition {
+  readonly channel: string;
+  readonly direction: IpcDirection;
+  readonly payload: z.ZodType;
+  readonly response?: z.ZodType;
+}
+
+/** A plain, frozen `channel name -> definition` map. */
+export type ChannelRegistry = Readonly<Record<string, ChannelDefinition>>;
+
+/** The registry type produced by {@link defineChannels}. */
+export type RegistryOf<TDefinitions extends readonly ChannelDefinition[]> = {
+  readonly [TChannel in TDefinitions[number]["channel"]]: Extract<
+    TDefinitions[number],
+    { readonly channel: TChannel }
+  >;
+};
+
+/** The validated payload type of one channel definition. */
+export type PayloadOf<TDefinition> = TDefinition extends {
+  readonly payload: infer TSchema extends z.ZodType;
+}
+  ? z.infer<TSchema>
+  : never;
+
+/** The validated response type of one channel definition (`undefined` if none). */
+export type ResponseOf<TDefinition> = TDefinition extends {
+  readonly response: infer TSchema extends z.ZodType;
+}
+  ? z.infer<TSchema>
+  : undefined;
+
+/** Channel names a renderer may `invoke`. */
+export type InvocableChannelKeys<TRegistry extends ChannelRegistry> = {
+  [TChannel in keyof TRegistry]: TRegistry[TChannel] extends {
+    readonly direction: "renderer->main";
+  }
+    ? TChannel
+    : never;
+}[keyof TRegistry];
+
+/** Channel names a renderer may subscribe to. */
+export type SubscribableChannelKeys<TRegistry extends ChannelRegistry> = {
+  [TChannel in keyof TRegistry]: TRegistry[TChannel] extends {
+    readonly direction: "main->renderer";
+  }
+    ? TChannel
+    : never;
+}[keyof TRegistry];
+
+/**
+ * Turns a definition list into a frozen registry keyed by channel name.
+ *
+ * Both sides of the bridge take the registry as their only source of truth, so
+ * a channel that is not in here cannot be invoked, subscribed to or sent on.
+ * Duplicate names are refused at definition time rather than letting the last
+ * one win silently.
+ */
+export const defineChannels = <
+  const TDefinitions extends readonly ChannelDefinition[],
+>(
+  definitions: TDefinitions
+): RegistryOf<TDefinitions> => {
+  const registry: Record<string, ChannelDefinition> = {};
+
+  for (const definition of definitions) {
+    if (definition.channel in registry) {
+      throw new IpcBridgeError(
+        createFailure(
+          "duplicate-channel",
+          definition.channel,
+          `Channel "${definition.channel}" is defined more than once.`
+        )
+      );
+    }
+
+    registry[definition.channel] = definition;
+  }
+
+  return Object.freeze(registry) as RegistryOf<TDefinitions>;
+};
+
+/**
+ * The stage-2 channel set.
+ *
+ * `video-event` and `video-health` are one-way reports from the injected
+ * renderer script. `state-snapshot` is the single push channel from main to the
+ * renderer; it carries the whole state object rather than a delta so a late
+ * subscriber converges on the first message it receives.
+ */
+export const loungeChannels = defineChannels([
+  {
+    channel: "video-event",
+    direction: "renderer->main",
+    payload: videoEventSchema,
+  },
+  {
+    channel: "video-health",
+    direction: "renderer->main",
+    payload: videoHealthSchema,
+  },
+  {
+    channel: "state-snapshot",
+    direction: "main->renderer",
+    payload: stateSnapshotSchema,
+  },
+]);
+
+export type LoungeChannels = typeof loungeChannels;
+
+export type LoungeChannelName = keyof LoungeChannels;
+
+/** Channel names the renderer may `invoke` on the Lounge registry. */
+export type LoungeInvocableChannel = InvocableChannelKeys<LoungeChannels>;
+
+/** Channel names the renderer may subscribe to on the Lounge registry. */
+export type LoungeSubscribableChannel = SubscribableChannelKeys<LoungeChannels>;

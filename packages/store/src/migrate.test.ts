@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+
+import { StoreError } from "./errors";
+import { createSilentLogger } from "./logger";
+import { migrateConfig } from "./migrate";
+import type { Migrator, PluginConfigStore, VersionedConfig } from "./migrate";
+
+const createMemoryStore = (
+  initial: Record<string, unknown> = {}
+): PluginConfigStore & { snapshot: () => Record<string, unknown> } => {
+  const data = structuredClone(initial);
+  return {
+    getPluginConfig: <T = unknown>(pluginId: string): T | undefined =>
+      data[pluginId] as T | undefined,
+    setPluginConfig: <T>(pluginId: string, value: T): T => {
+      data[pluginId] = structuredClone(value);
+      return value;
+    },
+    snapshot: () => structuredClone(data),
+  };
+};
+
+const logger = createSilentLogger();
+
+describe("migrateConfig", () => {
+  it("applies a v1 -> v2 migration and persists the result", () => {
+    const store = createMemoryStore({ alpha: { version: 1, theme: "old" } });
+    const migrations: Migrator = {
+      1: (old) => ({
+        ...old,
+        theme: old.theme === "old" ? "new" : old.theme,
+        version: 2,
+      }),
+    };
+
+    const result = migrateConfig(store, "alpha", migrations, { logger });
+
+    expect(result).toEqual({ version: 2, theme: "new" });
+    expect(store.snapshot().alpha).toEqual({ version: 2, theme: "new" });
+  });
+
+  it("chains incremental migrations up to the newest known version", () => {
+    const store = createMemoryStore({ alpha: { version: 1, steps: [] } });
+    const migrations: Migrator = {
+      1: (old) => ({
+        ...old,
+        steps: [...(old.steps as string[]), "one"],
+        version: 2,
+      }),
+      2: (old) => ({
+        ...old,
+        steps: [...(old.steps as string[]), "two"],
+        version: 3,
+      }),
+    };
+
+    const result = migrateConfig(store, "alpha", migrations, { logger });
+
+    expect(result).toMatchObject({ version: 3, steps: ["one", "two"] });
+    expect(store.snapshot().alpha).toMatchObject({ steps: ["one", "two"] });
+  });
+
+  it("leaves an up-to-date config untouched", () => {
+    const store = createMemoryStore({ alpha: { version: 2, theme: "new" } });
+    const migrations: Migrator = {
+      1: (old) => ({ ...old, version: 2 }),
+    };
+    let calls = 0;
+    const spyStore = {
+      ...store,
+      setPluginConfig: <T>(pluginId: string, value: T): T => {
+        calls += 1;
+        return store.setPluginConfig(pluginId, value);
+      },
+    };
+
+    const result = migrateConfig(spyStore, "alpha", migrations, { logger });
+
+    expect(result).toEqual({ version: 2, theme: "new" });
+    expect(calls).toBe(0);
+  });
+
+  it("returns undefined when the plugin has no config", () => {
+    const store = createMemoryStore();
+
+    expect(migrateConfig(store, "alpha", {}, { logger })).toBeUndefined();
+  });
+
+  it("refuses a config written by a newer app version", () => {
+    const store = createMemoryStore({ alpha: { version: 5 } });
+    const migrations: Migrator = { 1: (old) => ({ ...old, version: 2 }) };
+
+    expect(() => migrateConfig(store, "alpha", migrations, { logger })).toThrow(
+      StoreError
+    );
+    try {
+      migrateConfig(store, "alpha", migrations, { logger });
+    } catch (error) {
+      expect((error as StoreError).code).toBe("unsupported-version");
+    }
+    expect(store.snapshot().alpha).toEqual({ version: 5 });
+  });
+
+  it("refuses a migration chain with a gap instead of dropping data", () => {
+    const store = createMemoryStore({ alpha: { version: 1 } });
+    const migrations: Migrator = {
+      1: (old) => ({ ...old, version: 2 }),
+      3: (old) => ({ ...old, version: 4 }),
+    };
+
+    try {
+      migrateConfig(store, "alpha", migrations, { logger });
+      expect.unreachable("migration should have thrown");
+    } catch (error) {
+      expect((error as StoreError).code).toBe("migration-gap");
+    }
+    expect(store.snapshot().alpha).toEqual({ version: 1 });
+  });
+
+  it("refuses a migration that does not bump the version", () => {
+    const store = createMemoryStore({ alpha: { version: 1 } });
+    const migrations: Migrator = {
+      1: (old) => ({ ...old }) as VersionedConfig,
+    };
+
+    try {
+      migrateConfig(store, "alpha", migrations, { logger });
+      expect.unreachable("migration should have thrown");
+    } catch (error) {
+      expect((error as StoreError).code).toBe("migration-failed");
+    }
+  });
+
+  it("refuses an unversioned plugin config", () => {
+    const store = createMemoryStore({ alpha: { theme: "dark" } });
+
+    try {
+      migrateConfig(store, "alpha", {}, { logger });
+      expect.unreachable("migration should have thrown");
+    } catch (error) {
+      expect((error as StoreError).code).toBe("migration-failed");
+    }
+    expect(store.snapshot().alpha).toEqual({ theme: "dark" });
+  });
+});

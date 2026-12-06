@@ -1,0 +1,93 @@
+{
+  "responseContext": {
+    "visitorData": "CgtkZWVwbm9pc2U=",
+    "serviceTrackingParams": [
+      {
+        "service": "GFEEDBACK",
+        "params": [
+          { "key": "is_sonic", "value": "false" },
+          { "key": "e", "value": "24158" }
+        ]
+      }
+    ]
+  },
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": [
+        {
+          "payload": {
+            "musicTrack": {
+              "track": {
+                "videoDetails": {
+                  "title": "Details without an id",
+                  "author": "Nobody",
+                  "lengthSeconds": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicEntity": {
+              "lyricsData": { "timedLyrics": { "lyricLine": [] } }
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicPlaylist": {
+              "name": "Noise shelf",
+              "contents": [
+                { "wrapper": { "inner": [{ "leaf": "a" }, { "leaf": "b" }] } },
+                { "wrapper": { "inner": [{ "leaf": "c" }] } }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "onResponseReceivedActions": [
+    {
+      "appendContinuationItemsAction": {
+        "continuationItems": [
+          {
+            "musicQueueItemRenderer": {
+              "playlistPanelVideoRenderer": {
+                "videoId": "kXYiU_JCYtU",
+                "title": { "runs": [{ "text": "Numb" }] },
+                "longBylineText": { "runs": [{ "text": "Linkin Park" }] },
+                "lengthText": { "runs": [{ "text": "3:05" }] }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "playerResponse": {
+    "playabilityStatus": {
+      "status": "UNPLAYABLE",
+      "reason": "This video is not available in your country"
+    },
+    "videoDetails": {
+      "videoId": "kXYiU_JCYtU",
+      "title": "Numb",
+      "lengthSeconds": "185",
+      "author": "Linkin Park",
+      "isLiveContent": false,
+      "thumbnail": {
+        "thumbnails": [
+          {
+            "url": "https://i.ytimg.com/vi/kXYiU_JCYtU/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        ]
+      }
+    },
+    "streamingData": { "adaptiveFormats": [] }
+  },
+  "trackingParams": "CAAQu2MQAA=="
+}

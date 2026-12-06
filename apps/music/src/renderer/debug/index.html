@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      Local-only page: nothing but its own bundled script runs, no remote
+      content, no inline script. Only styles are inline.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'"
+    />
+    <title>Lounge state</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101014;
+        --fg: #e7e7ea;
+        --muted: #8b8b95;
+        --line: #26262e;
+        --accent: #7ad3c3;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 12px;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          12px/1.45 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 84px 1fr;
+        gap: 4px 10px;
+      }
+
+      dt {
+        color: var(--muted);
+      }
+
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+
+      dd.strong {
+        color: var(--accent);
+      }
+
+      .lyrics {
+        white-space: pre-line;
+        color: var(--fg);
+      }
+
+      .stale {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Lounge state</h1>
+    <dl>
+      <dt>track</dt>
+      <dd id="track" class="strong"></dd>
+      <dt>author</dt>
+      <dd id="author"></dd>
+      <dt>playback</dt>
+      <dd id="playback"></dd>
+      <dt>position</dt>
+      <dd id="position"></dd>
+      <dt>volume</dt>
+      <dd id="volume"></dd>
+      <dt>queue</dt>
+      <dd id="queue"></dd>
+      <dt>lyrics</dt>
+      <dd id="lyrics" class="lyrics"></dd>
+      <dt>hook</dt>
+      <dd id="hook"></dd>
+      <dt>playable</dt>
+      <dd id="playability"></dd>
+      <dt>updated</dt>
+      <dd id="updated" class="stale"></dd>
+    </dl>
+    <script type="module" src="./debug.ts"></script>
+  </body>
+</html>

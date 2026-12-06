@@ -1,0 +1,30 @@
+{
+  "responseContext": {
+    "visitorData": "CgpwcmVmZXRjaA==",
+    "serviceTrackingParams": [{ "service": "CSI", "params": [] }]
+  },
+  "playabilityStatus": {
+    "status": "OK",
+    "playableInEmbed": true
+  },
+  "playerResponse": {
+    "videoDetails": {
+      "videoId": "kJQP7kiw5Fk",
+      "title": "Despacito",
+      "lengthSeconds": 999,
+      "author": "Luis Fonsi",
+      "isLiveContent": true,
+      "thumbnail": {
+        "thumbnails": [
+          {
+            "url": "https://i.ytimg.com/vi/kJQP7kiw5Fk/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        ]
+      }
+    },
+    "streamingData": { "adaptiveFormats": [] }
+  },
+  "trackingParams": "CAEQ-re-q"
+}

@@ -1,0 +1,45 @@
+{
+  "continuationContents": {
+    "playlistPanelContinuation": {
+      "contents": [
+        {
+          "playlistPanelVideoWrapperRenderer": {
+            "primaryRenderer": {
+              "playlistPanelVideoRenderer": {
+                "videoId": "fJ9rUzIMcZQ",
+                "title": { "runs": [{ "text": "Bohemian Rhapsody" }] },
+                "longBylineText": { "runs": [{ "text": "Queen" }] },
+                "lengthSeconds": 355
+              }
+            },
+            "counterpart": [
+              {
+                "counterpartRenderer": {
+                  "playlistPanelVideoRenderer": {
+                    "videoId": "unused-counterpart",
+                    "title": { "runs": [{ "text": "Counterpart" }] }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "playlistPanelVideoRenderer": {
+            "videoId": "9bZkp7q19f0",
+            "title": { "simpleText": "Gangnam Style" },
+            "shortBylineText": { "runs": [{ "text": "PSY" }] },
+            "lengthText": { "runs": [{ "text": "4:13" }] }
+          }
+        },
+        {
+          "playlistPanelVideoRenderer": {
+            "videoId": "fJ9rUzIMcZQ",
+            "title": { "runs": [{ "text": "Bohemian Rhapsody (duplicate)" }] },
+            "lengthSeconds": 355
+          }
+        }
+      ]
+    }
+  }
+}

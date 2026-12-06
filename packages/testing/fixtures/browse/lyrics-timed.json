@@ -1,0 +1,73 @@
+{
+  "responseContext": {
+    "visitorData": "CgtseXJpY3M=",
+    "serviceTrackingParams": [{ "service": "CSI", "params": [] }]
+  },
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [
+        {
+          "tabRenderer": {
+            "content": {
+              "sectionListRenderer": {
+                "contents": [
+                  {
+                    "musicPlaylistShelfRenderer": {
+                      "playlistId": "RDAMVMdQw4w9WgXcQ",
+                      "contents": []
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": [
+        {
+          "payload": {
+            "musicEntity": {
+              "lyricsData": {
+                "timedLyrics": {
+                  "lyricLine": [
+                    {
+                      "text": "Third line arrives first",
+                      "startTimeMs": "9000"
+                    },
+                    {
+                      "text": "First line arrives last",
+                      "startTimeMs": 0
+                    },
+                    {
+                      "text": "Second line, offset form",
+                      "startTimeMs": 4200,
+                      "offsetMs": 4200
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "payload": {
+            "musicEntity": {
+              "lyricsData": {
+                "timedLyrics": {
+                  "lyricLine": {
+                    "text": "Second line, offset form",
+                    "startTimeMs": "4200"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

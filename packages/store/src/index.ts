@@ -1,0 +1,47 @@
+/**
+ * `@lounge/store` — config persistence for Lounge.
+ *
+ * Pure Node: no Electron import anywhere in this package, so the app injects
+ * its userData directory and tests run against temp directories.
+ */
+export { writeFileAtomic, type AtomicWriteDeps } from "./atomic";
+export { StoreError, type StoreErrorCode } from "./errors";
+export {
+  createConsoleLogger,
+  createSilentLogger,
+  type Logger,
+  type LogLevel,
+} from "./logger";
+export {
+  migrateConfig,
+  type Migration,
+  type MigrationContext,
+  type Migrator,
+  type PluginConfigStore,
+  type VersionedConfig,
+} from "./migrate";
+export { assertPluginId, assertStorageKey } from "./paths";
+export {
+  createPluginStorage,
+  pluginStorageFilePath,
+  PLUGIN_STORAGE_DIRECTORY,
+  type PluginStorage,
+  type PluginStorageOptions,
+} from "./plugin-storage";
+export {
+  CONFIG_VERSION,
+  configSchema,
+  createDefaultConfig,
+  DEFAULT_VOLUME,
+  windowStateSchema,
+  type ConfigSchema,
+  type JsonValue,
+  type LoungeConfig,
+  type WindowState,
+} from "./schema";
+export {
+  createConfigStore,
+  type ConfigPath,
+  type ConfigStore,
+  type ConfigStoreOptions,
+} from "./store";

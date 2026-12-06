@@ -1,0 +1,301 @@
+/**
+ * Video element hook — the ONLY place in the app that touches the DOM.
+ *
+ * It uses exactly one standard element (`<video>`) and exactly the standard
+ * media events: no YouTube markup, no CSS selectors, no Polymer internals. Every
+ * callback is wrapped so a broken page can never make the preload throw, and
+ * health is reported on every attach/detach/failure transition.
+ *
+ * Duration is reported on the event AFTER `play` because metadata may not be
+ * loaded at play time: a fresh start immediately probes `duration` and otherwise
+ * arms a one-shot `durationchange` listener.
+ */
+
+import type { VideoEvent, VideoHealth } from "@lounge/ipc";
+
+/** YTM is a SPA: re-poll for the element and for URL changes. */
+const POLL_INTERVAL_MS = 500;
+/** `timeupdate` fires ~4x/s; report it at ~1/s. */
+const TIMEUPDATE_INTERVAL_MS = 1000;
+/** Report "not found" once, after this many empty polls. */
+const MISSES_BEFORE_FAILURE = 10;
+
+export interface VideoHook {
+  /** Detaches listeners and stops polling. Safe to call more than once. */
+  readonly stop: () => void;
+}
+
+export interface VideoHookOptions {
+  readonly document: Document;
+  readonly emitEvent: (event: VideoEvent) => void;
+  readonly emitHealth: (health: VideoHealth) => void;
+  /** Clock seam for the timeupdate throttle. */
+  readonly now?: () => number;
+}
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+/** Non-negative seconds, or `undefined` when the media value is unusable. */
+const optionalSeconds = (value: number): number | undefined => {
+  if (!isFiniteNumber(value) || value < 0) {
+    return undefined;
+  }
+  return value;
+};
+
+/** `HTMLMediaElement.volume` is 0..1; anything else is dropped. */
+const optionalLevel = (value: number): number | undefined => {
+  if (!isFiniteNumber(value) || value < 0 || value > 1) {
+    return undefined;
+  }
+  return value;
+};
+
+type MediaEventType =
+  | "durationchange"
+  | "loadedmetadata"
+  | "pause"
+  | "play"
+  | "seeked"
+  | "timeupdate"
+  | "volumechange";
+
+export const startVideoHook = (options: VideoHookOptions): VideoHook => {
+  const { document } = options;
+  const clock = options.now ?? Date.now;
+
+  let attachedElement: HTMLVideoElement | null = null;
+  let listenerCleanups: (() => void)[] = [];
+  let probeCleanups: (() => void)[] = [];
+  let lastHealth: boolean | null = null;
+  let lastTimeupdateAt = 0;
+  let lastHref = "";
+  let misses = 0;
+  let stopped = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  const emit = (event: VideoEvent): void => {
+    try {
+      options.emitEvent(event);
+    } catch {
+      // A rejected bridge call must never propagate into the page.
+    }
+  };
+
+  const reportHealth = (hooked: boolean, reason?: string): void => {
+    if (lastHealth === hooked) {
+      return;
+    }
+    lastHealth = hooked;
+    try {
+      options.emitHealth(
+        reason === undefined ? { hooked } : { hooked, reason }
+      );
+    } catch {
+      // Same contract as `emit`: never throw out of the preload.
+    }
+  };
+
+  const clearProbe = (): void => {
+    for (const cleanup of probeCleanups) {
+      try {
+        cleanup();
+      } catch {
+        // The element may already be gone.
+      }
+    }
+    probeCleanups = [];
+  };
+
+  const emitLoadedMetadata = (video: HTMLVideoElement): void => {
+    const duration = optionalSeconds(video.duration);
+    emit(
+      duration === undefined
+        ? { type: "loadedmetadata" }
+        : { duration, type: "loadedmetadata" }
+    );
+  };
+
+  /**
+   * One-shot duration catch-up for a fresh start: the element's duration is the
+   * only thing the main process needs to resolve the new track.
+   */
+  const armDurationProbe = (video: HTMLVideoElement): void => {
+    clearProbe();
+    let settled = false;
+    const settle = (): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      const duration = optionalSeconds(video.duration);
+      clearProbe();
+      if (duration !== undefined) {
+        emit({ duration, type: "loadedmetadata" });
+      }
+    };
+    if (optionalSeconds(video.duration) !== undefined) {
+      settle();
+      return;
+    }
+    try {
+      video.addEventListener("durationchange", settle, { once: true });
+      probeCleanups.push(() => {
+        video.removeEventListener("durationchange", settle);
+      });
+    } catch {
+      // Detached element: the regular poll re-hooks on the next tick.
+    }
+  };
+
+  const bind = (
+    video: HTMLVideoElement,
+    type: MediaEventType,
+    handler: EventListener
+  ): void => {
+    video.addEventListener(type, handler);
+    listenerCleanups.push(() => {
+      video.removeEventListener(type, handler);
+    });
+  };
+
+  const attach = (video: HTMLVideoElement): void => {
+    attachedElement = video;
+    misses = 0;
+
+    bind(video, "play", () => {
+      const currentTime = optionalSeconds(video.currentTime) ?? 0;
+      emit({ currentTime, type: "play" });
+      if (currentTime < 1) {
+        emit({ type: "freshStart" });
+        armDurationProbe(video);
+      }
+    });
+
+    bind(video, "pause", () => {
+      emit({
+        currentTime: optionalSeconds(video.currentTime) ?? 0,
+        type: "pause",
+      });
+    });
+
+    bind(video, "timeupdate", () => {
+      const at = clock();
+      if (at - lastTimeupdateAt < TIMEUPDATE_INTERVAL_MS) {
+        return;
+      }
+      lastTimeupdateAt = at;
+      const currentTime = optionalSeconds(video.currentTime);
+      if (currentTime === undefined) {
+        return;
+      }
+      const duration = optionalSeconds(video.duration);
+      emit(
+        duration === undefined
+          ? { currentTime, type: "timeupdate" }
+          : { currentTime, duration, type: "timeupdate" }
+      );
+    });
+
+    bind(video, "volumechange", () => {
+      const volume = optionalLevel(video.volume);
+      emit(
+        volume === undefined
+          ? { type: "volumechange" }
+          : { type: "volumechange", volume }
+      );
+    });
+
+    bind(video, "seeked", () => {
+      const currentTime = optionalSeconds(video.currentTime);
+      if (currentTime !== undefined) {
+        emit({ currentTime, type: "seeked" });
+      }
+    });
+
+    bind(video, "loadedmetadata", () => {
+      emitLoadedMetadata(video);
+    });
+
+    reportHealth(true);
+  };
+
+  const detach = (reason: string): void => {
+    for (const cleanup of listenerCleanups) {
+      try {
+        cleanup();
+      } catch {
+        // The element may already be gone.
+      }
+    }
+    listenerCleanups = [];
+    clearProbe();
+    attachedElement = null;
+    reportHealth(false, reason);
+  };
+
+  const findVideo = (): HTMLVideoElement | null =>
+    document.querySelector("video");
+
+  /** SPA navigation replaces the element; re-hook from scratch when the URL moves. */
+  const checkNavigation = (): void => {
+    const { href } = document.location;
+    if (href === lastHref) {
+      return;
+    }
+    lastHref = href;
+    if (attachedElement) {
+      detach("navigation");
+    }
+  };
+
+  const poll = (): void => {
+    if (stopped) {
+      return;
+    }
+    try {
+      const video = findVideo();
+      if (!video) {
+        if (attachedElement) {
+          detach("video element removed");
+          return;
+        }
+        misses += 1;
+        if (misses === MISSES_BEFORE_FAILURE) {
+          reportHealth(false, "video element not found");
+        }
+        return;
+      }
+      if (video !== attachedElement || !video.isConnected) {
+        if (attachedElement) {
+          detach("video element replaced");
+        }
+        attach(video);
+      }
+    } catch {
+      reportHealth(false, "hook error");
+    }
+  };
+
+  lastHref = document.location.href;
+  poll();
+  timer = setInterval(() => {
+    checkNavigation();
+    poll();
+  }, POLL_INTERVAL_MS);
+
+  return {
+    stop: () => {
+      if (stopped) {
+        return;
+      }
+      stopped = true;
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      detach("stopped");
+    },
+  };
+};

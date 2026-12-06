@@ -1,0 +1,12 @@
+{
+  "context": {
+    "client": { "clientName": "WEB_REMIX", "clientVersion": "1.20260101.01.00" }
+  },
+  "playbackContext": {
+    "target": {
+      "videoId": "dQw4w9WgXcQ",
+      "playerState": "PLAYING"
+    }
+  },
+  "sequenceNumber": 9
+}

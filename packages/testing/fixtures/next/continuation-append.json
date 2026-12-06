@@ -1,0 +1,50 @@
+{
+  "continuationContents": {
+    "playlistPanelContinuation": {
+      "contents": [
+        {
+          "playlistPanelVideoWrapperRenderer": {
+            "primaryRenderer": {
+              "playlistPanelVideoRenderer": {
+                "videoId": "fJ9rUzIMcZQ",
+                "title": { "runs": [{ "text": "Bohemian Rhapsody" }] },
+                "longBylineText": { "runs": [{ "text": "Queen" }] },
+                "lengthSeconds": 355,
+                "thumbnail": {
+                  "thumbnails": [
+                    {
+                      "url": "https://i.ytimg.com/vi/fJ9rUzIMcZQ/default.jpg",
+                      "width": 60,
+                      "height": 60
+                    }
+                  ]
+                }
+              }
+            },
+            "counterpart": [
+              {
+                "counterpartRenderer": {
+                  "playlistPanelVideoRenderer": {
+                    "videoId": "counterpartLive",
+                    "title": {
+                      "runs": [{ "text": "Bohemian Rhapsody (live)" }]
+                    },
+                    "lengthText": { "runs": [{ "text": "4:01" }] }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "playlistPanelVideoRenderer": {
+            "videoId": "dQw4w9WgXcQ",
+            "title": { "runs": [{ "text": "Never Gonna Give You Up" }] },
+            "shortBylineText": { "runs": [{ "text": "Rick Astley" }] },
+            "lengthSeconds": 213
+          }
+        }
+      ]
+    }
+  }
+}

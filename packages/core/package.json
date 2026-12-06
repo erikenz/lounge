@@ -1,0 +1,21 @@
+{
+  "name": "@lounge/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lounge integration layer: CDP network interception, response parsing, now-playing resolution and reactive state",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "echo '@lounge/core is consumed as TypeScript source (Bundler resolution); no build output.'"
+  }
+}

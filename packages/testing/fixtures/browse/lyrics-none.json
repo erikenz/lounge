@@ -1,0 +1,14 @@
+{
+  "responseContext": { "visitorData": "Cglub2x5cmljcw==" },
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [
+        {
+          "tabRenderer": {
+            "content": { "sectionListRenderer": { "contents": [] } }
+          }
+        }
+      ]
+    }
+  }
+}

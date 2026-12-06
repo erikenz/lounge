@@ -1,0 +1,19 @@
+{
+  "contents": {
+    "sectionListRenderer": {
+      "contents": [
+        {
+          "musicDescriptionShelfRenderer": {
+            "header": { "runs": [{ "text": "Lyrics" }] },
+            "description": {
+              "runs": [
+                { "text": "Static line one\n" },
+                { "text": "Static line two" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

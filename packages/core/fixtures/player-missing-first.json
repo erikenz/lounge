@@ -1,0 +1,31 @@
+{
+  "responseContext": {},
+  "wrapper": {
+    "videoDetails": { "title": "Details without an id", "author": "Nobody" }
+  },
+  "onResponseReceivedActions": [
+    {
+      "appendContinuationItemsAction": {
+        "continuationItems": [
+          {
+            "videoDetails": {
+              "videoId": "kJQP7kiw5Fk",
+              "title": "Despacito",
+              "lengthSeconds": "281",
+              "author": "Luis Fonsi",
+              "thumbnail": {
+                "thumbnails": [
+                  {
+                    "url": "https://lh3.example/despacito.jpg",
+                    "width": 336,
+                    "height": 188
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

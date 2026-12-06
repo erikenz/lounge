@@ -1,0 +1,337 @@
+/**
+ * CDP network interceptor — main-process, zero DOM coupling.
+ *
+ * Why the shape is what it is:
+ * - `Network.enable` MUST pass `maxPostDataSize`; the default (0) silently omits
+ *   request bodies, and heartbeat bodies are the authoritative playback signal.
+ * - Response bodies are only available at `Network.loadingFinished`. Calling
+ *   `Network.getResponseBody` at `Network.responseReceived` returns
+ *   "No data found".
+ */
+
+import { readRecord, readString } from "../json";
+import type { JsonValue } from "../json";
+import type {
+  CdpDebuggerLike,
+  CdpDetachListener,
+  CdpMessageListener,
+  WebContentsLike,
+} from "./cdp-types";
+import {
+  BODY_ENDPOINTS,
+  classifyEndpoint,
+  isYouTubeiUrl,
+  urlPath,
+} from "./endpoints";
+import type {
+  CoverageReport,
+  NetworkEndpoint,
+  NetworkRequestEvent,
+  NetworkResponseEvent,
+  RequestHandler,
+  ResponseHandler,
+} from "./network-events";
+
+export const CDP_PROTOCOL_VERSION = "1.3";
+/** CRITICAL: 0 (the default) drops POST bodies. */
+export const MAX_POST_DATA_SIZE = 1_000_000;
+const MAX_UNMATCHED_PATHS = 25;
+
+export interface NetworkInterceptor {
+  /** Idempotent; also re-attaches after a debugger detach. */
+  start: () => void;
+  /** Idempotent teardown. */
+  stop: () => void;
+  isAttached: () => boolean;
+  onRequest: (handler: RequestHandler) => () => void;
+  onResponse: (handler: ResponseHandler) => () => void;
+  getCoverage: () => CoverageReport;
+}
+
+interface PendingRequest {
+  readonly endpoint: NetworkEndpoint;
+  readonly url: string;
+  readonly requestJson: JsonValue | undefined;
+}
+
+interface RequestWillBeSent {
+  readonly requestId: string;
+  readonly url: string;
+  readonly postData: unknown;
+}
+
+const emptyCounts = (): Record<NetworkEndpoint, number> => ({
+  player: 0,
+  next: 0,
+  browse: 0,
+  get_lyrics: 0,
+  get_transcript: 0,
+  heartbeat: 0,
+  other: 0,
+});
+
+const parseJson = (value: unknown): JsonValue | undefined => {
+  if (typeof value !== "string" || value.length === 0) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(value) as JsonValue;
+  } catch {
+    return undefined;
+  }
+};
+
+const readRequestId = (params: unknown): string | null => {
+  const record = readRecord(params);
+  return record ? readString(record, "requestId") : null;
+};
+
+const readRequestWillBeSent = (params: unknown): RequestWillBeSent | null => {
+  const record = readRecord(params);
+  if (!record) {
+    return null;
+  }
+  const requestId = readString(record, "requestId");
+  const request = readRecord(record["request"]);
+  const url = request ? readString(request, "url") : null;
+  if (!requestId || !url) {
+    return null;
+  }
+  return { requestId, url, postData: request ? request["postData"] : null };
+};
+
+/** Bodies arrive as `{body, base64Encoded}`; base64 payloads are skipped. */
+const readResponseBody = (result: unknown): string | undefined => {
+  const record = readRecord(result);
+  if (!record || record["base64Encoded"] === true) {
+    return undefined;
+  }
+  return readString(record, "body") ?? undefined;
+};
+
+export const createNetworkInterceptor = (
+  target: WebContentsLike
+): NetworkInterceptor => {
+  const requestHandlers = new Set<RequestHandler>();
+  const responseHandlers = new Set<ResponseHandler>();
+  const pending = new Map<string, PendingRequest>();
+  const counts = emptyCounts();
+  const unmatchedPaths = new Set<string>();
+  let unmatchedYouTubeiRequests = 0;
+  let attached = false;
+  let listening = false;
+  let stopped = false;
+
+  const debuggerLike: CdpDebuggerLike = target.debugger;
+
+  const emitRequest = (event: NetworkRequestEvent): void => {
+    for (const handler of new Set(requestHandlers)) {
+      handler(event);
+    }
+  };
+
+  const emitResponse = (event: NetworkResponseEvent): void => {
+    for (const handler of new Set(responseHandlers)) {
+      handler(event);
+    }
+  };
+
+  const recordCoverage = (endpoint: NetworkEndpoint, url: string): void => {
+    counts[endpoint] += 1;
+    if (endpoint !== "other") {
+      return;
+    }
+    unmatchedYouTubeiRequests += 1;
+    if (unmatchedPaths.size < MAX_UNMATCHED_PATHS) {
+      unmatchedPaths.add(urlPath(url));
+    }
+  };
+
+  const handleRequestWillBeSent = (params: unknown): void => {
+    const described = readRequestWillBeSent(params);
+    if (!described) {
+      return;
+    }
+    const requestJson = parseJson(described.postData);
+    const endpoint = classifyEndpoint(described.url, requestJson);
+    if (isYouTubeiUrl(described.url)) {
+      recordCoverage(endpoint, described.url);
+    }
+    pending.set(described.requestId, {
+      endpoint,
+      url: described.url,
+      requestJson,
+    });
+    if (endpoint === "other") {
+      return;
+    }
+    emitRequest({
+      endpoint,
+      requestId: described.requestId,
+      url: described.url,
+      requestJson,
+    });
+  };
+
+  const bodyHandler =
+    (request: PendingRequest, requestId: string) =>
+    (error: Error | null, result?: unknown): void => {
+      if (stopped) {
+        return;
+      }
+      emitResponse({
+        endpoint: request.endpoint,
+        requestId,
+        url: request.url,
+        requestJson: request.requestJson,
+        responseJson: error ? undefined : parseJson(readResponseBody(result)),
+      });
+    };
+
+  const fetchResponseBody = (
+    request: PendingRequest,
+    requestId: string
+  ): void => {
+    debuggerLike.send(
+      "Network.getResponseBody",
+      { requestId },
+      bodyHandler(request, requestId)
+    );
+  };
+
+  const handleLoadingFinished = (params: unknown): void => {
+    const requestId = readRequestId(params);
+    if (!requestId) {
+      return;
+    }
+    const request = pending.get(requestId);
+    if (!request) {
+      return;
+    }
+    pending.delete(requestId);
+    if (!BODY_ENDPOINTS.includes(request.endpoint)) {
+      return;
+    }
+    fetchResponseBody(request, requestId);
+  };
+
+  const handleLoadingFailed = (params: unknown): void => {
+    const requestId = readRequestId(params);
+    if (requestId) {
+      pending.delete(requestId);
+    }
+  };
+
+  const onMessage: CdpMessageListener = (
+    _event: unknown,
+    method: string,
+    params: unknown
+  ): void => {
+    switch (method) {
+      case "Network.requestWillBeSent": {
+        handleRequestWillBeSent(params);
+        break;
+      }
+      case "Network.loadingFinished": {
+        handleLoadingFinished(params);
+        break;
+      }
+      case "Network.loadingFailed": {
+        handleLoadingFailed(params);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  };
+
+  // Detach happens on navigation or renderer crash. Local state is dropped and
+  // the next `start()` call re-attaches and re-enables the Network domain.
+  const onDetach: CdpDetachListener = (): void => {
+    attached = false;
+    pending.clear();
+  };
+
+  const listen = (): void => {
+    if (listening) {
+      return;
+    }
+    listening = true;
+    debuggerLike.on("message", onMessage);
+    debuggerLike.on("detach", onDetach);
+  };
+
+  const unlisten = (): void => {
+    if (!listening) {
+      return;
+    }
+    listening = false;
+    debuggerLike.removeAllListeners?.("message");
+    debuggerLike.removeAllListeners?.("detach");
+  };
+
+  const start = (): void => {
+    if (attached) {
+      return;
+    }
+    stopped = false;
+    listen();
+    attached = true;
+    const onAttached = (error?: Error | null): void => {
+      if (error) {
+        attached = false;
+        return;
+      }
+      // Re-issued after every (re)attach: the setting is per session.
+      debuggerLike.send("Network.enable", {
+        maxPostDataSize: MAX_POST_DATA_SIZE,
+      });
+    };
+    try {
+      debuggerLike.attach(CDP_PROTOCOL_VERSION, onAttached);
+    } catch {
+      // Electron throws when the target is already attached; treat as attached.
+      attached = true;
+    }
+  };
+
+  const stop = (): void => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    attached = false;
+    pending.clear();
+    unlisten();
+    try {
+      debuggerLike.detach();
+    } catch {
+      // Already detached / target gone.
+    }
+  };
+
+  const onRequest = (handler: RequestHandler): (() => void) => {
+    requestHandlers.add(handler);
+    return () => {
+      requestHandlers.delete(handler);
+    };
+  };
+
+  const onResponse = (handler: ResponseHandler): (() => void) => {
+    responseHandlers.add(handler);
+    return () => {
+      responseHandlers.delete(handler);
+    };
+  };
+
+  const getCoverage = (): CoverageReport => ({
+    counts: { ...counts },
+    unmatchedYouTubeiRequests,
+    unmatchedYouTubeiPaths: [...unmatchedPaths],
+  });
+
+  const isAttached = (): boolean => attached;
+
+  return { start, stop, isAttached, onRequest, onResponse, getCoverage };
+};
