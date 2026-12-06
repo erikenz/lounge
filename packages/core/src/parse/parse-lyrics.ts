@@ -5,7 +5,7 @@
  * `get_lyrics`; both endpoints are routed here so either shape works.
  */
 
-import { deepFind, deepFindAll, deepFindRecord } from "../deep-find";
+import { deepFind, deepFindAll } from "../deep-find";
 import { isRecord, readNumber, readString, readText } from "../json";
 import type { JsonValue } from "../json";
 import type { StaticLyrics, TimedLyric } from "../types";
@@ -67,12 +67,23 @@ const collectTimedLines = (responseJson: JsonValue): TimedLyric[] => {
 };
 
 const collectStaticLyrics = (responseJson: JsonValue): StaticLyrics | null => {
-  const shelf = deepFindRecord(responseJson, "musicDescriptionShelfRenderer");
-  if (!shelf) {
-    return null;
+  // A description shelf is only lyrics when it attributes its source in the
+  // `footer` ("Source: Musixmatch"). Editorial shelves — artist blurbs, curated
+  // playlist blurbs — carry `moreButton`/`secondSubtitle` and no footer, so the
+  // footer is the discriminator; no content heuristics are applied.
+  for (const shelf of deepFindAll(
+    responseJson,
+    "musicDescriptionShelfRenderer"
+  )) {
+    if (!isRecord(shelf) || readText(shelf["footer"]).length === 0) {
+      continue;
+    }
+    const text = readText(shelf["description"]);
+    if (text.length > 0) {
+      return { kind: "static", text };
+    }
   }
-  const text = readText(shelf["description"]) || readText(shelf["footer"]);
-  return text.length > 0 ? { kind: "static", text } : null;
+  return null;
 };
 
 export const parseBrowseLyrics = (responseJson: JsonValue): ParsedLyrics => {

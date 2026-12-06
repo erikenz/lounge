@@ -288,6 +288,34 @@ describe("now-playing resolver: queue", () => {
     expect(ofType(effects, "queue")[0]?.queue).toHaveLength(3);
     expect(ofType(effects, "track")).toEqual([]);
   });
+
+  it("ignores a non-continuation response with no queue items", () => {
+    const resolver = createAnchored();
+    const populated = resolver.getQueue();
+
+    const effects = resolver.handleResponse(
+      response("next", URLs.next, { contents: { sectionListRenderer: {} } })
+    );
+
+    // Browsing emits empty queue payloads constantly; none of them may wipe a
+    // populated queue or move the anchor.
+    expect(effects).toEqual([]);
+    expect(resolver.getQueue()).toBe(populated);
+    expect(resolver.getQueue()).toHaveLength(3);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("does not anchor from an empty non-continuation response", () => {
+    const resolver = createNowPlayingResolver();
+
+    const effects = resolver.handleResponse(
+      response("next", URLs.next, { contents: {} })
+    );
+
+    expect(effects).toEqual([]);
+    expect(resolver.getQueue()).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBeNull();
+  });
 });
 
 describe("now-playing resolver: lyrics", () => {

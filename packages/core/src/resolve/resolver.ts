@@ -300,6 +300,13 @@ export const createNowPlayingResolver = (
     event: NetworkResponseEvent
   ): ResolverEffect[] => {
     const parsed = parseNext(event.responseJson ?? null, event.url);
+    // Real traffic sends plenty of non-continuation `/next` responses with an
+    // empty queue (browsing a playlist detail, a new surface): they are noise,
+    // not a queue. Treating them as a replacement wipes a populated queue and
+    // drops the anchor, so they are ignored entirely.
+    if (!parsed.isContinuation && parsed.queueItems.length === 0) {
+      return [];
+    }
     const effects: ResolverEffect[] = [];
     applyQueue(parsed.queueItems, parsed.isContinuation, effects);
     const anchor = parsed.queueItems.at(0);

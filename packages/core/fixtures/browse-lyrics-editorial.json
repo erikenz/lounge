@@ -1,0 +1,27 @@
+{
+  "contents": {
+    "sectionListRenderer": {
+      "contents": [
+        {
+          "musicDescriptionShelfRenderer": {
+            "header": { "runs": [{ "text": "About the artist" }] },
+            "description": {
+              "runs": [
+                {
+                  "text": "Sabrina Carpenter has enchanted an audience of millions."
+                }
+              ]
+            },
+            "moreButton": {
+              "toggleButtonRenderer": {
+                "defaultText": { "runs": [{ "text": "More" }] },
+                "isToggled": false
+              }
+            },
+            "shelfStyle": "MUSIC_SHELF_STYLE_OPEN_DIALOG_ON_CLICK"
+          }
+        }
+      ]
+    }
+  }
+}

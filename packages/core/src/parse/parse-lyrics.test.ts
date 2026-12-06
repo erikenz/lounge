@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import editorialFixture from "../../fixtures/browse-lyrics-editorial.json";
 import noneFixture from "../../fixtures/browse-lyrics-none.json";
 import staticFixture from "../../fixtures/browse-lyrics-static.json";
 import timedFlatFixture from "../../fixtures/browse-lyrics-timed-flat.json";
@@ -46,6 +47,37 @@ describe("parseBrowseLyrics", () => {
         text: "Static line one\nStatic line two",
       },
     });
+  });
+
+  it("returns none for an editorial description shelf without a footer", () => {
+    // Real traffic: "About the artist" blurbs are description shelves too.
+    expect(parseBrowseLyrics(editorialFixture)).toEqual({ kind: "none" });
+  });
+
+  it("prefers the shelf that carries a footer when several are present", () => {
+    const parsed = parseBrowseLyrics({
+      contents: [editorialFixture.contents, staticFixture.contents],
+    });
+
+    expect(parsed).toEqual({
+      kind: "static",
+      lyrics: {
+        kind: "static",
+        text: "Static line one\nStatic line two",
+      },
+    });
+  });
+
+  it("ignores a footer-only shelf: text comes from the description", () => {
+    expect(
+      parseBrowseLyrics({
+        contents: {
+          musicDescriptionShelfRenderer: {
+            footer: { runs: [{ text: "Source: Musixmatch" }] },
+          },
+        },
+      })
+    ).toEqual({ kind: "none" });
   });
 
   it("returns none when neither shape is present", () => {
