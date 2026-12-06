@@ -22,7 +22,16 @@ export default defineConfig({
       // invalid in real Node ESM. Only Electron and Node builtins stay
       // external.
       externalizeDeps: {
-        exclude: ["@lounge/core", "@lounge/ipc", "@lounge/store"],
+        exclude: [
+          "@lounge/core",
+          "@lounge/ipc",
+          "@lounge/store",
+          "@lounge/plugin-kit",
+          "@lounge/plugin-precise-volume",
+          "@lounge/plugin-skip-clipboard",
+          "@lounge/plugin-channel-defaults",
+          "@lounge/plugin-volume-step",
+        ],
       },
       rolldownOptions: {
         external: ["electron", /^node:/u],
@@ -35,7 +44,12 @@ export default defineConfig({
       // Same external policy as main: bundle @lounge/*, externalize only
       // Electron and Node builtins.
       externalizeDeps: {
-        exclude: ["@lounge/core", "@lounge/ipc", "@lounge/store"],
+        exclude: [
+          "@lounge/core",
+          "@lounge/ipc",
+          "@lounge/store",
+          "@lounge/plugin-kit",
+        ],
       },
       // Sandboxed preload scripts must be CommonJS: Electron cannot load an ESM
       // preload into a sandboxed renderer.
