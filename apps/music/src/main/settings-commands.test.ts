@@ -1,0 +1,257 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { createLoungeStore } from "@lounge/core";
+import type { SettingsCommand } from "@lounge/ipc";
+import { createOverlayService, createPluginContext } from "@lounge/plugin-kit";
+import type {
+  OverlayWindowFactory,
+  PluginContext,
+  PluginDefinition,
+} from "@lounge/plugin-kit";
+import preciseVolume from "@lounge/plugin-precise-volume";
+import { createConfigStore, createSilentLogger } from "@lounge/store";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  dispatchSettingsCommand,
+  SET_CONFIG_ACTION,
+} from "./settings-commands";
+import type { SettingsCommandTargets } from "./settings-commands";
+
+/** These tests never open a window: an overlay here would be a bug. */
+const noOverlays: OverlayWindowFactory = () => {
+  throw new Error("settings command tests never open an overlay window");
+};
+
+interface Harness {
+  readonly ctx: PluginContext;
+  readonly cleanup: () => Promise<void>;
+}
+
+/** A real plugin context over real stores: the write path is not stubbed. */
+const createHarness = async (
+  definition: PluginDefinition
+): Promise<Harness> => {
+  const directory = await mkdtemp(
+    path.join(tmpdir(), "lounge-settings-command-test-")
+  );
+  const configStore = await createConfigStore({
+    directory,
+    fileName: "config.json",
+    logger: createSilentLogger(),
+  });
+
+  return {
+    cleanup: async () => {
+      await configStore.dispose();
+      await rm(directory, { force: true, recursive: true });
+    },
+    ctx: createPluginContext(definition, {
+      configStore,
+      overlays: createOverlayService(noOverlays),
+      stateStore: createLoungeStore(),
+    }),
+  };
+};
+
+interface TargetsOptions {
+  readonly enabled?: boolean;
+  readonly context?: boolean;
+}
+
+interface Recording {
+  readonly targets: SettingsCommandTargets;
+  readonly calls: readonly string[];
+}
+
+const targetsFor = (
+  definition: PluginDefinition,
+  ctx: PluginContext,
+  options: TargetsOptions = {}
+): Recording => {
+  const calls: string[] = [];
+  const targets: SettingsCommandTargets = {
+    context: (pluginId) =>
+      options.context === false || pluginId !== definition.id ? undefined : ctx,
+    definition: (pluginId) =>
+      pluginId === definition.id ? definition : undefined,
+    disable: (pluginId) => {
+      calls.push(`disable:${pluginId}`);
+    },
+    enable: (pluginId) => {
+      calls.push(`enable:${pluginId}`);
+      return Promise.resolve();
+    },
+    isEnabled: (pluginId) =>
+      pluginId === definition.id && options.enabled !== false,
+  };
+  return { calls, targets };
+};
+
+const run = (recording: Recording, command: SettingsCommand): Promise<void> =>
+  dispatchSettingsCommand(recording.targets, command);
+
+describe("settings command dispatch", () => {
+  it("enables a plugin through the runtime", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx, { enabled: false });
+
+    await run(recording, { action: "enable", pluginId: preciseVolume.id });
+
+    expect(recording.calls).toStrictEqual([`enable:${preciseVolume.id}`]);
+    await cleanup();
+  });
+
+  it("does not re-enable a plugin that is already running", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx);
+
+    await run(recording, { action: "enable", pluginId: preciseVolume.id });
+
+    expect(recording.calls).toStrictEqual([]);
+    await cleanup();
+  });
+
+  it("disables a running plugin through the runtime", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx);
+
+    await run(recording, { action: "disable", pluginId: preciseVolume.id });
+
+    expect(recording.calls).toStrictEqual([`disable:${preciseVolume.id}`]);
+    await cleanup();
+  });
+
+  it("refuses to disable a plugin that is not running", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx, { enabled: false });
+
+    await expect(
+      run(recording, { action: "disable", pluginId: preciseVolume.id })
+    ).rejects.toThrow(/is not enabled/u);
+    expect(recording.calls).toStrictEqual([]);
+    await cleanup();
+  });
+
+  it("refuses an unregistered plugin for every action", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const commands: readonly SettingsCommand[] = [
+      { action: "enable", pluginId: "not-a-plugin" },
+      { action: "disable", pluginId: "not-a-plugin" },
+      {
+        action: SET_CONFIG_ACTION,
+        path: "step",
+        pluginId: "not-a-plugin",
+        value: 0.02,
+      },
+    ];
+
+    for (const command of commands) {
+      // oxlint-disable-next-line no-await-in-loop
+      await expect(
+        run(targetsFor(preciseVolume, ctx), command)
+      ).rejects.toThrow(/is not registered/u);
+    }
+    await cleanup();
+  });
+
+  it("writes one config path through the plugin's own context", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+
+    expect(ctx.get<number>("step")).toBeUndefined();
+    await run(targetsFor(preciseVolume, ctx), {
+      action: SET_CONFIG_ACTION,
+      path: "step",
+      pluginId: preciseVolume.id,
+      value: 0.05,
+    });
+
+    expect(ctx.get<number>("step")).toBe(0.05);
+    await cleanup();
+  });
+
+  it("refuses a value the plugin's own schema rejects", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+
+    await expect(
+      run(targetsFor(preciseVolume, ctx), {
+        action: SET_CONFIG_ACTION,
+        path: "step",
+        pluginId: preciseVolume.id,
+        value: 5,
+      })
+    ).rejects.toThrow(/Invalid config/u);
+    expect(ctx.get<number>("step")).toBeUndefined();
+    await cleanup();
+  });
+
+  it("needs both a path and a value", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx);
+
+    await expect(
+      run(recording, {
+        action: SET_CONFIG_ACTION,
+        pluginId: preciseVolume.id,
+        value: 0.02,
+      })
+    ).rejects.toThrow(/needs \{ path, value \}/u);
+    await expect(
+      run(recording, {
+        action: SET_CONFIG_ACTION,
+        path: "step",
+        pluginId: preciseVolume.id,
+      })
+    ).rejects.toThrow(/needs \{ path, value \}/u);
+    expect(ctx.get<number>("step")).toBeUndefined();
+    await cleanup();
+  });
+
+  it("refuses a config path the kit will not follow", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+
+    await expect(
+      run(targetsFor(preciseVolume, ctx), {
+        action: SET_CONFIG_ACTION,
+        path: "__proto__.polluted",
+        pluginId: preciseVolume.id,
+        value: 1,
+      })
+    ).rejects.toThrow(/Invalid plugin config path/u);
+    await cleanup();
+  });
+
+  it("refuses a write when the plugin has no active context", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx, { context: false });
+
+    await expect(
+      run(recording, {
+        action: SET_CONFIG_ACTION,
+        path: "step",
+        pluginId: preciseVolume.id,
+        value: 0.02,
+      })
+    ).rejects.toThrow(/has no active context/u);
+    await cleanup();
+  });
+
+  it("never touches the runtime for a config write", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx);
+    const enable = vi.spyOn(recording.targets, "enable");
+
+    await run(recording, {
+      action: SET_CONFIG_ACTION,
+      path: "step",
+      pluginId: preciseVolume.id,
+      value: 0.02,
+    });
+
+    expect(recording.calls).toStrictEqual([]);
+    expect(enable).not.toHaveBeenCalled();
+    await cleanup();
+  });
+});

@@ -146,6 +146,117 @@ export const pluginConfigWriteSchema = z.strictObject({
 
 export type PluginConfigWrite = z.infer<typeof pluginConfigWriteSchema>;
 
+/**
+ * One editable setting a plugin exposes to the settings window.
+ *
+ * Mirrors the kit's `SettingsField` union: `key` is the plugin-scoped config path
+ * a write goes to, and the rest is purely what a form control needs. The
+ * descriptor carries no value — a stored value rides on the entry beside it and
+ * is only what the control starts as — so a settings write always goes through
+ * the plugin's own config schema rather than round-tripping through this window.
+ */
+const numberSettingsFieldSchema = z.strictObject({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  max: z.number().optional(),
+  min: z.number().optional(),
+  step: z.number().positive().optional(),
+  type: z.literal("number"),
+});
+
+const booleanSettingsFieldSchema = z.strictObject({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  type: z.literal("boolean"),
+});
+
+const stringSettingsFieldSchema = z.strictObject({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  type: z.literal("string"),
+});
+
+const selectSettingsFieldSchema = z.strictObject({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  options: z
+    .array(
+      z.strictObject({
+        label: z.string().min(1),
+        value: z.string().min(1),
+      })
+    )
+    .min(1),
+  type: z.literal("select"),
+});
+
+export const settingsFieldSchema = z.discriminatedUnion("type", [
+  numberSettingsFieldSchema,
+  booleanSettingsFieldSchema,
+  stringSettingsFieldSchema,
+  selectSettingsFieldSchema,
+]);
+
+export type SettingsField = z.infer<typeof settingsFieldSchema>;
+
+/** A plugin's ordered settings fields, as its descriptor declares them. */
+export const settingsDescriptorSchema = z.strictObject({
+  fields: z.array(settingsFieldSchema),
+});
+
+export type SettingsDescriptor = z.infer<typeof settingsDescriptorSchema>;
+
+/**
+ * One plugin as the settings window sees it: identity, state, editor shape, and
+ * the current value of each field it can edit.
+ */
+export const pluginStateEntrySchema = z.strictObject({
+  description: z.string().optional(),
+  enabled: z.boolean(),
+  id: z.string().min(1),
+  name: z.string().min(1),
+  settings: settingsDescriptorSchema.optional(),
+  /**
+   * Field key (the plugin-scoped config path) to its currently stored value.
+   * Absent for a plugin with no stored config, and a key is left out when
+   * nothing is stored there, so the control keeps its own empty state.
+   */
+  values: z.record(z.string(), z.json()).optional(),
+});
+
+export type PluginStateEntry = z.infer<typeof pluginStateEntrySchema>;
+
+/**
+ * The full plugin-state snapshot pushed to the settings window.
+ *
+ * Like `state-snapshot` it carries the whole picture rather than a delta, so a
+ * window that opens late converges on the first message it receives. Only the
+ * settings window subscribes; the music page never sees it.
+ */
+export const pluginStateSchema = z.strictObject({
+  plugins: z.array(pluginStateEntrySchema),
+});
+
+export type PluginState = z.infer<typeof pluginStateSchema>;
+
+/**
+ * One command the settings window sends to the main process.
+ *
+ * `enable` / `disable` are runtime operations the kit owns; `set-config` writes
+ * one plugin-scoped config path through that plugin's own `ctx.set`, so the
+ * plugin's config schema stays the only validator. `path` and `value` are only
+ * meaningful for `set-config` and are validated there, not here: the bridge
+ * guarantees the envelope, main guarantees the write.
+ */
+export const settingsCommandSchema = z.strictObject({
+  action: z.enum(["enable", "disable", "set-config"]),
+  path: z.string().min(1).optional(),
+  pluginId: z.string().min(1),
+  value: z.json().optional(),
+});
+
+export type SettingsCommand = z.infer<typeof settingsCommandSchema>;
+
 /** Lyrics either arrive time-synced or as one static block of text. */
 export const lyricsSchema = z.discriminatedUnion("kind", [
   z.strictObject({

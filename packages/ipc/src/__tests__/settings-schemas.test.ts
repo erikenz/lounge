@@ -1,0 +1,264 @@
+import { describe, expect, it } from "vitest";
+
+import { pluginStateSchema, settingsCommandSchema } from "../schemas";
+
+/** The settings pair: what the settings window sends, and what it renders. */
+describe("settingsCommandSchema", () => {
+  it("accepts every action with the fields that action needs", () => {
+    const commands = [
+      { action: "enable", pluginId: "precise-volume" },
+      { action: "disable", pluginId: "precise-volume" },
+      {
+        action: "set-config",
+        path: "step",
+        pluginId: "precise-volume",
+        value: 0.01,
+      },
+    ];
+
+    for (const command of commands) {
+      expect(settingsCommandSchema.safeParse(command).success).toBe(true);
+    }
+  });
+
+  it("lets any JSON value survive the envelope", () => {
+    const values = [
+      0.5,
+      0,
+      true,
+      false,
+      "panel",
+      null,
+      [1, "two", false],
+      { nested: { deeper: [1, 2] } },
+    ];
+
+    for (const value of values) {
+      const parsed = settingsCommandSchema.safeParse({
+        action: "set-config",
+        path: "channel.defaults",
+        pluginId: "channel-defaults",
+        value,
+      });
+      expect(parsed.success).toBe(true);
+    }
+  });
+
+  it("keeps the payload when value is omitted", () => {
+    const parsed = settingsCommandSchema.safeParse({
+      action: "enable",
+      pluginId: "precise-volume",
+    });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toStrictEqual({
+      action: "enable",
+      pluginId: "precise-volume",
+    });
+  });
+
+  it("rejects an action it does not implement", () => {
+    expect(
+      settingsCommandSchema.safeParse({ action: "reload", pluginId: "x" })
+        .success
+    ).toBe(false);
+    // Panel actions are a different channel; a settings command is not one.
+    expect(
+      settingsCommandSchema.safeParse({
+        action: "set-volume",
+        pluginId: "precise-volume",
+        value: 0.5,
+      }).success
+    ).toBe(false);
+  });
+
+  it("rejects a missing, empty or non-string plugin id", () => {
+    for (const pluginId of [undefined, "", 42]) {
+      expect(
+        settingsCommandSchema.safeParse({ action: "enable", pluginId }).success
+      ).toBe(false);
+    }
+  });
+
+  it("rejects an empty path and a config value that is not JSON", () => {
+    expect(
+      settingsCommandSchema.safeParse({
+        action: "set-config",
+        path: "",
+        pluginId: "precise-volume",
+        value: 1,
+      }).success
+    ).toBe(false);
+    expect(
+      settingsCommandSchema.safeParse({
+        action: "set-config",
+        path: "step",
+        pluginId: "precise-volume",
+        value: () => 1,
+      }).success
+    ).toBe(false);
+    expect(
+      settingsCommandSchema.safeParse({
+        action: "set-config",
+        path: "step",
+        pluginId: "precise-volume",
+        value: new Date(0),
+      }).success
+    ).toBe(false);
+  });
+
+  it("rejects a field the contract does not know about", () => {
+    expect(
+      settingsCommandSchema.safeParse({
+        action: "enable",
+        pluginId: "precise-volume",
+        restart: true,
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe("pluginStateSchema", () => {
+  const numberField = {
+    key: "step",
+    label: "Adjustment step",
+    max: 0.1,
+    min: 0.001,
+    step: 0.001,
+    type: "number",
+  };
+
+  it("accepts a plugin with no settings descriptor", () => {
+    const parsed = pluginStateSchema.safeParse({
+      plugins: [{ enabled: true, id: "volume-step", name: "Volume step" }],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts a plugin with a description, one field per type and its values", () => {
+    const parsed = pluginStateSchema.safeParse({
+      plugins: [
+        {
+          description: "Fine-grained volume",
+          enabled: false,
+          id: "precise-volume",
+          name: "Precise volume",
+          settings: {
+            fields: [
+              numberField,
+              { key: "remember", label: "Remember", type: "boolean" },
+              { key: "label", label: "Label", type: "string" },
+              {
+                key: "mode",
+                label: "Mode",
+                options: [
+                  { label: "Exact", value: "exact" },
+                  { label: "Rounded", value: "rounded" },
+                ],
+                type: "select",
+              },
+            ],
+          },
+          // The current value of each field, straight from the config store.
+          values: { mode: "exact", step: 0.01 },
+        },
+      ],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts a number field with no range at all", () => {
+    expect(
+      pluginStateSchema.safeParse({
+        plugins: [
+          {
+            enabled: true,
+            id: "volume-step",
+            name: "Volume step",
+            settings: {
+              fields: [{ key: "size", label: "Size", type: "number" }],
+            },
+          },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
+  it("rejects a field type the window cannot render", () => {
+    for (const type of ["color", "range", "textarea"]) {
+      expect(
+        pluginStateSchema.safeParse({
+          plugins: [
+            {
+              enabled: true,
+              id: "precise-volume",
+              name: "Precise volume",
+              settings: { fields: [{ key: "a", label: "A", type }] },
+            },
+          ],
+        }).success
+      ).toBe(false);
+    }
+  });
+
+  it("rejects a field without a key or label", () => {
+    for (const field of [
+      { label: "No key", type: "boolean" },
+      { key: "no-label", type: "boolean" },
+      { key: "", label: "Empty key", type: "boolean" },
+    ]) {
+      expect(
+        pluginStateSchema.safeParse({
+          plugins: [
+            {
+              enabled: true,
+              id: "precise-volume",
+              name: "Precise volume",
+              settings: { fields: [field] },
+            },
+          ],
+        }).success
+      ).toBe(false);
+    }
+  });
+
+  it("rejects a select with no options and a non-positive step", () => {
+    const entries = [
+      { key: "mode", label: "Mode", options: [], type: "select" },
+      { ...numberField, step: 0 },
+      { ...numberField, step: -0.01 },
+    ];
+
+    for (const field of entries) {
+      expect(
+        pluginStateSchema.safeParse({
+          plugins: [
+            {
+              enabled: true,
+              id: "precise-volume",
+              name: "Precise volume",
+              settings: { fields: [field] },
+            },
+          ],
+        }).success
+      ).toBe(false);
+    }
+  });
+
+  it("rejects an unknown key on a plugin entry", () => {
+    expect(
+      pluginStateSchema.safeParse({
+        plugins: [
+          {
+            enabled: true,
+            id: "precise-volume",
+            name: "Precise volume",
+            currentValues: { step: 0.01 },
+          },
+        ],
+      }).success
+    ).toBe(false);
+  });
+});

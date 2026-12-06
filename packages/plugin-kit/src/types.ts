@@ -36,6 +36,42 @@ export interface ComponentConfig {
   readonly schema?: ConfigSchemaLike;
 }
 
+/**
+ * One editable setting, rendered by the app's settings UI.
+ *
+ * `key` is the plugin-scoped config path a write goes to, i.e. exactly what the
+ * plugin passes to `ctx.set(key, value)`. The descriptor is data only: plain
+ * JSON, no runtime validator. The plugin's `config.schema` stays the only
+ * validator; the descriptor tells a UI what to put on screen.
+ */
+export type SettingsField =
+  | {
+      key: string;
+      label: string;
+      type: "number";
+      min?: number;
+      max?: number;
+      step?: number;
+    }
+  | { key: string; label: string; type: "boolean" }
+  | { key: string; label: string; type: "string" }
+  | {
+      key: string;
+      label: string;
+      type: "select";
+      options: readonly { value: string; label: string }[];
+    };
+
+/**
+ * What a settings UI needs to render a plugin's editor: ordered fields.
+ *
+ * Serializable by construction (see {@link SettingsField}), so the app can hand
+ * it across the process boundary without shipping code.
+ */
+export interface SettingsDescriptor {
+  readonly fields: readonly SettingsField[];
+}
+
 export type PluginDisposer = () => void;
 
 /**
@@ -61,6 +97,13 @@ export interface PluginDefinition {
   readonly component?: PluginComponent;
   readonly overlay?: PluginOverlaySetup;
   readonly config?: ComponentConfig;
+  /**
+   * Editable settings for the app's settings UI (extension, data only).
+   *
+   * Optional: a plugin whose state lives in its own panel (channel-defaults) has
+   * no scalar settings and omits it. Keys must be paths its `ctx.set` accepts.
+   */
+  readonly settings?: SettingsDescriptor;
   /**
    * Extension beyond §3.6: plugin ids that must be enabled first.
    *

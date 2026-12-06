@@ -17,6 +17,8 @@ Remembers a volume per channel and applies it whenever that channel comes up.
 
 Both live under `plugins.channel-defaults`. `setChannelDefault` clamps before it writes, so a stored level is always inside the schema range.
 
+No `settings` descriptor: the editable state is the per-channel table its panel renders, not a scalar field, so there is nothing for a generated settings form to show.
+
 ## v1 limitation
 
 Overlay windows get no preload, so the panel cannot send an edit back to the main process: the inputs display the stored defaults, and changing one needs an overlay bridge. The main-side write path (`setChannelDefault`) is implemented and tested; it is what the panel will call once that bridge exists.

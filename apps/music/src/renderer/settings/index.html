@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      Local-only page, same policy as the debug overlay: nothing but its own
+      bundled script runs, no remote content, no inline script. Only styles are
+      inline.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'"
+    />
+    <title>Lounge settings</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101014;
+        --card: #17171d;
+        --fg: #e7e7ea;
+        --muted: #8b8b95;
+        --line: #26262e;
+        --accent: #7ad3c3;
+        --warn: #e0a26a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 14px;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          12px/1.5 ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      #status {
+        margin: 0 0 10px;
+        color: var(--muted);
+        min-height: 1.5em;
+      }
+
+      #status.error {
+        color: var(--warn);
+      }
+
+      #plugins {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .plugin {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+
+      .plugin.off {
+        opacity: 0.72;
+      }
+
+      .head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .name {
+        font-weight: 600;
+        font-size: 13px;
+      }
+
+      .description {
+        margin: 2px 0 0;
+        color: var(--muted);
+      }
+
+      .toggle {
+        margin-left: auto;
+        flex: 0 0 auto;
+      }
+
+      button {
+        background: #22222b;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        color: var(--fg);
+        cursor: pointer;
+        font: inherit;
+        padding: 3px 10px;
+      }
+
+      button:hover {
+        border-color: var(--accent);
+      }
+
+      button.on {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .fields {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .field {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .field label {
+        flex: 1 1 auto;
+        color: var(--muted);
+      }
+
+      .field input[type="number"],
+      .field input[type="text"],
+      .field select {
+        flex: 0 0 132px;
+        background: #0d0d11;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        color: var(--fg);
+        font: inherit;
+        padding: 3px 6px;
+      }
+
+      .field input:focus,
+      .field select:focus {
+        border-color: var(--accent);
+        outline: none;
+      }
+
+      .field input[type="checkbox"] {
+        accent-color: var(--accent);
+        margin-left: auto;
+      }
+
+      .empty {
+        margin: 8px 0 0;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Plugins</h1>
+    <p id="status">connecting…</p>
+    <div id="plugins"></div>
+    <script type="module" src="./settings.ts"></script>
+  </body>
+</html>

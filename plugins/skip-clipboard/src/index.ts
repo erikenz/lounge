@@ -19,7 +19,10 @@ import {
   clearSkip,
   formatSkipLabel,
   isSkipped,
+  MAX_CAPACITY,
+  MIN_CAPACITY,
   readSkipList,
+  SKIP_LIST_CAPACITY,
 } from "./skip-list";
 
 const PANEL_WIDTH = 280;
@@ -62,13 +65,30 @@ const plugin: PluginDefinition = {
   component,
   config: {
     schema: z.object({
-      skipped: z.array(z.string().min(1)).max(200).default([]),
+      cap: z
+        .number()
+        .min(MIN_CAPACITY)
+        .max(MAX_CAPACITY)
+        .default(SKIP_LIST_CAPACITY),
+      skipped: z.array(z.string().min(1)).max(MAX_CAPACITY).default([]),
     }),
   },
   description: "Copy title — author and keep a local skip list.",
   id: "skip-clipboard",
   name: "Skip clipboard",
   overlay,
+  settings: {
+    fields: [
+      {
+        key: "cap",
+        label: "Skip list size limit",
+        max: MAX_CAPACITY,
+        min: MIN_CAPACITY,
+        step: 1,
+        type: "number",
+      },
+    ],
+  },
 };
 
 export default plugin;

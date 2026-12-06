@@ -19,10 +19,19 @@
  * plugin (registered *and* enabled), and hands the action to that plugin's own
  * `handlePanelCommand`. The plugin performs its normal writes against its real
  * context, so a panel cannot invent a second data path.
+ *
+ * The settings window uses the same seams for its two needs: a command that
+ * enables/disables a plugin or writes one config path (`dispatchSettingsCommand`),
+ * and the registry snapshot it renders (`pluginState`).
  */
 
 import type { LoungeStore } from "@lounge/core";
-import type { PlaybackCommand, PluginCommand } from "@lounge/ipc";
+import type {
+  PlaybackCommand,
+  PluginCommand,
+  PluginState,
+  SettingsCommand,
+} from "@lounge/ipc";
 import channelDefaults from "@lounge/plugin-channel-defaults";
 import {
   createOverlayWindowFactory,
@@ -53,6 +62,9 @@ import {
 } from "./panel-commands";
 import type { PanelCommandTargets } from "./panel-commands";
 import { PRELOAD_PATH } from "./paths";
+import { buildPluginState } from "./plugin-state";
+import { dispatchSettingsCommand as applySettingsCommand } from "./settings-commands";
+import type { SettingsCommandTargets } from "./settings-commands";
 
 /**
  * First-party plugin definitions, in registration (dependency) order.
@@ -196,6 +208,10 @@ export interface MusicPluginRuntimeOptions {
 export interface MusicPluginRuntime extends PluginRuntime {
   /** Handles one `plugin-command` sent by an overlay panel. */
   readonly dispatchPanelCommand: (command: PluginCommand) => void;
+  /** Handles one `settings-command` sent by the settings window. */
+  readonly dispatchSettingsCommand: (command: SettingsCommand) => Promise<void>;
+  /** The snapshot the settings window renders; rebuilt on every push. */
+  readonly pluginState: () => PluginState;
 }
 
 /**
@@ -242,9 +258,25 @@ export const createMusicPluginRuntime = (
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
 
+  const settingsTargets: SettingsCommandTargets = {
+    context: (pluginId) => contexts.get(pluginId),
+    definition: (pluginId) => definitions.get(pluginId),
+    disable: (pluginId) => runtime.disable(pluginId),
+    enable: (pluginId) => runtime.enable(pluginId),
+    isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
+  };
+
   return {
     ...runtime,
     dispatchPanelCommand: (command) => applyPanelCommand(targets, command),
+    dispatchSettingsCommand: (command) =>
+      applySettingsCommand(settingsTargets, command),
+    pluginState: () =>
+      buildPluginState({
+        configStore: options.configStore,
+        definitions: firstPartyPluginDefinitions,
+        enabled: runtime.enabled(),
+      }),
     // The forwarder outlives individual plugins, so it is stopped with the
     // runtime rather than with a plugin disposer.
     dispose: () => {

@@ -11,10 +11,12 @@ Fine-grained volume for Lounge: a 0.01-step slider with a numeric readout, and t
 
 | Key      | Type           | Default | Meaning                            |
 | -------- | -------------- | ------- | ---------------------------------- |
-| `step`   | 0.01..1        | `0.01`  | Slider granularity.                |
+| `step`   | 0.001..1       | `0.01`  | Slider granularity.                |
 | `volume` | 0..1, optional | —       | Last level, written by the plugin. |
 
 Both live under `plugins.precise-volume` and are reachable only through `ctx.get` / `ctx.set`, which is also what validates them.
+
+`settings` describes `step` to the app's settings UI (`type: "number"`, 0.001..0.1, step 0.001, label "Adjustment step (slider)"). The panel bakes the step into its slider when it opens, so a changed step applies to the next open.
 
 ## v1 limitation
 

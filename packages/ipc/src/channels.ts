@@ -4,6 +4,8 @@ import { createFailure, IpcBridgeError } from "./errors";
 import {
   playbackCommandSchema,
   pluginCommandSchema,
+  pluginStateSchema,
+  settingsCommandSchema,
   stateSnapshotSchema,
   videoEventSchema,
   videoHealthSchema,
@@ -113,6 +115,11 @@ export const defineChannels = <
  * from main, applied by the hook without touching the page's UI. `plugin-command`
  * is the same return trip for plugin overlay panels: a panel asks main to act on
  * its plugin, and the plugin's own handler decides what that means.
+ *
+ * The settings pair is a second, narrower conversation: `settings-command` is the
+ * settings window asking main to enable a plugin, disable it, or write one config
+ * path, and `plugin-state` is main pushing back the registry snapshot that window
+ * renders. Only the settings window subscribes to it.
  */
 export const loungeChannels = defineChannels([
   {
@@ -139,6 +146,16 @@ export const loungeChannels = defineChannels([
     channel: "plugin-command",
     direction: "renderer->main",
     payload: pluginCommandSchema,
+  },
+  {
+    channel: "settings-command",
+    direction: "renderer->main",
+    payload: settingsCommandSchema,
+  },
+  {
+    channel: "plugin-state",
+    direction: "main->renderer",
+    payload: pluginStateSchema,
   },
 ]);
 

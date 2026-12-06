@@ -7,6 +7,7 @@ import type {
   LoungeChannels,
   MainBridge,
   PluginCommand,
+  SettingsCommand,
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
@@ -60,17 +61,30 @@ const FORCE_EXIT_TIMEOUT_MS = 4000;
 /** Env flags (documented in the README section of the task, not user facing). */
 const RECORD_FIXTURES_ENV = "LOUNGE_RECORD_FIXTURES";
 const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
+const SETTINGS_ENV = "LOUNGE_SETTINGS";
 const DEBUG_OVERLAY_WIDTH = 400;
 const DEBUG_OVERLAY_HEIGHT = 560;
+/** The settings window is a small, ordinary window: not a panel, not on top. */
+const SETTINGS_WIDTH = 420;
+const SETTINGS_HEIGHT = 560;
+const SETTINGS_MIN_WIDTH = 380;
+const SETTINGS_MIN_HEIGHT = 480;
+/** Key that opens the settings window: Ctrl+, (Cmd+, on macOS). */
+const SETTINGS_SHORTCUT_KEY = ",";
 
 // The main process is bundled to CommonJS (electron-vite's default for a
 // non-ESM package), so `__dirname` is the real runtime global here.
 // oxlint-disable-next-line unicorn/prefer-module
-const DEBUG_OVERLAY_PATH = path.join(__dirname, "../renderer/debug/index.html");
+const RENDERER_ROOT = path.join(__dirname, "../renderer");
+const DEBUG_OVERLAY_PATH = path.join(RENDERER_ROOT, "debug/index.html");
+const SETTINGS_PAGE_PATH = path.join(RENDERER_ROOT, "settings/index.html");
 
 let activeCore: IntegrationCore | undefined;
+let activeBridge: MainBridge<LoungeChannels> | undefined;
 let configStore: ConfigStore | undefined;
 let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
+/** The single settings window; destroyed on close, recreated on the next open. */
+let settingsWindow: BrowserWindow | undefined;
 let shuttingDown = false;
 /** Pending geometry persist; set while the music window can still be read. */
 let flushGeometry: (() => void) | undefined;
@@ -259,6 +273,155 @@ const broadcastSnapshot = (
   }
 };
 
+/**
+ * Pushes the plugin-state snapshot to one window.
+ *
+ * Only the settings window subscribes to `plugin-state`: the music page has no
+ * use for it, and an overlay panel is `data:` with nothing to render it in.
+ */
+const sendPluginStateTo = (target: BrowserWindow): void => {
+  const bridge = activeBridge;
+  const runtime = pluginRuntime;
+
+  if (
+    bridge === undefined ||
+    runtime === undefined ||
+    target.isDestroyed() ||
+    target.webContents.isDestroyed()
+  ) {
+    return;
+  }
+
+  const result = bridge.send(
+    target.webContents,
+    "plugin-state",
+    runtime.pluginState()
+  );
+
+  if (!result.ok) {
+    console.warn(
+      "[lounge-music] plugin state rejected",
+      result.error.code,
+      result.error.message
+    );
+  }
+};
+
+/** Pushes the snapshot to the settings window, if it is open. */
+const pushPluginState = (): void => {
+  if (settingsWindow !== undefined) {
+    sendPluginStateTo(settingsWindow);
+  }
+};
+
+/**
+ * The settings window: a local page, never remote content, no video hook.
+ *
+ * It reuses the same sandboxed preload as every other window; the preload only
+ * starts the video hook for a music.youtube.com origin, so a `file:` page gets
+ * the bridge and nothing else. Truly closing it destroys it — state lives in the
+ * plugin runtime, so reopening rebuilds the view from a fresh snapshot.
+ */
+const createSettingsWindow = async (): Promise<BrowserWindow> => {
+  const window = new BrowserWindow({
+    width: SETTINGS_WIDTH,
+    height: SETTINGS_HEIGHT,
+    minWidth: SETTINGS_MIN_WIDTH,
+    minHeight: SETTINGS_MIN_HEIGHT,
+    autoHideMenuBar: true,
+    backgroundColor: "#101014",
+    show: false,
+    title: "Lounge settings",
+    webPreferences: {
+      preload: PRELOAD_PATH,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      spellcheck: false,
+    },
+  });
+
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // Targeted at this window, not at the tracked instance: the load finishes
+  // before `settingsWindow` is assigned, so a lookup would drop the first push.
+  // A reload gets a fresh snapshot for free.
+  window.webContents.on("did-finish-load", () => {
+    sendPluginStateTo(window);
+  });
+  window.once("ready-to-show", () => {
+    window.show();
+  });
+  window.on("closed", () => {
+    if (settingsWindow === window) {
+      settingsWindow = undefined;
+    }
+  });
+
+  try {
+    await window.loadFile(SETTINGS_PAGE_PATH);
+  } catch (error: unknown) {
+    console.error("[lounge-music] settings window failed to load", error);
+  }
+
+  return window;
+};
+
+/** Opens the settings window, focusing the live one instead of adding a second. */
+const openSettingsWindow = async (): Promise<void> => {
+  const existing = settingsWindow;
+
+  if (existing !== undefined && !existing.isDestroyed()) {
+    if (existing.isMinimized()) {
+      existing.restore();
+    }
+    existing.focus();
+    pushPluginState();
+    return;
+  }
+
+  settingsWindow = await createSettingsWindow();
+};
+
+/**
+ * Opens the local windows the environment asks for.
+ *
+ * Both are dev/automation switches rather than user-facing features, and both
+ * open after plugins start so their first snapshot is already meaningful.
+ */
+const openEnvironmentWindows = async (
+  bridge: MainBridge<LoungeChannels>,
+  state: LoungeState
+): Promise<void> => {
+  if (process.env[DEBUG_STATE_ENV] === "1") {
+    const overlay = await createDebugOverlay();
+    sendSnapshot(bridge, overlay, state);
+  }
+  if (process.env[SETTINGS_ENV] === "1") {
+    await openSettingsWindow();
+  }
+};
+
+/**
+ * Ctrl+, (Cmd+, on macOS) on the music window opens settings.
+ *
+ * `before-input-event` is the only keyboard seam a page's own listeners cannot
+ * swallow, so the shortcut works even while YouTube's UI has focus.
+ */
+const attachSettingsShortcut = (window: BrowserWindow): void => {
+  window.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || input.key !== SETTINGS_SHORTCUT_KEY) {
+      return;
+    }
+    const opened = process.platform === "darwin" ? input.meta : input.control;
+    if (!opened) {
+      return;
+    }
+    event.preventDefault();
+    void openSettingsWindow();
+  });
+};
+
 const persistWindowState = (
   window: BrowserWindow,
   store: ConfigStore
@@ -365,7 +528,21 @@ const bootstrap = async (): Promise<void> => {
         }
         runtime.dispatchPanelCommand(payload);
       },
+      "settings-command": async (payload: SettingsCommand) => {
+        const runtime = pluginRuntime;
+        if (runtime === undefined) {
+          throw new Error("the plugin runtime is not running");
+        }
+        await runtime.dispatchSettingsCommand(payload);
+        // Every accepted command changes what the window shows: the plugin's
+        // enabled flag, a setting, or both. A rejected one throws above and
+        // pushes nothing.
+        pushPluginState();
+      },
     });
+
+    activeBridge = bridge;
+    attachSettingsShortcut(mainWindow);
 
     core.store.subscribe((state) => {
       broadcastSnapshot(bridge, state);
@@ -402,10 +579,7 @@ const bootstrap = async (): Promise<void> => {
     pluginRuntime = runtime;
     await enablePersistedPlugins(runtime, configStore);
 
-    if (process.env[DEBUG_STATE_ENV] === "1") {
-      const overlay = await createDebugOverlay();
-      sendSnapshot(bridge, overlay, core.store.get());
-    }
+    await openEnvironmentWindows(bridge, core.store.get());
 
     app.on("activate", () => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {

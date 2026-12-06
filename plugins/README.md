@@ -47,6 +47,7 @@ interface PluginDefinition {
   readonly component?: PluginComponent; // main-process logic
   readonly overlay?: PluginOverlaySetup; // owns one OS window
   readonly config?: ComponentConfig; // editor-tab config schema
+  readonly settings?: SettingsDescriptor; // what a settings UI renders (data only)
   readonly dependencies?: readonly string[]; // plugin ids that must be enabled first
 }
 
@@ -138,6 +139,31 @@ const plugin: PluginDefinition = {
 ```
 
 That schema drives the basic config form in the editor tab as well as `ctx.set` validation.
+
+### Declaring settings
+
+`settings` tells the app's settings UI which scalar fields to render. It is **data only** (plain JSON, no validator): `config.schema` remains the only thing that accepts or rejects a value.
+
+```ts
+settings: {
+  fields: [
+    { key: "step", label: "Step size", type: "number", min: 0.01, max: 0.5, step: 0.01 },
+    { key: "cap", label: "Limit", type: "number", min: 1, max: 1000 },
+    { key: "notify", label: "Notify", type: "boolean" },
+    { key: "label", label: "Label", type: "string" },
+    { key: "mode", label: "Mode", type: "select", options: [{ value: "a", label: "A" }] },
+  ],
+}
+```
+
+- `key` is the same dotted path `ctx.set(key, value)` takes, so a UI write lands where the plugin reads.
+- `min` / `max` / `step` describe the UI range; keep them inside what the schema accepts, or a value the UI offers will fail validation when it is written.
+- Omit `settings` when the plugin has nothing to edit (state that lives in its own panel).
+- The app reads it through `describeSettings(definition)` from `@lounge/plugin-kit`.
+
+### Panels read config at open time
+
+A panel document is built inside `overlay(ctx)` and loaded as a `data:` URL, so config values baked into it (`step`, …) are captured when the panel opens. Changing such a setting later applies to the next open; a re-render would need a new window, since one plugin owning the same overlay name twice throws `duplicate-overlay`.
 
 ## Lifecycle
 

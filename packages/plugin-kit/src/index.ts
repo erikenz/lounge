@@ -20,7 +20,11 @@ export type {
   PluginDefinition,
   PluginDisposer,
   PluginOverlaySetup,
+  SettingsDescriptor,
+  SettingsField,
 } from "./types";
+
+export { describeSettings } from "./settings";
 
 export {
   createOverlayService,

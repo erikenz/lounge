@@ -11,6 +11,8 @@ import {
   playbackCommandSchema,
   pluginCommandSchema,
   pluginConfigWriteSchema,
+  pluginStateSchema,
+  settingsCommandSchema,
   stateSnapshotSchema,
   videoEventSchema,
   videoHealthSchema,
@@ -76,6 +78,8 @@ describe("loungeChannels", () => {
       "state-snapshot",
       "playback-command",
       "plugin-command",
+      "settings-command",
+      "plugin-state",
     ]);
     expect(loungeChannels["video-event"].payload).toBe(videoEventSchema);
     expect(loungeChannels["video-health"].payload).toBe(videoHealthSchema);
@@ -87,6 +91,12 @@ describe("loungeChannels", () => {
     expect(loungeChannels["playback-command"].direction).toBe("main->renderer");
     expect(loungeChannels["plugin-command"].payload).toBe(pluginCommandSchema);
     expect(loungeChannels["plugin-command"].direction).toBe("renderer->main");
+    expect(loungeChannels["settings-command"].payload).toBe(
+      settingsCommandSchema
+    );
+    expect(loungeChannels["settings-command"].direction).toBe("renderer->main");
+    expect(loungeChannels["plugin-state"].payload).toBe(pluginStateSchema);
+    expect(loungeChannels["plugin-state"].direction).toBe("main->renderer");
   });
 });
 

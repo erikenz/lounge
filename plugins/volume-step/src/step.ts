@@ -8,6 +8,10 @@ import type { PluginContext } from "@lounge/plugin-kit";
 
 /** Step used when the plugin config holds no usable value. */
 export const DEFAULT_STEP = 0.05;
+/** Smallest step the settings UI offers; the schema floor stays lower for hand edits. */
+export const MIN_STEP = 0.01;
+/** Largest step the settings UI offers. */
+export const MAX_STEP = 0.5;
 /** A smaller change is noise: slider echoes and media rounding. */
 export const VOLUME_EPSILON = 0.001;
 /** Config decimals kept for the last known level. */

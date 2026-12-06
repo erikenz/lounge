@@ -16,6 +16,8 @@ import { z } from "zod";
 import { renderStepPanelHtml } from "./panel";
 import {
   DEFAULT_STEP,
+  MAX_STEP,
+  MIN_STEP,
   readStep,
   readVolume,
   roundLevel,
@@ -69,6 +71,18 @@ const plugin: PluginDefinition = {
   id: "volume-step",
   name: "Volume step",
   overlay,
+  settings: {
+    fields: [
+      {
+        key: "step",
+        label: "Step size (± buttons)",
+        max: MAX_STEP,
+        min: MIN_STEP,
+        step: MIN_STEP,
+        type: "number",
+      },
+    ],
+  },
 };
 
 export default plugin;

@@ -5,11 +5,13 @@ import { defineConfig } from "electron-vite";
  * and drives the main/preload builds through `build.rolldownOptions` — rolldown
  * is the active bundler with no opt-in flag.
  *
- * Renderer: scoped to the debug overlay only. The music window loads
+ * Renderer: scoped to the local pages only. The music window loads
  * https://music.youtube.com directly, so no renderer bundle is ever injected
- * into it; the single local entry is `src/renderer/debug/index.html`, which the
- * main process opens when `LOUNGE_DEBUG_STATE=1` is set. Its output lands at
- * `out/renderer/debug/index.html`, next to `out/main` and `out/preload`.
+ * into it; the local entries are `src/renderer/debug/index.html` (opened when
+ * `LOUNGE_DEBUG_STATE=1` is set) and `src/renderer/settings/index.html` (opened
+ * by Ctrl+, or `LOUNGE_SETTINGS=1`). Their output lands at
+ * `out/renderer/{debug,settings}/index.html`, next to `out/main` and
+ * `out/preload`.
  */
 export default defineConfig({
   main: {
@@ -63,7 +65,10 @@ export default defineConfig({
     // Default root; the entry below is resolved against it.
     build: {
       rolldownOptions: {
-        input: { debug: "debug/index.html" },
+        input: {
+          debug: "debug/index.html",
+          settings: "settings/index.html",
+        },
       },
     },
   },

@@ -15,6 +15,8 @@ import { z } from "zod";
 import { renderVolumePanelHtml } from "./panel";
 import {
   DEFAULT_STEP,
+  MAX_STEP,
+  MIN_STEP,
   readStep,
   readVolume,
   roundLevel,
@@ -69,7 +71,9 @@ const plugin: PluginDefinition = {
   component,
   config: {
     schema: z.object({
-      step: z.number().min(DEFAULT_STEP).max(1).default(DEFAULT_STEP),
+      // The lower bound matches the settings descriptor: a step the UI offers
+      // must survive validation.
+      step: z.number().min(MIN_STEP).max(1).default(DEFAULT_STEP),
       volume: z.number().min(0).max(1).optional(),
     }),
   },
@@ -77,6 +81,18 @@ const plugin: PluginDefinition = {
   id: "precise-volume",
   name: "Precise volume",
   overlay,
+  settings: {
+    fields: [
+      {
+        key: "step",
+        label: "Adjustment step (slider)",
+        max: MAX_STEP,
+        min: MIN_STEP,
+        step: MIN_STEP,
+        type: "number",
+      },
+    ],
+  },
 };
 
 export default plugin;

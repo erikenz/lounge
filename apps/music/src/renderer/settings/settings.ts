@@ -1,0 +1,498 @@
+/**
+ * Settings window renderer — a plain local page, no framework.
+ *
+ * It reads the same `window.lounge` bridge every window gets and renders the
+ * `plugin-state` snapshot main pushes: one card per registered plugin, a
+ * enable/disable toggle, and one control per settings field. Every interaction is
+ * a `settings-command`; nothing here validates config values, because the
+ * plugin's own schema is the only validator and main applies it.
+ *
+ * The descriptor says what a control is; the entry's `values` says what it
+ * currently holds, so a control starts on the stored config instead of empty and
+ * a write sends what the control reads. Re-rendering is signature-guarded: an
+ * identical snapshot changes nothing on screen, a rebuild reuses the control the
+ * user is typing in and restores focus to it, so a toggle never interrupts
+ * typing in another card.
+ *
+ * `default-src 'none'; script-src 'self' file:` — the page never loads anything
+ * off-disk.
+ */
+
+import type {
+  PluginState,
+  PluginStateEntry,
+  SettingsCommand,
+  SettingsField,
+} from "@lounge/ipc";
+import type { JsonValue } from "@lounge/store";
+
+import type { LoungeMusicApi } from "../../shared/api";
+
+/** How long a text/number edit waits before it is sent. */
+const DEBOUNCE_MS = 250;
+
+const api: LoungeMusicApi | undefined = window.lounge;
+
+const byId = <T extends HTMLElement>(id: string): T => {
+  const element = document.querySelector<T>(`#${id}`);
+  if (!element) {
+    throw new Error(`settings element #${id} is missing`);
+  }
+  return element;
+};
+
+const statusLine = byId<HTMLParagraphElement>("status");
+const list = byId<HTMLDivElement>("plugins");
+
+/** Focus marker per control, so a rebuild can put the caret back. */
+const focusId = (pluginId: string, key?: string): string =>
+  key === undefined ? `${pluginId}::toggle` : `${pluginId}::${key}`;
+
+const markFocus = <T extends HTMLElement>(
+  element: T,
+  pluginId: string,
+  key?: string
+): T => {
+  element.dataset.focusId = focusId(pluginId, key);
+  return element;
+};
+
+const showStatus = (message: string, failed = false): void => {
+  statusLine.textContent = message;
+  statusLine.classList.toggle("error", failed);
+};
+
+const describeError = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const toggleButtonLabel = (enabled: boolean): string =>
+  enabled ? "Enabled" : "Disabled";
+
+// --- sending -------------------------------------------------------------
+
+const sendCommand = async (command: SettingsCommand): Promise<void> => {
+  if (api === undefined) {
+    return;
+  }
+  try {
+    await api.invoke("settings-command", command);
+  } catch (error: unknown) {
+    // Main is the only authority on a write; a refusal is reported, never
+    // swallowed, and the snapshot that follows re-states the truth.
+    showStatus(`${command.action} rejected: ${describeError(error)}`, true);
+  }
+};
+
+const sendConfig = (
+  pluginId: string,
+  path: string,
+  value: SettingsCommand["value"]
+): void => {
+  void sendCommand({ action: "set-config", path, pluginId, value });
+};
+
+const sendEnabled = (pluginId: string, enabled: boolean): void => {
+  showStatus(enabled ? `disabling ${pluginId}…` : `enabling ${pluginId}…`);
+  void sendCommand({ action: enabled ? "disable" : "enable", pluginId });
+};
+
+/** Live controls, keyed by focus id: a rebuild reuses them instead of recreating. */
+const controls = new Map<string, FieldControl>();
+
+/** One pending timer per control, keyed by its focus id. */
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+const debounce = (key: string, task: () => void): void => {
+  const existing = timers.get(key);
+  if (existing !== undefined) {
+    clearTimeout(existing);
+  }
+  timers.set(
+    key,
+    setTimeout(() => {
+      timers.delete(key);
+      task();
+    }, DEBOUNCE_MS)
+  );
+};
+
+// --- fields --------------------------------------------------------------
+
+const readNumber = (input: HTMLInputElement): number | undefined => {
+  const value = input.valueAsNumber;
+  return Number.isFinite(value) ? value : undefined;
+};
+
+/**
+ * A number as the field's step is written: "0.001" keeps three decimals.
+ *
+ * `String(value)` is already the shortest round trip for an ordinary step, so a
+ * step written without fractional digits (or in exponent form) has no grid to
+ * round to and is left alone; the rest are rounded to the step's own precision,
+ * which trims the `0.30000000000000004` a step grid produces down to "0.3".
+ */
+const formatNumber = (value: number, step: number | undefined): string => {
+  const [, fraction = ""] = String(step).split(".");
+  if (step === undefined || fraction === "") {
+    return String(value);
+  }
+  return value.toFixed(fraction.length).replace(/\.?0+$/u, "");
+};
+
+/**
+ * The value a control can show, decoded once here rather than at every branch:
+ * a stored value that is not the type its field declares is simply not shown.
+ */
+const asNumber = (value: JsonValue): number | undefined =>
+  typeof value === "number" ? value : undefined;
+
+const asBoolean = (value: JsonValue): boolean | undefined =>
+  typeof value === "boolean" ? value : undefined;
+
+const asString = (value: JsonValue): string | undefined =>
+  typeof value === "string" ? value : undefined;
+
+/** A rendered control: the four field types map onto two input shapes. */
+type FieldControl = HTMLInputElement | HTMLSelectElement;
+
+/**
+ * Writes a stored value into an existing control.
+ *
+ * Skipped while the user is editing that control: the push that follows their
+ * own debounced write carries the value they just sent, and replacing the field
+ * mid-keystroke would stomp the rest of what they are typing.
+ */
+const prefill = (
+  control: FieldControl,
+  entry: PluginStateEntry,
+  field: SettingsField
+): void => {
+  if (control === document.activeElement) {
+    return;
+  }
+
+  // Nothing stored (or an explicit `null`) leaves the control as built: a field
+  // with no config has no value to show and must not invent one.
+  const stored = entry.values?.[field.key];
+  if (stored === undefined || stored === null) {
+    return;
+  }
+
+  if (field.type === "select") {
+    if (!(control instanceof HTMLSelectElement)) {
+      return;
+    }
+    // A stored value the descriptor no longer offers falls back to its first
+    // option rather than to the placeholder, so the control never hides a
+    // config the plugin still holds.
+    const chosen = asString(stored);
+    const match = field.options.find((option) => option.value === chosen);
+    control.value = match?.value ?? field.options[0]?.value ?? "";
+    return;
+  }
+
+  if (!(control instanceof HTMLInputElement)) {
+    return;
+  }
+
+  if (field.type === "boolean") {
+    const checked = asBoolean(stored);
+    if (checked !== undefined) {
+      control.checked = checked;
+    }
+    return;
+  }
+
+  if (field.type === "number") {
+    const number = asNumber(stored);
+    if (number !== undefined) {
+      control.value = formatNumber(number, field.step);
+    }
+    return;
+  }
+
+  const text = asString(stored);
+  if (text !== undefined) {
+    control.value = text;
+  }
+};
+
+const numberInput = (
+  entry: PluginStateEntry,
+  field: SettingsField
+): HTMLInputElement => {
+  const input = markFocus(document.createElement("input"), entry.id, field.key);
+  input.type = "number";
+  if (field.type === "number") {
+    if (field.min !== undefined) {
+      input.min = String(field.min);
+    }
+    if (field.max !== undefined) {
+      input.max = String(field.max);
+    }
+    input.step = field.step === undefined ? "any" : String(field.step);
+  }
+  input.addEventListener("input", () => {
+    debounce(input.dataset.focusId ?? field.key, () => {
+      const value = readNumber(input);
+      if (value !== undefined) {
+        sendConfig(entry.id, field.key, value);
+      }
+    });
+  });
+  return input;
+};
+
+const textInput = (
+  entry: PluginStateEntry,
+  field: SettingsField
+): HTMLInputElement => {
+  const input = markFocus(document.createElement("input"), entry.id, field.key);
+  input.type = "text";
+  input.addEventListener("input", () => {
+    debounce(input.dataset.focusId ?? field.key, () => {
+      sendConfig(entry.id, field.key, input.value);
+    });
+  });
+  return input;
+};
+
+const checkboxInput = (
+  entry: PluginStateEntry,
+  field: SettingsField
+): HTMLInputElement => {
+  const input = markFocus(document.createElement("input"), entry.id, field.key);
+  input.type = "checkbox";
+  input.addEventListener("change", () => {
+    sendConfig(entry.id, field.key, input.checked);
+  });
+  return input;
+};
+
+const selectInput = (
+  entry: PluginStateEntry,
+  field: SettingsField
+): HTMLSelectElement => {
+  const select = markFocus(
+    document.createElement("select"),
+    entry.id,
+    field.key
+  );
+
+  // A placeholder first: nothing is selected until the user picks, so opening
+  // the window never writes a value the user did not choose.
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "—";
+  placeholder.disabled = true;
+  placeholder.selected = true;
+  select.append(placeholder);
+
+  if (field.type === "select") {
+    for (const option of field.options) {
+      const element = document.createElement("option");
+      element.value = option.value;
+      element.textContent = option.label;
+      select.append(element);
+    }
+  }
+
+  select.addEventListener("change", () => {
+    if (select.value !== "") {
+      sendConfig(entry.id, field.key, select.value);
+    }
+  });
+  return select;
+};
+
+/**
+ * The control for one field: created once, then reused.
+ *
+ * A rebuilt card reuses the control it already has, so a snapshot push can never
+ * replace the element the user is typing in; the enabled state and the displayed
+ * value are re-applied in place instead.
+ */
+const controlFor = (
+  entry: PluginStateEntry,
+  field: SettingsField
+): FieldControl => {
+  const id = focusId(entry.id, field.key);
+  const cached = controls.get(id);
+  const control = cached ?? createControl(entry, field);
+  controls.set(id, control);
+
+  control.disabled = !entry.enabled;
+  prefill(control, entry, field);
+  return control;
+};
+
+const createControl = (
+  entry: PluginStateEntry,
+  field: SettingsField
+): FieldControl => {
+  switch (field.type) {
+    case "boolean": {
+      return checkboxInput(entry, field);
+    }
+    case "select": {
+      return selectInput(entry, field);
+    }
+    case "string": {
+      return textInput(entry, field);
+    }
+    case "number": {
+      return numberInput(entry, field);
+    }
+    default: {
+      return textInput(entry, field);
+    }
+  }
+};
+
+const fieldRow = (
+  entry: PluginStateEntry,
+  field: SettingsField
+): HTMLElement => {
+  const row = document.createElement("div");
+  row.className = "field";
+
+  const label = document.createElement("label");
+  label.textContent = field.label;
+  const id = focusId(entry.id, field.key);
+  const control = controlFor(entry, field);
+  control.id = id;
+  label.htmlFor = id;
+
+  row.append(label, control);
+  return row;
+};
+
+// --- cards ---------------------------------------------------------------
+
+const toggle = (entry: PluginStateEntry): HTMLElement => {
+  const button = markFocus(document.createElement("button"), entry.id);
+  button.className = entry.enabled ? "toggle on" : "toggle";
+  button.type = "button";
+  button.textContent = toggleButtonLabel(entry.enabled);
+  button.title = entry.enabled ? "Disable plugin" : "Enable plugin";
+  button.addEventListener("click", () => {
+    sendEnabled(entry.id, entry.enabled);
+  });
+  return button;
+};
+
+const card = (entry: PluginStateEntry): HTMLElement => {
+  const container = document.createElement("section");
+  container.className = entry.enabled ? "plugin" : "plugin off";
+
+  const head = document.createElement("div");
+  head.className = "head";
+
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = entry.name;
+  head.append(name, toggle(entry));
+  container.append(head);
+
+  if (entry.description !== undefined) {
+    const description = document.createElement("p");
+    description.className = "description";
+    description.textContent = entry.description;
+    container.append(description);
+  }
+
+  const fields = entry.settings?.fields ?? [];
+  if (fields.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "No editable settings.";
+    container.append(empty);
+    return container;
+  }
+
+  const body = document.createElement("div");
+  body.className = "fields";
+  for (const field of fields) {
+    body.append(fieldRow(entry, field));
+  }
+  container.append(body);
+
+  return container;
+};
+
+// --- rendering -----------------------------------------------------------
+
+let plugins: readonly PluginStateEntry[] = [];
+let rendered = "";
+
+const focusedId = (): string | undefined => {
+  const active = document.activeElement;
+  return active instanceof HTMLElement ? active.dataset.focusId : undefined;
+};
+
+/**
+ * Rebuilds the list, keeping the caret where it was.
+ *
+ * Restoring by focus id instead of diffing nodes keeps this small; skipping an
+ * identical snapshot entirely is what makes it non-janky, because a push caused
+ * by something else can never interrupt typing.
+ */
+const rebuild = (): void => {
+  const previous = focusedId();
+  const scroll = window.scrollY;
+
+  list.replaceChildren(...plugins.map((entry) => card(entry)));
+
+  if (previous !== undefined) {
+    list
+      .querySelector<HTMLElement>(`[data-focus-id="${CSS.escape(previous)}"]`)
+      ?.focus();
+  }
+
+  window.scrollTo({ top: scroll });
+  showStatus(
+    `${plugins.length} plugins · ${plugins.filter((entry) => entry.enabled).length} enabled`
+  );
+};
+
+const render = (state: PluginState): void => {
+  const { plugins: next } = state;
+  plugins = next;
+
+  if (plugins.length === 0) {
+    list.replaceChildren();
+    rendered = "empty";
+    showStatus("no plugins registered");
+    return;
+  }
+
+  const signature = JSON.stringify(plugins);
+  if (signature === rendered) {
+    return;
+  }
+  rendered = signature;
+  rebuild();
+};
+
+const start = (): void => {
+  if (api === undefined) {
+    showStatus("preload bridge unavailable", true);
+    return;
+  }
+
+  try {
+    api.subscribe(
+      "plugin-state",
+      (state) => {
+        render(state);
+      },
+      (failure) => {
+        showStatus(`plugin state rejected: ${failure.code}`, true);
+      }
+    );
+  } catch (error: unknown) {
+    showStatus(`subscribe failed: ${describeError(error)}`, true);
+  }
+};
+
+start();

@@ -15,6 +15,8 @@ Nudges the volume by a fixed step and shows where it landed.
 | `step`   | 0.001..1       | `0.05`  | How far one nudge goes.    |
 | `volume` | 0..1, optional | —       | Last level, written by us. |
 
+`settings` describes `step` to the app's settings UI (`type: "number"`, 0.01..0.5, step 0.01, label "Step size (± buttons)"). The panel bakes the step into its script when it opens; nudges in the main process (`stepVolume`) read it live, so a changed step applies immediately there and to the panel on its next open.
+
 ## v1 limitation
 
 Overlay windows get no preload, so the buttons cannot send a nudge to the main process: the panel updates its own readout and stops there. `stepVolume` is the main-side entry point a future overlay bridge (or a global shortcut registered by the app) would call.

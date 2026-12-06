@@ -1,0 +1,202 @@
+import type { PluginDefinition } from "@lounge/plugin-kit";
+import preciseVolume from "@lounge/plugin-precise-volume";
+import type { JsonValue } from "@lounge/store";
+import { describe, expect, it, vi } from "vitest";
+
+import { buildPluginState } from "./plugin-state";
+import type { PluginConfigReader } from "./plugin-state";
+
+/** Stored plugin config, keyed by plugin id: what the config store would hold. */
+const configStore = (
+  stored: Readonly<Record<string, JsonValue>> = {}
+): PluginConfigReader => ({
+  getPluginConfig: (pluginId) => stored[pluginId],
+});
+
+/** A store holding nothing: the first run, before any config was written. */
+const emptyStore = configStore();
+
+/** A definition is plain data, so a fake one needs no runtime at all. */
+const definition = (
+  overrides: Partial<PluginDefinition> & Pick<PluginDefinition, "id">
+): PluginDefinition => ({
+  name: overrides.id,
+  ...overrides,
+});
+
+const ids = (state: ReturnType<typeof buildPluginState>): readonly string[] =>
+  state.plugins.map((entry) => entry.id);
+
+describe("buildPluginState", () => {
+  it("lists every registered plugin in registration order, enabled or not", () => {
+    const definitions = [
+      definition({ id: "a", name: "Alpha" }),
+      definition({ id: "b", name: "Beta" }),
+      definition({ id: "c", name: "Gamma" }),
+    ];
+
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions,
+      enabled: ["b"],
+    });
+
+    expect(ids(state)).toStrictEqual(["a", "b", "c"]);
+    expect(state.plugins.map((entry) => entry.enabled)).toStrictEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("carries name, description, the settings descriptor and stored values through", () => {
+    const state = buildPluginState({
+      // Only `step` is stored: `mode` has no value, so it is left out rather
+      // than sent as `undefined` for the window to render as "null".
+      configStore: configStore({ "precise-volume": { step: 0.01 } }),
+      definitions: [
+        definition({
+          description: "Fine-grained volume",
+          id: "precise-volume",
+          name: "Precise volume",
+          settings: {
+            fields: [
+              {
+                key: "step",
+                label: "Adjustment step",
+                max: 0.1,
+                min: 0.001,
+                step: 0.001,
+                type: "number",
+              },
+              {
+                key: "mode",
+                label: "Mode",
+                options: [{ label: "Exact", value: "exact" }],
+                type: "select",
+              },
+            ],
+          },
+        }),
+      ],
+      enabled: [],
+    });
+
+    expect(state.plugins[0]).toStrictEqual({
+      description: "Fine-grained volume",
+      enabled: false,
+      id: "precise-volume",
+      name: "Precise volume",
+      settings: {
+        fields: [
+          {
+            key: "step",
+            label: "Adjustment step",
+            max: 0.1,
+            min: 0.001,
+            step: 0.001,
+            type: "number",
+          },
+          {
+            key: "mode",
+            label: "Mode",
+            options: [{ label: "Exact", value: "exact" }],
+            type: "select",
+          },
+        ],
+      },
+      values: { step: 0.01 },
+    });
+
+    // A dotted field key is a nested config path, and a stored `null` is a value
+    // the user can legitimately have: it is passed through, never dropped.
+    const nested = buildPluginState({
+      configStore: configStore({
+        "channel-defaults": { channel: { name: null } },
+      }),
+      definitions: [
+        definition({
+          id: "channel-defaults",
+          settings: {
+            fields: [
+              { key: "channel.name", label: "Channel", type: "string" },
+              { key: "channel.absent", label: "Absent", type: "string" },
+            ],
+          },
+        }),
+      ],
+      enabled: [],
+    });
+
+    expect(nested.plugins[0]?.values).toStrictEqual({ "channel.name": null });
+  });
+
+  it("omits description, settings and values rather than sending undefined keys", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [definition({ id: "bare" })],
+      enabled: ["bare"],
+    });
+
+    expect(state.plugins[0]).toStrictEqual({
+      enabled: true,
+      id: "bare",
+      name: "bare",
+    });
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "description")).toBe(false);
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "settings")).toBe(false);
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "values")).toBe(false);
+  });
+
+  it("omits settings for a descriptor that declares no fields", () => {
+    const state = buildPluginState({
+      configStore: configStore({ empty: { anything: 1 } }),
+      definitions: [definition({ id: "empty", settings: { fields: [] } })],
+      enabled: [],
+    });
+
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "settings")).toBe(false);
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "values")).toBe(false);
+  });
+
+  it("drops a field the settings window cannot render instead of failing", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({
+          id: "half-broken",
+          // A plugin can declare anything; the window can only render four types.
+          settings: {
+            fields: [
+              { key: "mode", label: "Mode", type: "color" },
+              { key: "size", label: "Size", type: "number" },
+            ],
+          } as unknown as PluginDefinition["settings"],
+        }),
+      ],
+      enabled: [],
+    });
+
+    expect(
+      state.plugins[0]?.settings?.fields.map((field) => field.key)
+    ).toStrictEqual(["size"]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("reads a first-party plugin's real descriptor and its stored config", () => {
+    const state = buildPluginState({
+      configStore: configStore({ "precise-volume": { step: 0.02 } }),
+      definitions: [preciseVolume],
+      enabled: [],
+    });
+
+    expect(state.plugins[0]?.settings?.fields[0]).toMatchObject({
+      key: "step",
+      type: "number",
+    });
+    expect(state.plugins[0]?.values).toStrictEqual({ step: 0.02 });
+  });
+});

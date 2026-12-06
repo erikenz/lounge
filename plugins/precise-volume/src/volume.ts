@@ -9,6 +9,10 @@ import type { PluginContext } from "@lounge/plugin-kit";
 
 /** Panel step used when the plugin config holds no usable value. */
 export const DEFAULT_STEP = 0.01;
+/** Smallest step the panel and the settings UI offer. */
+export const MIN_STEP = 0.001;
+/** Largest step the settings UI offers (the slider itself takes up to 1). */
+export const MAX_STEP = 0.1;
 /** A smaller change is noise: slider echoes and media rounding. */
 export const VOLUME_EPSILON = 0.001;
 

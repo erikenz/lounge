@@ -1,0 +1,129 @@
+/**
+ * Plugin-state snapshot: the registry as the settings window needs to see it.
+ *
+ * A pure function over the registration list plus the runtime's enabled set, so
+ * the settings window never talks to the runtime itself — it renders what main
+ * pushes and asks main to act.
+ *
+ * Settings descriptors are re-validated here against the wire schema rather than
+ * trusted: a descriptor is plain data written by plugin code, and a field the
+ * settings window cannot render must not reach it. Such a field is dropped with
+ * a warning instead of failing the whole snapshot, so one bad descriptor cannot
+ * take the window down. Plugin config schemas stay the only validators of
+ * config *values*; this only validates the editor shape.
+ *
+ * The entry also carries each field's *currently stored* value, read from the
+ * app's config store under the plugin id, so the settings window opens on the
+ * real config instead of on empty controls. Those values are passed through
+ * as stored — already valid JSON, already validated by the plugin's schema.
+ */
+import type { PluginState, PluginStateEntry, SettingsField } from "@lounge/ipc";
+import { settingsFieldSchema } from "@lounge/ipc";
+import {
+  describeSettings,
+  readPluginConfigPath,
+  splitPluginConfigPath,
+} from "@lounge/plugin-kit";
+import type { PluginDefinition } from "@lounge/plugin-kit";
+import type { JsonValue } from "@lounge/store";
+
+/**
+ * The one config-store method this snapshot reads.
+ *
+ * Typed structurally so main hands over the real `ConfigStore` unchanged and a
+ * test needs a one-line fake rather than a whole store.
+ */
+export interface PluginConfigReader {
+  readonly getPluginConfig: (pluginId: string) => JsonValue | undefined;
+}
+
+/** What {@link buildPluginState} reads: registration order plus live enablement. */
+export interface PluginStateInput {
+  /** Registered definitions, in registration (display) order. */
+  readonly definitions: readonly PluginDefinition[];
+  /** Ids that are running right now (`runtime.enabled()`). */
+  readonly enabled: readonly string[];
+  /** The app's config store: where each plugin's stored config lives. */
+  readonly configStore: PluginConfigReader;
+}
+
+const wireFields = (definition: PluginDefinition): readonly SettingsField[] =>
+  (describeSettings(definition)?.fields ?? []).flatMap((field) => {
+    const parsed = settingsFieldSchema.safeParse(field);
+    if (parsed.success) {
+      return [parsed.data];
+    }
+    console.warn(
+      `[lounge-music] plugin "${definition.id}" declares a settings field the settings window cannot render`,
+      field
+    );
+    return [];
+  });
+
+/**
+ * The stored value of each field, keyed by field key.
+ *
+ * Values come straight from the stored config: the plugin's own schema was the
+ * validator on the way in, so nothing here re-validates them. A field with
+ * nothing stored is left out rather than sent as `undefined`, and a plugin with
+ * no stored config gets no map at all, which is what tells the window to render
+ * its controls empty.
+ */
+const storedValues = (
+  configStore: PluginConfigReader,
+  definition: PluginDefinition,
+  fields: readonly SettingsField[]
+): Record<string, JsonValue> | undefined => {
+  const config = configStore.getPluginConfig(definition.id);
+  const values: Record<string, JsonValue> = {};
+
+  for (const field of fields) {
+    let segments: readonly string[];
+    try {
+      segments = splitPluginConfigPath(field.key);
+    } catch {
+      // A key that is not a usable config path cannot be read; the field still
+      // renders, it just starts empty.
+      continue;
+    }
+    const value = readPluginConfigPath(config, segments);
+    if (value !== undefined) {
+      values[field.key] = value;
+    }
+  }
+
+  return Object.keys(values).length === 0 ? undefined : values;
+};
+
+const toEntry = (
+  configStore: PluginConfigReader,
+  definition: PluginDefinition,
+  enabled: readonly string[]
+): PluginStateEntry => {
+  const entry: PluginStateEntry = {
+    enabled: enabled.includes(definition.id),
+    id: definition.id,
+    name: definition.name,
+  };
+  if (definition.description !== undefined) {
+    entry.description = definition.description;
+  }
+
+  const fields = wireFields(definition);
+  if (fields.length > 0) {
+    entry.settings = { fields: [...fields] };
+    const values = storedValues(configStore, definition, fields);
+    if (values !== undefined) {
+      entry.values = values;
+    }
+  }
+
+  return entry;
+};
+
+/** Builds the whole snapshot; every registered plugin appears, enabled or not. */
+export const buildPluginState = (input: PluginStateInput): PluginState => ({
+  plugins: input.definitions.map((definition) =>
+    toEntry(input.configStore, definition, input.enabled)
+  ),
+});
