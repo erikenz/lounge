@@ -1,0 +1,36 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "remoteCache": {
+    "enabled": false
+  },
+  "globalDependencies": [
+    "tsconfig.base.json",
+    "oxlint.config.mts",
+    "oxfmt.config.mts",
+    "vitest.config.ts",
+    "pnpm-workspace.yaml"
+  ],
+  "tasks": {
+    "lint": {
+      "dependsOn": ["^lint"],
+      "outputs": []
+    },
+    "typecheck": {
+      "dependsOn": ["lint", "^typecheck"],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["typecheck", "^test"],
+      "outputs": ["coverage/**"]
+    },
+    "build": {
+      "dependsOn": ["test", "^build"],
+      "outputs": ["dist/**", "out/**"]
+    },
+    "e2e": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "outputs": []
+    }
+  }
+}

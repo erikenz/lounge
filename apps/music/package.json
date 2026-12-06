@@ -1,0 +1,32 @@
+{
+  "name": "lounge-music",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lounge Music — a YouTube Music desktop shell",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "build": "electron-vite build",
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "electron": "^45.6.1",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.4.1"
+  },
+  "build": {
+    "appId": "com.loungemusic.app",
+    "productName": "Lounge Music",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ]
+  }
+}

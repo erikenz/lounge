@@ -1,0 +1,20 @@
+---
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "plugins/*"
+  - "tools/*"
+  - "e2e"
+
+# Supply-chain hardening: refuse dependency versions published < 1 day ago and
+# exotic (git/tarball/URL) transitive dependencies.
+minimumReleaseAge: 1440
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+permissions:
+  ultracite:
+    skills: false
+
+# Packages allowed to run their install/postinstall build scripts.
+onlyBuiltDependencies:
+  - electron
