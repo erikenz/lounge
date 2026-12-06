@@ -17,6 +17,13 @@ export default defineConfig({
       // electron-vite 6 has no Electron 45 entry in its node-target table and
       // would fall back to a needlessly old target.
       target: "node24",
+      // Bundle workspace packages (@lounge/*) into the main bundle: they are
+      // source-only TS packages whose extensionless relative imports are
+      // invalid in real Node ESM. Only Electron and Node builtins stay
+      // external.
+      rolldownOptions: {
+        external: ["electron", /^node:/u],
+      },
     },
   },
   preload: {
@@ -25,6 +32,9 @@ export default defineConfig({
       // Sandboxed preload scripts must be CommonJS: Electron cannot load an ESM
       // preload into a sandboxed renderer.
       rolldownOptions: {
+        // Same external policy as main: bundle @lounge/*, externalize only
+        // Electron and Node builtins.
+        external: ["electron", /^node:/u],
         output: { format: "cjs" },
       },
     },
