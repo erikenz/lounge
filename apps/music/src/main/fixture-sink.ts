@@ -23,14 +23,20 @@ const SENSITIVE_KEY =
   /^(?:authorization|proxy-authorization|cookie|set-cookie|x-goog-authuser|x-goog-api-key|x-youtube-identity)$/iu;
 
 /**
- * Short-lived session/playback tokens inside URLs and body strings
- * (`?token=…`, `?ctoken=…`). GitGuardian-grade hygiene: these are opaque,
- * high-entropy values even though they expire within hours.
+ * Short-lived session/playback tokens inside URL query strings. YouTube
+ * InnerTube URLs carry opaque, high-entropy values (`token`, `ctoken`,
+ * `continuation`, `itct`, `key`, …) that expire within hours but must never
+ * reach a public repository. Every query value ≥16 chars is scrubbed; the
+ * params fixtures need (`v`, `prettyPrint`, …) are short.
  */
-const TOKEN_IN_STRING = /(?<prefix>[?&](?:c?token)=)[A-Za-z0-9_%-]{16,}/gu;
+const LONG_URL_QUERY_VALUE =
+  /(?<prefix>[?&][A-Za-z_][A-Za-z0-9_.]*=)[A-Za-z0-9_%-]{16,}/gu;
+
+/** Body keys that carry opaque session/continuation state. */
+const SENSITIVE_BODY_KEY = /^(?:token|ctoken|continuation|itct|atoken|key)$/iu;
 
 const scrubTokens = (value: string): string =>
-  value.replaceAll(TOKEN_IN_STRING, "$<prefix>[redacted]");
+  value.replaceAll(LONG_URL_QUERY_VALUE, "$<prefix>[redacted]");
 
 /**
  * Anything a fixture document may hold. Identical in shape to
@@ -80,6 +86,14 @@ export const redactFixture = (value: FixtureValue): FixtureValue => {
   const redacted: Record<string, FixtureValue | undefined> = {};
   for (const [key, entry] of Object.entries(value)) {
     if (entry === undefined) {
+      continue;
+    }
+    if (
+      SENSITIVE_BODY_KEY.test(key) &&
+      typeof entry === "string" &&
+      entry.length >= 16
+    ) {
+      redacted[key] = REDACTED;
       continue;
     }
     redacted[key] = SENSITIVE_KEY.test(key) ? REDACTED : redactFixture(entry);

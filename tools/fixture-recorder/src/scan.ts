@@ -135,7 +135,10 @@ const findLeaks = (
     const childPath = prefix === "" ? key : `${prefix}.${key}`;
     const own: readonly RedactionLeak[] =
       (isSensitiveKey(key) && isLeakedValue(child)) ||
-      (typeof child === "string" && TOKEN_IN_STRING.test(child))
+      (typeof child === "string" && LONG_URL_QUERY_VALUE.test(child)) ||
+      (SENSITIVE_BODY_KEY.test(key) &&
+        typeof child === "string" &&
+        child.length >= 16)
         ? [{ file, headerPath: childPath }]
         : [];
     return [...own, ...findLeaks(child, file, childPath, depth + 1)];
@@ -143,11 +146,14 @@ const findLeaks = (
 };
 
 /**
- * Session/playback tokens embedded in URLs or body strings (`?token=…`,
- * `?ctoken=…`): opaque, high-entropy values even though they expire quickly.
- * A string matching this counts as a redaction leak.
+ * Session/playback tokens embedded in URL query strings: opaque, high-entropy
+ * values (`token`, `ctoken`, `continuation`, `itct`, `key`, …) even though
+ * they expire quickly. Any query value ≥16 chars counts as a leak.
  */
-const TOKEN_IN_STRING = /[?&](?:c?token)=[A-Za-z0-9_%-]{16,}/u;
+const LONG_URL_QUERY_VALUE = /[?&][A-Za-z_][A-Za-z0-9_.]*=[A-Za-z0-9_%-]{16,}/u;
+
+/** Body keys that carry opaque session/continuation state. */
+const SENSITIVE_BODY_KEY = /^(?:token|ctoken|continuation|itct|atoken|key)$/iu;
 
 const readUrl = (value: unknown): string | undefined => {
   if (isRecord(value) && typeof value.url === "string") {
