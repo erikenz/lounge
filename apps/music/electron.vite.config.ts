@@ -21,6 +21,9 @@ export default defineConfig({
       // source-only TS packages whose extensionless relative imports are
       // invalid in real Node ESM. Only Electron and Node builtins stay
       // external.
+      externalizeDeps: {
+        exclude: ["@lounge/core", "@lounge/ipc", "@lounge/store"],
+      },
       rolldownOptions: {
         external: ["electron", /^node:/u],
       },
@@ -29,11 +32,14 @@ export default defineConfig({
   preload: {
     build: {
       target: "node24",
+      // Same external policy as main: bundle @lounge/*, externalize only
+      // Electron and Node builtins.
+      externalizeDeps: {
+        exclude: ["@lounge/core", "@lounge/ipc", "@lounge/store"],
+      },
       // Sandboxed preload scripts must be CommonJS: Electron cannot load an ESM
       // preload into a sandboxed renderer.
       rolldownOptions: {
-        // Same external policy as main: bundle @lounge/*, externalize only
-        // Electron and Node builtins.
         external: ["electron", /^node:/u],
         output: { format: "cjs" },
       },
