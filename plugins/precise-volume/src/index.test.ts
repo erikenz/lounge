@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from "vitest";
+
+import plugin from "./index";
+import { createTestContext } from "./test-support";
+import { writeVolume } from "./volume";
+
+/** Runs the component exactly as the kit does: run it, keep its disposer. */
+const runComponent = async () => {
+  const harness = await createTestContext(plugin);
+  const disposer = plugin.component?.(harness.ctx);
+  const dispose = typeof disposer === "function" ? disposer : undefined;
+  return { ...harness, dispose };
+};
+
+describe("precise-volume definition", () => {
+  it("publishes the contract id and a config schema", () => {
+    expect(plugin.id).toBe("precise-volume");
+    expect(plugin.name.length).toBeGreaterThan(0);
+    expect(plugin.config?.schema).toBeDefined();
+  });
+
+  it("defaults the step to 0.01 and rejects out-of-range steps", () => {
+    const parsed = plugin.config?.schema?.safeParse({});
+    expect(parsed?.success).toBe(true);
+    expect(parsed?.data).toEqual({ step: 0.01 });
+    expect(plugin.config?.schema?.safeParse({ step: 2 }).success).toBe(false);
+  });
+});
+
+describe("precise-volume component", () => {
+  it("applies the remembered level through the store writer on enable", async () => {
+    const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+    expect(stateStore.get().playback.volume).toBe(1);
+
+    ctx.set("volume", 0.42);
+    const disposer = plugin.component?.(ctx);
+
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.42, 5);
+
+    if (typeof disposer === "function") {
+      disposer();
+    }
+    await cleanup();
+  });
+
+  it("remembers the live level when another writer moves it", async () => {
+    const { cleanup, ctx, dispose, stateStore } = await runComponent();
+
+    writeVolume(ctx, 0.74);
+    expect(stateStore.get().playback.volume).toBeCloseTo(0.74, 5);
+    expect(ctx.get<number>("volume")).toBeCloseTo(0.74, 5);
+
+    dispose?.();
+    await cleanup();
+  });
+
+  it("ignores changes below the stored precision", async () => {
+    const { cleanup, ctx, dispose, stateStore } = await runComponent();
+    writeVolume(ctx, 0.5);
+    const setter = vi.spyOn(ctx, "set");
+
+    // Rounds to the same 0.5, so nothing is persisted.
+    const { playback } = stateStore.get();
+    stateStore.update({ playback: { ...playback, volume: 0.5004 } });
+    expect(setter).not.toHaveBeenCalled();
+
+    // A whole panel step does move the stored value.
+    stateStore.update({ playback: { ...playback, volume: 0.52 } });
+    expect(setter).toHaveBeenCalledTimes(1);
+    expect(ctx.get<number>("volume")).toBeCloseTo(0.52, 5);
+
+    dispose?.();
+    await cleanup();
+  });
+
+  it("stops listening once disposed", async () => {
+    const { cleanup, ctx, dispose } = await runComponent();
+
+    dispose?.();
+    writeVolume(ctx, 0.31);
+
+    expect(ctx.get<number>("volume")).toBeUndefined();
+
+    await cleanup();
+  });
+});
+
+describe("precise-volume overlay", () => {
+  it("opens one 280x120 panel rendered at the live level", async () => {
+    const { cleanup, ctx, overlays, stateStore } = await runComponent();
+    const { playback } = stateStore.get();
+    stateStore.update({ playback: { ...playback, volume: 0.5 } });
+
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(1);
+    expect(overlays[0]?.options.width).toBe(280);
+    expect(overlays[0]?.options.height).toBe(120);
+    expect(overlays[0]?.html()).toContain('step="0.01"');
+    expect(overlays[0]?.html()).toContain('value="0.5"');
+    expect(overlays[0]?.html()).toContain("Precise volume");
+
+    await cleanup();
+  });
+});

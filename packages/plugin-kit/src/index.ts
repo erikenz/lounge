@@ -1,0 +1,63 @@
+/**
+ * Public API of `@lounge/plugin-kit`.
+ *
+ * Consumed as TypeScript source (Bundler resolution), like `@lounge/core`. The
+ * package never imports Electron: overlays go through an injected
+ * `OverlayWindowFactory`, config through an injected `ConfigStore`.
+ */
+
+export { PluginKitError } from "./errors";
+export type { PluginKitErrorCode } from "./errors";
+
+export { rejectPanelCommand } from "./panel-command";
+export type { PanelCommandHandler } from "./panel-command";
+
+export type {
+  ComponentConfig,
+  ConfigSchemaLike,
+  PluginComponent,
+  PluginContext,
+  PluginDefinition,
+  PluginDisposer,
+  PluginOverlaySetup,
+} from "./types";
+
+export {
+  createOverlayService,
+  createOverlayWindowFactory,
+  toOverlayDataUrl,
+} from "./overlay";
+export type {
+  OverlayHandle,
+  OverlayOptions,
+  OverlayService,
+  OverlayServiceOptions,
+  OverlayWebContentsLike,
+  OverlayWindowFactory,
+  OverlayWindowLike,
+  OverlayWindowOptions,
+} from "./overlay";
+
+export {
+  createPluginContext,
+  parsePluginConfig,
+  readPluginConfigPath,
+  splitPluginConfigPath,
+  toPluginConfigValue,
+  writePluginConfigPath,
+} from "./context";
+export type { PluginContextDeps, PluginContextFactory } from "./context";
+
+export { createPluginRegistry } from "./registry";
+export type { PluginRegistry } from "./registry";
+
+export {
+  createPluginRuntime,
+  ENABLED_PLUGINS_CONFIG_ID,
+  readEnabledPluginIds,
+} from "./runtime";
+export type {
+  PluginRegistryLike,
+  PluginRuntime,
+  PluginRuntimeOptions,
+} from "./runtime";

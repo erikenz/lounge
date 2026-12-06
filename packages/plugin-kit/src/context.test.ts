@@ -1,0 +1,135 @@
+import { createLoungeStore } from "@lounge/core";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createPluginContext } from "./context";
+import { PluginKitError } from "./errors";
+import { createOverlayService } from "./overlay";
+import { createFakeOverlayFactory } from "./test-support/fake-overlay";
+import { createTempConfigStore } from "./test-support/temp-store";
+import type { TempConfigStore } from "./test-support/temp-store";
+import type { ConfigSchemaLike, PluginDefinition } from "./types";
+
+const stores: TempConfigStore[] = [];
+
+afterEach(async () => {
+  await Promise.all(stores.map((temp) => temp.cleanup()));
+  stores.length = 0;
+});
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isInteger = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value);
+
+/** Structural stand-in for a zod object, as a plugin would supply it. */
+const volumeSchema: ConfigSchemaLike = {
+  safeParse: (value) => {
+    if (!isRecord(value) || !isInteger(value.volume)) {
+      return { success: false };
+    }
+    return { success: true, data: { volume: value.volume } };
+  },
+};
+
+const codeOf = (run: () => void): string | undefined => {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error instanceof PluginKitError ? error.code : undefined;
+  }
+};
+
+const setup = async (
+  definition: Omit<PluginDefinition, "name"> & { name?: string }
+) => {
+  const temp = await createTempConfigStore();
+  stores.push(temp);
+  const deps = {
+    configStore: temp.store,
+    overlays: createOverlayService(createFakeOverlayFactory().factory),
+    stateStore: createLoungeStore(),
+  };
+  const ctx = createPluginContext({ name: definition.id, ...definition }, deps);
+  return { ctx, deps, store: temp.store };
+};
+
+describe("plugin context config", () => {
+  it("round-trips a value through plugin-scoped config", async () => {
+    const { ctx, store } = await setup({ id: "demo" });
+
+    ctx.set("theme", "dark");
+
+    expect(ctx.get("theme")).toBe("dark");
+    expect(store.getPluginConfig("demo")).toEqual({ theme: "dark" });
+  });
+
+  it("supports nested paths and creates intermediate objects", async () => {
+    const { ctx, store } = await setup({ id: "demo" });
+
+    ctx.set("editor.fontSize", 14);
+    ctx.set("editor.lineHeight", 20);
+
+    expect(ctx.get("editor.fontSize")).toBe(14);
+    expect(ctx.get("editor")).toEqual({ fontSize: 14, lineHeight: 20 });
+    expect(store.getPluginConfig("demo")).toEqual({
+      editor: { fontSize: 14, lineHeight: 20 },
+    });
+  });
+
+  it("keeps plugin config slices isolated", async () => {
+    const { ctx, deps, store } = await setup({ id: "editor" });
+    const other = createPluginContext({ id: "lyrics", name: "Lyrics" }, deps);
+
+    ctx.set("theme", "dark");
+    other.set("theme", "light");
+
+    expect(ctx.get("theme")).toBe("dark");
+    expect(other.get("theme")).toBe("light");
+    expect(store.getPluginConfig("editor")).toEqual({ theme: "dark" });
+    expect(store.getPluginConfig("lyrics")).toEqual({ theme: "light" });
+  });
+
+  it("stores schema-valid config and rejects invalid values", async () => {
+    const { ctx, store } = await setup({
+      config: { schema: volumeSchema },
+      id: "volume",
+    });
+
+    ctx.set("volume", 3);
+
+    expect(ctx.get("volume")).toBe(3);
+    expect(store.getPluginConfig("volume")).toEqual({ volume: 3 });
+    expect(codeOf(() => ctx.set("volume", "loud"))).toBe("invalid-config");
+    expect(store.getPluginConfig("volume")).toEqual({ volume: 3 });
+  });
+
+  it("rejects paths that could pollute the config object", async () => {
+    const { ctx } = await setup({ id: "demo" });
+
+    expect(codeOf(() => ctx.get("__proto__.polluted"))).toBe("invalid-path");
+    expect(codeOf(() => ctx.set("", 1))).toBe("invalid-path");
+    expect(codeOf(() => ctx.set("editor..size", 1))).toBe("invalid-path");
+  });
+
+  it("rejects values that would not survive a JSON round-trip", async () => {
+    const { ctx } = await setup({ id: "demo" });
+
+    expect(codeOf(() => ctx.set("callback", () => {}))).toBe("invalid-value");
+  });
+
+  it("returns undefined for a missing path", async () => {
+    const { ctx } = await setup({ id: "demo" });
+
+    expect(ctx.get("missing")).toBeUndefined();
+    expect(ctx.get("missing.deeper")).toBeUndefined();
+  });
+
+  it("exposes the state and config stores it was built with", async () => {
+    const { ctx, deps, store } = await setup({ id: "demo" });
+
+    expect(ctx.stateStore).toBe(deps.stateStore);
+    expect(ctx.configStore).toBe(store);
+  });
+});

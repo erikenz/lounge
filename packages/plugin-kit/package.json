@@ -1,0 +1,28 @@
+{
+  "name": "@lounge/plugin-kit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lounge plugin contract, registry, runtime and OS-overlay framework",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "echo '@lounge/plugin-kit is consumed as TypeScript source (Bundler resolution); no build output.'"
+  },
+  "dependencies": {
+    "@lounge/core": "workspace:*",
+    "@lounge/store": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
+  }
+}

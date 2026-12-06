@@ -15,6 +15,11 @@
   "dependencies": {
     "@lounge/core": "workspace:*",
     "@lounge/ipc": "workspace:*",
+    "@lounge/plugin-channel-defaults": "workspace:*",
+    "@lounge/plugin-kit": "workspace:*",
+    "@lounge/plugin-precise-volume": "workspace:*",
+    "@lounge/plugin-skip-clipboard": "workspace:*",
+    "@lounge/plugin-volume-step": "workspace:*",
     "@lounge/store": "workspace:*"
   },
   "devDependencies": {

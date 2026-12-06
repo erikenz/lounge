@@ -6,6 +6,7 @@ import { createMainBridge, loungeChannels } from "@lounge/ipc";
 import type {
   LoungeChannels,
   MainBridge,
+  PluginCommand,
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
@@ -16,6 +17,12 @@ import type { BrowserWindowConstructorOptions } from "electron";
 
 import { toWebContentsLike } from "./cdp-adapter";
 import { createFixtureSink } from "./fixture-sink";
+import { PRELOAD_PATH } from "./paths";
+import {
+  createMusicPluginRuntime,
+  disposePluginRuntime,
+  enablePersistedPlugins,
+} from "./plugins";
 import { toStateSnapshot } from "./state-snapshot";
 import { createVideoEventBus } from "./video-event-bus";
 import { toCoreVideoEvent } from "./video-event-map";
@@ -46,12 +53,11 @@ const DEBUG_OVERLAY_HEIGHT = 560;
 // The main process is bundled to CommonJS (electron-vite's default for a
 // non-ESM package), so `__dirname` is the real runtime global here.
 // oxlint-disable-next-line unicorn/prefer-module
-const PRELOAD_PATH = path.join(__dirname, "../preload/index.js");
-// oxlint-disable-next-line unicorn/prefer-module
 const DEBUG_OVERLAY_PATH = path.join(__dirname, "../renderer/debug/index.html");
 
 let activeCore: IntegrationCore | undefined;
 let configStore: ConfigStore | undefined;
+let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
 let shuttingDown = false;
 
 /** Only same-origin music.youtube.com targets are ever loaded on request. */
@@ -304,6 +310,15 @@ const bootstrap = async (): Promise<void> => {
           },
         });
       },
+      "plugin-command": (payload: PluginCommand) => {
+        // Panels only exist while their plugin is enabled, so a command with no
+        // runtime is a bug worth rejecting rather than swallowing.
+        const runtime = pluginRuntime;
+        if (runtime === undefined) {
+          throw new Error("the plugin runtime is not running");
+        }
+        runtime.dispatchPanelCommand(payload);
+      },
     });
 
     core.store.subscribe((state) => {
@@ -328,6 +343,15 @@ const bootstrap = async (): Promise<void> => {
 
     await loadInWindow(mainWindow, MUSIC_URL);
 
+    // Plugins come up last: an enabled component reads live state and may open
+    // an overlay, so the core and the page must already exist.
+    const runtime = createMusicPluginRuntime({
+      configStore,
+      stateStore: core.store,
+    });
+    pluginRuntime = runtime;
+    await enablePersistedPlugins(runtime, configStore);
+
     if (process.env[DEBUG_STATE_ENV] === "1") {
       const overlay = await createDebugOverlay();
       sendSnapshot(bridge, overlay, core.store.get());
@@ -346,12 +370,16 @@ const bootstrap = async (): Promise<void> => {
   }
 };
 
-/** Idempotent: stops the integration core and flushes the config store. */
+/** Idempotent: stops plugins, the integration core and flushes the config store. */
 const shutdown = async (): Promise<void> => {
   if (shuttingDown) {
     return;
   }
   shuttingDown = true;
+  if (pluginRuntime !== undefined) {
+    disposePluginRuntime(pluginRuntime);
+    pluginRuntime = undefined;
+  }
   try {
     activeCore?.stop();
   } catch (error: unknown) {

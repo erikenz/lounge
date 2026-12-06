@@ -2,6 +2,7 @@ import { createPreloadApi, loungeChannels } from "@lounge/ipc";
 import { contextBridge, ipcRenderer } from "electron";
 
 import type { LoungeMusicApi } from "../shared/api";
+import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
 import { startVideoHook } from "./video-hook";
 
 /**
@@ -9,11 +10,15 @@ import { startVideoHook } from "./video-hook";
  *
  * The page gets exactly one object: the frozen, channel-whitelisted API built by
  * `createPreloadApi`. `ipcRenderer` never escapes this file, and every message
- * is schema-validated on both sides.
+ * is schema-validated on both sides. The same file is loaded by every window the
+ * app opens, plugin overlays included — that shared bridge is how an overlay
+ * panel sends its `plugin-command` back to main.
  *
- * The video hook below is the only DOM access in the app. It only runs on the
- * music.youtube.com page, so the local debug overlay (which shares this preload)
- * never polls for a `<video>`.
+ * The video hook below is the only DOM access in the app, and it belongs to the
+ * music page alone: it starts only for music.youtube.com and never in a window
+ * whose argv carries {@link OVERLAY_WINDOW_ARGUMENT}. The argv check is the
+ * explicit gate — an overlay is a `data:` document, so the origin check alone
+ * would already exclude it, but a hook that must never poll there deserves both.
  */
 
 const MUSIC_ORIGIN = "https://music.youtube.com";
@@ -22,7 +27,9 @@ const api: LoungeMusicApi = createPreloadApi(ipcRenderer, loungeChannels);
 
 contextBridge.exposeInMainWorld("lounge", api);
 
-if (window.location.origin === MUSIC_ORIGIN) {
+const isOverlayWindow = process.argv.includes(OVERLAY_WINDOW_ARGUMENT);
+
+if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
   try {
     startVideoHook({
       document,
@@ -34,6 +41,16 @@ if (window.location.origin === MUSIC_ORIGIN) {
       emitHealth: (health) => {
         void api.invoke("video-health", health).catch(() => null);
       },
+      // Main->renderer transport: the hook applies these to the hooked
+      // element's standard `volume` / `currentTime` properties.
+      subscribeCommands: (handler) =>
+        api.subscribe("playback-command", handler, (failure) => {
+          console.warn(
+            "[lounge-music] playback command rejected",
+            failure.code,
+            failure.message
+          );
+        }),
     });
   } catch {
     // Never throw out of the preload: a broken hook must not break the page.

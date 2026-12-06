@@ -1,0 +1,209 @@
+/**
+ * The OS overlay window seam.
+ *
+ * The kit never imports Electron. The app injects a constructor-shaped function
+ * (`createWindow`) and gets back an `OverlayWindowFactory`; every overlay the
+ * kit opens is created through that seam, so overlays are unit-testable with a
+ * plain fake window object.
+ */
+import { PluginKitError } from "./errors";
+
+/**
+ * Structural stand-in for the slice of Electron's `WebContents` the kit needs.
+ *
+ * `setWindowOpenHandler` is applied by the kit as a hardening baseline: overlays
+ * render plugin-supplied HTML, so a popup must never escape into an unmanaged
+ * window.
+ */
+export interface OverlayWebContentsLike {
+  setWindowOpenHandler: (handler: () => { action: "deny" }) => void;
+}
+
+/** Structural stand-in for Electron's `BrowserWindow` (overlay subset). */
+export interface OverlayWindowLike {
+  readonly webContents: OverlayWebContentsLike;
+  loadURL: (url: string) => Promise<void>;
+  close: () => void;
+  focus: () => void;
+}
+
+/**
+ * BrowserWindow options the kit always sets for an overlay.
+ *
+ * Names match Electron's `BrowserWindowConstructorOptions` on purpose, so the
+ * app wiring is `createOverlayWindowFactory((options) => new BrowserWindow({
+ * ...options, webPreferences }))`.
+ */
+export interface OverlayWindowOptions {
+  readonly alwaysOnTop: true;
+  readonly autoHideMenuBar: true;
+  readonly frame: false;
+  readonly height: number;
+  readonly resizable: false;
+  readonly show: false;
+  readonly skipTaskbar: true;
+  readonly transparent: true;
+  readonly width: number;
+}
+
+/** Injected constructor shape; the app closes over Electron, the kit does not. */
+export type OverlayWindowFactory = (
+  options: OverlayWindowOptions
+) => OverlayWindowLike;
+
+/** What a plugin asks for. Small, frameless, transparent-capable by default. */
+export interface OverlayOptions {
+  readonly width: number;
+  readonly height: number;
+  /** Inline HTML rendered in the overlay; defaults to an empty shell. */
+  readonly html?: string;
+}
+
+/** Handle a plugin owns for the lifetime of one overlay window. */
+export interface OverlayHandle {
+  readonly name: string;
+  close: () => void;
+  focus: () => void;
+}
+
+export interface OverlayServiceOptions {
+  /** Called when an overlay fails to load; defaults to `console.error`. */
+  onLoadError?: (error: unknown, name: string) => void;
+}
+
+/** Bookkeeping surface the runtime uses to tear a plugin's overlays down. */
+export interface OverlayService {
+  create: (
+    pluginId: string,
+    name: string,
+    options: OverlayOptions
+  ) => OverlayHandle;
+  closeAllFor: (pluginId: string) => void;
+  openWindows: () => readonly string[];
+}
+
+const DEFAULT_OVERLAY_HTML = [
+  '<!doctype html><html><head><meta charset="utf-8">',
+  "<title>Lounge overlay</title>",
+  "<style>html,body{margin:0;height:100%;background:transparent;",
+  "color:inherit;font:13px system-ui,sans-serif}</style>",
+  "</head><body></body></html>",
+].join("");
+
+/** Encode overlay HTML as a data URL (no file on disk, no remote origin). */
+export const toOverlayDataUrl = (html?: string): string =>
+  `data:text/html;charset=utf-8,${encodeURIComponent(html ?? DEFAULT_OVERLAY_HTML)}`;
+
+/**
+ * Wrap the app's window constructor into an overlay factory.
+ *
+ * The kit owns the window policy (frameless, always-on-top, non-resizable, no
+ * taskbar entry, transparent, shown-on-load) and denies popups; the app owns
+ * `webPreferences` (preload, sandbox) because that is app configuration.
+ */
+export const createOverlayWindowFactory =
+  (
+    createWindow: (options: OverlayWindowOptions) => OverlayWindowLike
+  ): OverlayWindowFactory =>
+  (options) => {
+    const window = createWindow(options);
+    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    return window;
+  };
+
+const reportLoadError = (error: unknown, name: string): void => {
+  console.error("[plugin-kit] overlay failed to load", { error, name });
+};
+
+/**
+ * Overlay bookkeeping: one window per `(pluginId, name)` pair.
+ *
+ * Names are namespaced per plugin, so two plugins may both own an overlay
+ * called "editor"; a single plugin owning the same name twice is a bug.
+ */
+export const createOverlayService = (
+  factory: OverlayWindowFactory,
+  options: OverlayServiceOptions = {}
+): OverlayService => {
+  const byPlugin = new Map<string, Map<string, () => void>>();
+  const onLoadError = options.onLoadError ?? reportLoadError;
+
+  const openWindows = (): readonly string[] =>
+    [...byPlugin].flatMap(([pluginId, closes]) =>
+      [...closes.keys()].map((name) => `${pluginId}/${name}`)
+    );
+
+  const create = (
+    pluginId: string,
+    name: string,
+    overlayOptions: OverlayOptions
+  ): OverlayHandle => {
+    const closes = byPlugin.get(pluginId) ?? new Map<string, () => void>();
+    byPlugin.set(pluginId, closes);
+    if (closes.has(name)) {
+      throw new PluginKitError(
+        "duplicate-overlay",
+        `Plugin "${pluginId}" already has an overlay named "${name}"`
+      );
+    }
+
+    const window = factory({
+      alwaysOnTop: true,
+      autoHideMenuBar: true,
+      frame: false,
+      height: overlayOptions.height,
+      resizable: false,
+      show: false,
+      skipTaskbar: true,
+      transparent: true,
+      width: overlayOptions.width,
+    });
+
+    const loadOverlay = async (): Promise<void> => {
+      try {
+        await window.loadURL(toOverlayDataUrl(overlayOptions.html));
+      } catch (error) {
+        onLoadError(error, name);
+      }
+    };
+    // Loading is asynchronous by nature, but the handle is synchronous by
+    // contract: the plugin gets a window it can position and close right away.
+    void loadOverlay();
+
+    // The single close path: the handle and the plugin teardown share it, so a
+    // stale handle can never close an already closed window.
+    let closed = false;
+    const close = (): void => {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      closes.delete(name);
+      window.close();
+    };
+    closes.set(name, close);
+
+    return {
+      name,
+      close,
+      focus: () => {
+        if (!closed) {
+          window.focus();
+        }
+      },
+    };
+  };
+
+  const closeAllFor = (pluginId: string): void => {
+    const closes = byPlugin.get(pluginId);
+    if (closes === undefined) {
+      return;
+    }
+    byPlugin.delete(pluginId);
+    for (const close of closes.values()) {
+      close();
+    }
+  };
+
+  return { create, closeAllFor, openWindows };
+};

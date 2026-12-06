@@ -9,9 +9,16 @@
  * Duration is reported on the event AFTER `play` because metadata may not be
  * loaded at play time: a fresh start immediately probes `duration` and otherwise
  * arms a one-shot `durationchange` listener.
+ *
+ * The same hook is the write path: `main->renderer` playback commands arrive via
+ * an injected subscription and are applied to the hooked element's standard
+ * `volume` / `currentTime` properties ({@link applyPlaybackCommand}).
  */
 
-import type { VideoEvent, VideoHealth } from "@lounge/ipc";
+import type { PlaybackCommand, VideoEvent, VideoHealth } from "@lounge/ipc";
+
+import type { PlaybackCommandWarn } from "./playback-command";
+import { applyPlaybackCommand } from "./playback-command";
 
 /** YTM is a SPA: re-poll for the element and for URL changes. */
 const POLL_INTERVAL_MS = 500;
@@ -29,6 +36,18 @@ export interface VideoHookOptions {
   readonly document: Document;
   readonly emitEvent: (event: VideoEvent) => void;
   readonly emitHealth: (health: VideoHealth) => void;
+  /**
+   * Subscribes to `main->renderer` playback commands and returns a disposer.
+   *
+   * Injected rather than imported so the hook keeps its single dependency (the
+   * `<video>` element) and the preload stays the only place that owns the
+   * bridge API.
+   */
+  readonly subscribeCommands?: (
+    handler: (command: PlaybackCommand) => void
+  ) => () => void;
+  /** Sink for commands that cannot be applied; defaults to `console.warn`. */
+  readonly warn?: PlaybackCommandWarn;
   /** Clock seam for the timeupdate throttle. */
   readonly now?: () => number;
 }
@@ -74,6 +93,13 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
   let misses = 0;
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let unsubscribeCommands: (() => void) | undefined;
+
+  const warn: PlaybackCommandWarn =
+    options.warn ??
+    ((message) => {
+      console.warn("[lounge-music]", message);
+    });
 
   const emit = (event: VideoEvent): void => {
     try {
@@ -285,6 +311,31 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
     poll();
   }, POLL_INTERVAL_MS);
 
+  /**
+   * Commands apply to whatever element is hooked right now: the subscription
+   * outlives SPA navigation, so it must never hold on to a detached element.
+   */
+  const applyCommand = (command: PlaybackCommand): void => {
+    const video = attachedElement;
+    if (video === null) {
+      warn(`no video element hooked; dropped "${command.type}" command`);
+      return;
+    }
+    try {
+      applyPlaybackCommand(video, command, warn);
+    } catch {
+      warn(`could not apply "${command.type}" command`);
+    }
+  };
+
+  if (options.subscribeCommands) {
+    try {
+      unsubscribeCommands = options.subscribeCommands(applyCommand);
+    } catch {
+      // A missing bridge must not break the page.
+    }
+  }
+
   return {
     stop: () => {
       if (stopped) {
@@ -295,6 +346,12 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
         clearInterval(timer);
         timer = undefined;
       }
+      try {
+        unsubscribeCommands?.();
+      } catch {
+        // Same contract as every other exit path: never throw out of the hook.
+      }
+      unsubscribeCommands = undefined;
       detach("stopped");
     },
   };

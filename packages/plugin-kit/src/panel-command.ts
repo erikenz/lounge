@@ -1,0 +1,41 @@
+/**
+ * Panel commands: the one seam between an overlay panel and its plugin.
+ *
+ * A panel is a `data:` document that reaches main through the IPC bridge, which
+ * knows nothing about plugins: it forwards `{ pluginId, action, value }` and main
+ * resolves the plugin. The plugin, in turn, owns the meaning of `action` and the
+ * validity of `value` — that is what {@link PanelCommandHandler} is for.
+ *
+ * A handler performs exactly the config/store writes the plugin's component
+ * would, so a panel button cannot invent a second, divergent data path. Anything
+ * it refuses is rejected loudly (never silently ignored) so the bridge can answer
+ * `{ ok: false }` with a message the caller can log.
+ */
+import { PluginKitError } from "./errors";
+import type { PluginContext } from "./types";
+
+/**
+ * Handles one command aimed at this plugin, with the plugin's real context.
+ *
+ * @throws {PluginKitError} with code `invalid-command` on an unknown action or an
+ * invalid value; the main-process dispatcher turns that into a bridge rejection.
+ */
+export type PanelCommandHandler = (
+  ctx: PluginContext,
+  action: string,
+  value: unknown
+) => void;
+
+/**
+ * Rejects one panel command.
+ *
+ * The `never` return type is load-bearing: TypeScript treats a call to it as
+ * unreachable, so a handler's validation reads as a plain guard clause and the
+ * value is narrowed for the write that follows.
+ */
+export const rejectPanelCommand = (action: string, reason: string): never => {
+  throw new PluginKitError(
+    "invalid-command",
+    `Panel action "${action}" was rejected: ${reason}`
+  );
+};

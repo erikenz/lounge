@@ -2,6 +2,8 @@ import type { z } from "zod";
 
 import { createFailure, IpcBridgeError } from "./errors";
 import {
+  playbackCommandSchema,
+  pluginCommandSchema,
   stateSnapshotSchema,
   videoEventSchema,
   videoHealthSchema,
@@ -106,7 +108,11 @@ export const defineChannels = <
  * `video-event` and `video-health` are one-way reports from the injected
  * renderer script. `state-snapshot` is the single push channel from main to the
  * renderer; it carries the whole state object rather than a delta so a late
- * subscriber converges on the first message it receives.
+ * subscriber converges on the first message it receives. `playback-command` is
+ * the return trip for the renderer's own `<video>` element: a transport request
+ * from main, applied by the hook without touching the page's UI. `plugin-command`
+ * is the same return trip for plugin overlay panels: a panel asks main to act on
+ * its plugin, and the plugin's own handler decides what that means.
  */
 export const loungeChannels = defineChannels([
   {
@@ -123,6 +129,16 @@ export const loungeChannels = defineChannels([
     channel: "state-snapshot",
     direction: "main->renderer",
     payload: stateSnapshotSchema,
+  },
+  {
+    channel: "playback-command",
+    direction: "main->renderer",
+    payload: playbackCommandSchema,
+  },
+  {
+    channel: "plugin-command",
+    direction: "renderer->main",
+    payload: pluginCommandSchema,
   },
 ]);
 

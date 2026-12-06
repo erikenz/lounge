@@ -95,6 +95,57 @@ export const playbackSchema = z.strictObject({
 
 export type Playback = z.infer<typeof playbackSchema>;
 
+/**
+ * A transport command the main process pushes at the renderer's `<video>`
+ * element.
+ *
+ * Every member carries absolute values (`volume` is the element's own 0..1
+ * level, `seconds` is a position from the start), so the renderer needs no
+ * extra state to apply one. `next` / `previous` belong to the contract before
+ * the transport that can serve them exists: the element has no such controls,
+ * and this app never scrapes YouTube's UI.
+ */
+export const playbackCommandSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("volume"), value: levelSchema }),
+  z.strictObject({ seconds: secondsSchema, type: z.literal("seek") }),
+  z.strictObject({ type: z.literal("next") }),
+  z.strictObject({ type: z.literal("previous") }),
+]);
+
+export type PlaybackCommand = z.infer<typeof playbackCommandSchema>;
+
+/**
+ * One command a plugin's overlay panel sends to the main process.
+ *
+ * The wire contract is deliberately generic: `action` and `value` mean nothing
+ * to the bridge, and `pluginId` is not resolved here. Which plugin ids exist,
+ * which actions they accept and what their values may be is decided in main by
+ * the plugin registry and each plugin's own config schema. The bridge only
+ * guarantees the envelope: two non-empty strings and an optional JSON value.
+ */
+export const pluginCommandSchema = z.strictObject({
+  action: z.string().min(1),
+  pluginId: z.string().min(1),
+  value: z.json().optional(),
+});
+
+export type PluginCommand = z.infer<typeof pluginCommandSchema>;
+
+/**
+ * The value of a `set-config` plugin command: one dotted config path and the
+ * JSON value to write there.
+ *
+ * Main uses this shape for the generic config-write path; the plugin's own
+ * schema then validates the merged config. It lives here so the shape is
+ * defined once, next to the channel that carries it.
+ */
+export const pluginConfigWriteSchema = z.strictObject({
+  path: z.string().min(1),
+  value: z.json(),
+});
+
+export type PluginConfigWrite = z.infer<typeof pluginConfigWriteSchema>;
+
 /** Lyrics either arrive time-synced or as one static block of text. */
 export const lyricsSchema = z.discriminatedUnion("kind", [
   z.strictObject({

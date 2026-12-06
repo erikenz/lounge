@@ -8,6 +8,9 @@ import type {
 import { defineChannels, loungeChannels } from "../channels";
 import { IpcBridgeError } from "../errors";
 import {
+  playbackCommandSchema,
+  pluginCommandSchema,
+  pluginConfigWriteSchema,
   stateSnapshotSchema,
   videoEventSchema,
   videoHealthSchema,
@@ -56,9 +59,12 @@ describe("defineChannels", () => {
       "video-event";
     const subscribable: SubscribableChannelKeys<typeof loungeChannels> =
       "state-snapshot";
+    const command: SubscribableChannelKeys<typeof loungeChannels> =
+      "playback-command";
 
     expect(invocable).toBe("video-event");
     expect(subscribable).toBe("state-snapshot");
+    expect(command).toBe("playback-command");
   });
 });
 
@@ -68,11 +74,69 @@ describe("loungeChannels", () => {
       "video-event",
       "video-health",
       "state-snapshot",
+      "playback-command",
+      "plugin-command",
     ]);
     expect(loungeChannels["video-event"].payload).toBe(videoEventSchema);
     expect(loungeChannels["video-health"].payload).toBe(videoHealthSchema);
     expect(loungeChannels["state-snapshot"].payload).toBe(stateSnapshotSchema);
     expect(loungeChannels["state-snapshot"].direction).toBe("main->renderer");
+    expect(loungeChannels["playback-command"].payload).toBe(
+      playbackCommandSchema
+    );
+    expect(loungeChannels["playback-command"].direction).toBe("main->renderer");
+    expect(loungeChannels["plugin-command"].payload).toBe(pluginCommandSchema);
+    expect(loungeChannels["plugin-command"].direction).toBe("renderer->main");
+  });
+});
+
+describe("playback commands", () => {
+  it("accepts every documented command variant", () => {
+    const commands = [
+      { type: "volume", value: 0 },
+      { type: "volume", value: 1 },
+      { type: "volume", value: 0.35 },
+      { seconds: 0, type: "seek" },
+      { seconds: 254.5, type: "seek" },
+      { type: "next" },
+      { type: "previous" },
+    ];
+
+    for (const command of commands) {
+      expect(playbackCommandSchema.safeParse(command).success).toBe(true);
+    }
+  });
+
+  it("rejects a volume outside the element's 0..1 range", () => {
+    expect(
+      playbackCommandSchema.safeParse({ type: "volume", value: -0.01 }).success
+    ).toBe(false);
+    expect(
+      playbackCommandSchema.safeParse({ type: "volume", value: 1.01 }).success
+    ).toBe(false);
+    expect(
+      playbackCommandSchema.safeParse({ type: "volume", value: Number.NaN })
+        .success
+    ).toBe(false);
+  });
+
+  it("rejects a negative seek position", () => {
+    expect(
+      playbackCommandSchema.safeParse({ seconds: -1, type: "seek" }).success
+    ).toBe(false);
+  });
+
+  it("rejects an unknown member and an unknown field (strict contract)", () => {
+    expect(playbackCommandSchema.safeParse({ type: "stop" }).success).toBe(
+      false
+    );
+    expect(
+      playbackCommandSchema.safeParse({ seconds: 1, type: "seek", x: 1 })
+        .success
+    ).toBe(false);
+    expect(
+      playbackCommandSchema.safeParse({ type: "next", seconds: 1 }).success
+    ).toBe(false);
   });
 });
 
@@ -144,6 +208,98 @@ describe("wire schemas", () => {
     expect(stateSnapshotSchema.safeParse(withoutPlayback).success).toBe(false);
     expect(
       stateSnapshotSchema.safeParse({ ...sampleSnapshot, extra: 1 }).success
+    ).toBe(false);
+  });
+});
+
+describe("plugin commands", () => {
+  it("accepts the generic envelope, with or without a value", () => {
+    expect(
+      pluginCommandSchema.safeParse({
+        action: "set-volume",
+        pluginId: "precise-volume",
+        value: 0.42,
+      }).success
+    ).toBe(true);
+    expect(
+      pluginCommandSchema.safeParse({
+        action: "nudge",
+        pluginId: "volume-step",
+        value: { direction: 1 },
+      }).success
+    ).toBe(true);
+    expect(
+      pluginCommandSchema.safeParse({
+        action: "copy-and-mark",
+        pluginId: "skip-clipboard",
+      }).success
+    ).toBe(true);
+    expect(
+      pluginCommandSchema.safeParse({
+        pluginId: "channel-defaults",
+        action: "set-channel-default",
+        value: { author: "Quiet", volume: 0.25 },
+      }).success
+    ).toBe(true);
+  });
+
+  it("refuses an empty plugin id or action", () => {
+    expect(
+      pluginCommandSchema.safeParse({ action: "nudge", pluginId: "" }).success
+    ).toBe(false);
+    expect(
+      pluginCommandSchema.safeParse({ action: "", pluginId: "volume-step" })
+        .success
+    ).toBe(false);
+    expect(
+      pluginCommandSchema.safeParse({ pluginId: "volume-step" }).success
+    ).toBe(false);
+  });
+
+  it("refuses a value that is not JSON, and a field the contract does not know", () => {
+    expect(
+      pluginCommandSchema.safeParse({
+        action: "nudge",
+        pluginId: "volume-step",
+        value: () => 1,
+      }).success
+    ).toBe(false);
+    expect(
+      pluginCommandSchema.safeParse({
+        action: "nudge",
+        pluginId: "volume-step",
+        value: new Date(),
+      }).success
+    ).toBe(false);
+    expect(
+      pluginCommandSchema.safeParse({
+        action: "nudge",
+        pluginId: "volume-step",
+        extra: true,
+      }).success
+    ).toBe(false);
+  });
+
+  it("keeps the config-write value to a non-empty path and a JSON value", () => {
+    expect(
+      pluginConfigWriteSchema.safeParse({ path: "volume", value: 0.5 }).success
+    ).toBe(true);
+    expect(
+      pluginConfigWriteSchema.safeParse({ path: "", value: 0.5 }).success
+    ).toBe(false);
+    expect(pluginConfigWriteSchema.safeParse({ path: "volume" }).success).toBe(
+      false
+    );
+    expect(
+      pluginConfigWriteSchema.safeParse({ path: "volume", value: () => 1 })
+        .success
+    ).toBe(false);
+    expect(
+      pluginConfigWriteSchema.safeParse({
+        path: "volume",
+        value: 0.5,
+        extra: 1,
+      }).success
     ).toBe(false);
   });
 });

@@ -212,6 +212,21 @@ importers:
       '@lounge/ipc':
         specifier: workspace:*
         version: link:../../packages/ipc
+      '@lounge/plugin-channel-defaults':
+        specifier: workspace:*
+        version: link:../../plugins/channel-defaults
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/plugin-precise-volume':
+        specifier: workspace:*
+        version: link:../../plugins/precise-volume
+      '@lounge/plugin-skip-clipboard':
+        specifier: workspace:*
+        version: link:../../plugins/skip-clipboard
+      '@lounge/plugin-volume-step':
+        specifier: workspace:*
+        version: link:../../plugins/volume-step
       '@lounge/store':
         specifier: workspace:*
         version: link:../../packages/store
@@ -240,6 +255,19 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/plugin-kit:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../core
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../store
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
   packages/store:
     dependencies:
       zod:
@@ -261,6 +289,82 @@ importers:
       '@lounge/store':
         specifier: workspace:*
         version: link:../store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/channel-defaults:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/precise-volume:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/skip-clipboard:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/volume-step:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       zod:
         specifier: ^4.6.7
         version: 4.6.7
