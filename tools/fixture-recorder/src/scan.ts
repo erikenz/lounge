@@ -134,12 +134,20 @@ const findLeaks = (
   return entriesOf(value).flatMap(([key, child]) => {
     const childPath = prefix === "" ? key : `${prefix}.${key}`;
     const own: readonly RedactionLeak[] =
-      isSensitiveKey(key) && isLeakedValue(child)
+      (isSensitiveKey(key) && isLeakedValue(child)) ||
+      (typeof child === "string" && TOKEN_IN_STRING.test(child))
         ? [{ file, headerPath: childPath }]
         : [];
     return [...own, ...findLeaks(child, file, childPath, depth + 1)];
   });
 };
+
+/**
+ * Session/playback tokens embedded in URLs or body strings (`?token=…`,
+ * `?ctoken=…`): opaque, high-entropy values even though they expire quickly.
+ * A string matching this counts as a redaction leak.
+ */
+const TOKEN_IN_STRING = /[?&](?:c?token)=[A-Za-z0-9_%-]{16,}/u;
 
 const readUrl = (value: unknown): string | undefined => {
   if (isRecord(value) && typeof value.url === "string") {

@@ -23,6 +23,16 @@ const SENSITIVE_KEY =
   /^(?:authorization|proxy-authorization|cookie|set-cookie|x-goog-authuser|x-goog-api-key|x-youtube-identity)$/iu;
 
 /**
+ * Short-lived session/playback tokens inside URLs and body strings
+ * (`?token=…`, `?ctoken=…`). GitGuardian-grade hygiene: these are opaque,
+ * high-entropy values even though they expire within hours.
+ */
+const TOKEN_IN_STRING = /(?<prefix>[?&](?:c?token)=)[A-Za-z0-9_%-]{16,}/gu;
+
+const scrubTokens = (value: string): string =>
+  value.replaceAll(TOKEN_IN_STRING, "$<prefix>[redacted]");
+
+/**
  * Anything a fixture document may hold. Identical in shape to
  * `@lounge/core`'s `JsonValue`; naming it keeps redaction total and typed.
  */
@@ -56,8 +66,11 @@ export interface FixtureSink {
   readonly record: (event: FixtureEvent) => void;
 }
 
-/** Deep-replaces the value of every credential header, at any depth. */
+/** Deep-replaces credential header values and scrubs URL tokens, at any depth. */
 export const redactFixture = (value: FixtureValue): FixtureValue => {
+  if (typeof value === "string") {
+    return scrubTokens(value);
+  }
   if (Array.isArray(value)) {
     return value.map((entry) => redactFixture(entry));
   }
