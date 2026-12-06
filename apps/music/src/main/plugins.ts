@@ -29,6 +29,7 @@ import {
   createPluginContext,
   createPluginRegistry,
   createPluginRuntime,
+  ENABLED_PLUGINS_CONFIG_ID,
   readEnabledPluginIds,
 } from "@lounge/plugin-kit";
 import type {
@@ -244,6 +245,21 @@ export const enablePersistedPlugins = async (
   configStore: ConfigStore
 ): Promise<readonly string[]> => {
   const running: string[] = [];
+
+  // First run (enable list never persisted): all first-party plugins start
+  // enabled. Once the list exists, only the user's persisted selection runs —
+  // clearing it on purpose must keep everything off.
+  if (configStore.getPluginConfig(ENABLED_PLUGINS_CONFIG_ID) === undefined) {
+    for (const definition of firstPartyPluginDefinitions) {
+      // oxlint-disable-next-line no-await-in-loop
+      await runtime.enable(definition.id);
+      running.push(definition.id);
+      console.info(
+        `[lounge-music] plugin enabled by default: ${definition.id}`
+      );
+    }
+    return running;
+  }
 
   for (const id of readEnabledPluginIds(configStore)) {
     try {

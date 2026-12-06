@@ -27,6 +27,13 @@ import { toStateSnapshot } from "./state-snapshot";
 import { createVideoEventBus } from "./video-event-bus";
 import { toCoreVideoEvent } from "./video-event-map";
 
+// App identity on Linux: the XDG app_id (Wayland) / WM_CLASS (X11) that
+// desktop window rules (e.g. Hyprland workspace 8) key on. Must run before
+// `app` is ready and match the installed .desktop file.
+app.setDesktopName("com.loungemusic.app");
+// userData resolves to ~/.config/lounge-music (not the dev default "Electron").
+app.setName("lounge-music");
+
 /**
  * Stage 2 shell: the YouTube Music window plus the integration layer.
  *
