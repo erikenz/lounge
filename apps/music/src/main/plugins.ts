@@ -48,18 +48,13 @@ import {
 import type {
   OverlayWindowLike,
   OverlayWindowOptions,
-  PanelCommandHandler,
   PluginContext,
   PluginDefinition,
   PluginRuntime,
   TransportSeam,
 } from "@lounge/plugin-kit";
-import pictureInPicture, {
-  handlePanelCommand as pictureInPictureCommand,
-} from "@lounge/plugin-picture-in-picture";
-import playbackSpeed, {
-  handlePanelCommand as playbackSpeedCommand,
-} from "@lounge/plugin-playback-speed";
+import pictureInPicture from "@lounge/plugin-picture-in-picture";
+import playbackSpeed from "@lounge/plugin-playback-speed";
 import preciseVolume from "@lounge/plugin-precise-volume";
 import shortcuts from "@lounge/plugin-shortcuts";
 import skipClipboard from "@lounge/plugin-skip-clipboard";
@@ -99,20 +94,6 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   pictureInPicture,
   playbackSpeed,
 ];
-
-/**
- * Panel-command handlers for the Stage-5 plugins, which own their actions in
- * their own packages.
- *
- * `panel-commands.ts` keeps the Stage-4 handlers; adding these here keeps that
- * dispatcher free of a second import list and leaves the resolution rule in one
- * place (the `targets.handler` lookup below).
- */
-const stageFivePanelCommandHandlers: ReadonlyMap<string, PanelCommandHandler> =
-  new Map([
-    [pictureInPicture.id, pictureInPictureCommand],
-    [playbackSpeed.id, playbackSpeedCommand],
-  ]);
 
 /** Origin the music window loads; every overlay is a `data:` document instead. */
 const MUSIC_ORIGIN = "https://music.youtube.com";
@@ -455,9 +436,7 @@ export const createMusicPluginRuntime = (
   const targets: PanelCommandTargets = {
     context: (pluginId) => contexts.get(pluginId),
     definition: (pluginId) => definitions.get(pluginId),
-    handler: (pluginId) =>
-      panelCommandHandlers.get(pluginId) ??
-      stageFivePanelCommandHandlers.get(pluginId),
+    handler: (pluginId) => panelCommandHandlers.get(pluginId),
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
 

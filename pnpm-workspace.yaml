@@ -14,6 +14,11 @@ trustPolicy: no-downgrade
 permissions:
   ultracite:
     skills: false
+  # electron-builder pulls electron-winstaller (Windows Squirrel packaging
+  # only). Its postinstall is refused, not run: a reviewed denial is what keeps
+  # strictDepBuilds from failing every install.
+  electron-winstaller:
+    build: false
 
 # Packages allowed to run their install/postinstall build scripts.
 onlyBuiltDependencies:

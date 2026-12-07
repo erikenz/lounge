@@ -1,0 +1,90 @@
+name: Release (unsigned Linux artifacts)
+
+# Triggered by pushing a version tag (v*). The full turbo gate runs before
+# packaging, so a tag can only produce a release if lint, typecheck, test and
+# build are green.
+#
+# Artifacts are UNSIGNED: no code-signing infrastructure (certificate, HSM,
+# notarization) is configured for v1. Anything the release publishes is the
+# output of `electron-builder --linux` without signing. Users install at their
+# own risk and should verify the SHA-256 sums published next to the assets.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Gate, package, publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Full gate before packaging: a release must never ship an artifact built
+      # from code that fails lint, typecheck, test or build.
+      - name: Lint, typecheck, test, build
+        run: pnpm turbo lint typecheck test build
+
+      # electron-builder --linux: AppImage, deb and pacman targets land in
+      # apps/music/release/. Unsigned (see the note at the top of this file).
+      - name: Package Linux artifacts
+        run: pnpm -F lounge-music dist
+
+      - name: List packaged artifacts
+        run: ls -la apps/music/release
+
+      - name: Checksums
+        run: |
+          cd apps/music/release
+          find . -maxdepth 1 -type f \
+            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.pacman' \) \
+            -print0 | xargs -0 -r sha256sum > SHA256SUMS
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: false
+          body: |
+            Linux artifacts, **unsigned** — no code-signing configured.
+
+            - AppImage: portable, `chmod +x` and run.
+            - deb: `sudo apt install ./<file>.deb`
+            - pacman: `sudo pacman -U <file>.pacman`
+
+            Verify downloads against `SHA256SUMS`.
+          files: |
+            apps/music/release/*.AppImage
+            apps/music/release/*.deb
+            apps/music/release/*.pacman
+            apps/music/release/latest-linux*.yml
+            apps/music/release/latest-linux*.json
+            apps/music/release/SHA256SUMS

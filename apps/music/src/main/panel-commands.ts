@@ -28,6 +28,12 @@ import type {
   PluginContext,
   PluginDefinition,
 } from "@lounge/plugin-kit";
+import pictureInPicture, {
+  handlePanelCommand as pictureInPictureCommand,
+} from "@lounge/plugin-picture-in-picture";
+import playbackSpeed, {
+  handlePanelCommand as playbackSpeedCommand,
+} from "@lounge/plugin-playback-speed";
 import preciseVolume, {
   handlePanelCommand as preciseVolumeCommand,
 } from "@lounge/plugin-precise-volume";
@@ -42,17 +48,20 @@ import volumeStep, {
 export const SET_CONFIG_ACTION = "set-config";
 
 /**
- * Panel command handler per first-party plugin.
+ * Panel command handler per first-party plugin, in registration order: one map,
+ * every plugin that owns panel actions.
  *
  * A plugin that is not in here still accepts `set-config`; it just has no actions
  * of its own.
  */
 export const panelCommandHandlers: ReadonlyMap<string, PanelCommandHandler> =
   new Map([
-    [channelDefaults.id, channelDefaultsCommand],
     [preciseVolume.id, preciseVolumeCommand],
     [skipClipboard.id, skipClipboardCommand],
+    [channelDefaults.id, channelDefaultsCommand],
     [volumeStep.id, volumeStepCommand],
+    [pictureInPicture.id, pictureInPictureCommand],
+    [playbackSpeed.id, playbackSpeedCommand],
   ]);
 
 /**

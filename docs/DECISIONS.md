@@ -142,3 +142,50 @@ Decisions:
 6. **Cleanup is part of the contract.** Anything a plugin subscribes to, opens or timers must be released when it is disabled; the store's writer seam is the only write path, so snapshots stay immutable.
 
 Consequences: the plugin set is small and auditable, the YouTube page stays untouched and sandboxed with `contextIsolation`, and configuration flows through one validated path. The cost is that third-party plugins are impossible in v1.0.0 — deliberately, until a protocol that can be enforced exists.
+
+---
+
+## 9. Packaging: electron-builder, Linux-only targets, unsigned artifacts, generated icon
+
+**Stage 5. Accepted.**
+
+- **Packager**: electron-builder, latest stable, configured in `apps/music/package.json` under `build`; `appId` is `com.loungemusic.app`, `productName` is `Lounge Music`, and output goes to `apps/music/release/`.
+- **Targets**: `AppImage`, `deb` and `pacman`, built by `pnpm -F lounge-music dist` (`electron-builder --linux`). `dist:dir` produces an unpacked directory for smoke-testing without packaging. Linux is the only target for v1; macOS and Windows would each need their own signing story first.
+- **Unsigned**: no code-signing infrastructure exists (no certificate, no notarization, no key custody). Artifacts are published unsigned and accompanied by `SHA256SUMS`. The release workflow and the release body both say so. Signing is a prerequisite for any distribution channel that demands it, not a v1 goal.
+- **Icon**: generated programmatically from original artwork by a generator script in `apps/music/build/`, so the icon is reproducible from source and carries no third-party licence obligation. There is no hand-edited binary asset in the tree that a later reader has to guess the provenance of.
+- **Window class**: `StartupWMClass=com.loungemusic.app` in the `.desktop` entry, so the packaged window keeps matching the user's existing Hyprland/window-manager rules. Changing `appId` without changing `StartupWMClass` silently breaks those rules.
+
+Consequences: reproducible, licence-clean packaging on one platform, and an honest "unsigned" label instead of a false sense of trust. The cost is warnings from some desktops and no auto-update path (auto-update needs signing).
+
+---
+
+## 10. Release flow: tag push → full turbo gate → Linux artifacts → GitHub release
+
+**Stage 5. Accepted.**
+
+`.github/workflows/release.yml` triggers on `push` of tags matching `v*`, with `contents: write` (the only workflow that has it) and a per-tag `concurrency` group so two pushes cannot race.
+
+Order is deliberate:
+
+1. `checkout@v7`, `pnpm/action-setup@v6` (pnpm 12.23.0), `setup-node@v7` (Node 22, pnpm cache), `pnpm install --frozen-lockfile` — identical to `ci.yml`.
+2. `pnpm turbo lint typecheck test build` — the full gate, before any packaging step.
+3. `pnpm -F lounge-music dist` — AppImage, deb, pacman into `apps/music/release/`.
+4. `softprops/action-gh-release@v2` — creates the release for the tag and uploads the artifacts, the `latest-linux*` metadata files when the builder emits them, and `SHA256SUMS`.
+
+Context: a tag is cheap to push and expensive to retract. Gating on the same command CI runs means a release cannot contain code that CI would have rejected, so the workflow duplicates the gate rather than trusting that CI ran on the tagged commit.
+
+Note: `package.json` has an `e2e` script and `turbo.json` defines an `e2e` task (`dependsOn: ["build"]`, `cache: false`), but `ci.yml` has no e2e job. That is a known gap, not an oversight to paper over: the e2e task is not yet wired to a stable, headless-runnable suite, so neither CI nor the release workflow invokes it. Adding it is a workflow change once the suite is dependable; inventing a job that cannot pass would only hide the gap.
+
+Consequences: one command (`git tag vX.Y.Z && git push --tags`) produces a reviewable release. The cost is a duplicated gate run and a workflow that must be kept in step with `ci.yml` — the step list is intentionally identical so the drift is visible.
+
+---
+
+## 11. Note: picture-in-picture is page-triggered only
+
+**Stage 5. Noted.**
+
+Chromium gates `requestPictureInPicture()` behind transient user activation: the call must happen in the same task as a real user gesture on that document. A main-process or overlay-window caller has no such activation, so the `picture-in-picture` plugin cannot open PiP by itself.
+
+Decision: the plugin renders a panel button that asks the page to enter PiP, and the actual activation is the user's click in the page context. This is a documented plugin limitation, not a bug to work around — the alternatives (synthetic events, injecting a click, running in the page world) all break the no-page-DOM, no-injection boundary in entry 8.
+
+Consequences: PiP works when the user triggers it, and the plugin advertises that honestly instead of promising a global toggle it cannot deliver.

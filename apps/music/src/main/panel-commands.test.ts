@@ -11,6 +11,8 @@ import type {
   PluginContext,
   PluginDefinition,
 } from "@lounge/plugin-kit";
+import pictureInPicture from "@lounge/plugin-picture-in-picture";
+import playbackSpeed from "@lounge/plugin-playback-speed";
 import preciseVolume from "@lounge/plugin-precise-volume";
 import skipClipboard from "@lounge/plugin-skip-clipboard";
 import volumeStep from "@lounge/plugin-volume-step";
@@ -37,7 +39,8 @@ interface Harness {
 
 /** A real plugin context over real stores: the command path is not stubbed. */
 const createHarness = async (
-  definition: PluginDefinition
+  definition: PluginDefinition,
+  options: { readonly playback?: NonNullable<PluginContext["playback"]> } = {}
 ): Promise<Harness> => {
   const directory = await mkdtemp(
     path.join(tmpdir(), "lounge-panel-command-test-")
@@ -57,6 +60,7 @@ const createHarness = async (
     ctx: createPluginContext(definition, {
       configStore,
       overlays: createOverlayService(noOverlays),
+      playback: options.playback,
       stateStore,
     }),
     stateStore,
@@ -78,15 +82,21 @@ const targetsFor = (
 });
 
 describe("panel command dispatch", () => {
-  it("has a handler for every first-party plugin", () => {
-    for (const definition of [
+  it("has one handler per plugin that owns panel actions, and no others", () => {
+    const actionOwners = [
       preciseVolume,
       skipClipboard,
       channelDefaults,
       volumeStep,
-    ]) {
+      pictureInPicture,
+      playbackSpeed,
+    ];
+
+    for (const definition of actionOwners) {
       expect(panelCommandHandlers.has(definition.id)).toBe(true);
     }
+    // A duplicate or a stray entry here would mean a second dispatch map again.
+    expect(panelCommandHandlers.size).toBe(actionOwners.length);
   });
 
   it("applies a plugin action through that plugin's own handler", async () => {
@@ -99,6 +109,28 @@ describe("panel command dispatch", () => {
     });
 
     expect(stateStore.get().playback.volume).toBeCloseTo(0.3, 5);
+    await cleanup();
+  });
+
+  it("reaches a stage-5 plugin through the same map, playback seam and all", async () => {
+    const entered: string[] = [];
+    const { cleanup, ctx } = await createHarness(pictureInPicture, {
+      playback: {
+        enterPip: () => {
+          entered.push("pip");
+        },
+        setSpeed: () => {
+          throw new Error("this test only enters picture-in-picture");
+        },
+      },
+    });
+
+    dispatchPanelCommand(targetsFor(pictureInPicture, ctx), {
+      action: "enter-pip",
+      pluginId: pictureInPicture.id,
+    });
+
+    expect(entered).toEqual(["pip"]);
     await cleanup();
   });
 
