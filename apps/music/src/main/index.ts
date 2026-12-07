@@ -18,11 +18,13 @@ import type { BrowserWindowConstructorOptions } from "electron";
 
 import { toWebContentsLike } from "./cdp-adapter";
 import { createFixtureSink } from "./fixture-sink";
+import { buildAppMenuTemplate } from "./menu";
 import { PRELOAD_PATH } from "./paths";
 import {
   createMusicPluginRuntime,
   disposePluginRuntime,
   enablePersistedPlugins,
+  firstPartyPluginDefinitions,
 } from "./plugins";
 import { toStateSnapshot } from "./state-snapshot";
 import { createVideoEventBus } from "./video-event-bus";
@@ -315,6 +317,32 @@ const pushPluginState = (): void => {
 };
 
 /**
+ * Installs (or re-installs) the application menu with current plugin
+ * enablement. Called after startup and after every accepted settings command,
+ * so the Plugins checkboxes always match reality.
+ */
+const refreshAppMenu = (): void => {
+  const runtime = pluginRuntime;
+  const menu = Menu.buildFromTemplate(
+    buildAppMenuTemplate({
+      definitions: firstPartyPluginDefinitions,
+      enabledIds: () => runtime?.enabled() ?? [],
+      dispatch: async (command) => {
+        const active = pluginRuntime;
+        if (active === undefined) {
+          throw new Error("the plugin runtime is not running");
+        }
+        await active.dispatchSettingsCommand(command);
+      },
+      openSettings: () => {
+        void openSettingsWindow();
+      },
+    })
+  );
+  Menu.setApplicationMenu(menu);
+};
+
+/**
  * The settings window: a local page, never remote content, no video hook.
  *
  * It reuses the same sandboxed preload as every other window; the preload only
@@ -538,6 +566,8 @@ const bootstrap = async (): Promise<void> => {
         // enabled flag, a setting, or both. A rejected one throws above and
         // pushes nothing.
         pushPluginState();
+        // Keep the Plugins checkboxes in sync with the settings window.
+        refreshAppMenu();
       },
     });
 
@@ -582,6 +612,8 @@ const bootstrap = async (): Promise<void> => {
     });
     pluginRuntime = runtime;
     await enablePersistedPlugins(runtime, configStore);
+    // The menu shows plugin checkboxes; install it once enablement is known.
+    refreshAppMenu();
 
     await openEnvironmentWindows(bridge, core.store.get());
 
@@ -634,7 +666,6 @@ const shutdown = async (): Promise<void> => {
 };
 
 app.setAppUserModelId(APP_ID);
-Menu.setApplicationMenu(null);
 
 void bootstrap();
 
