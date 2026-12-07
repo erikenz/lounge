@@ -15,6 +15,7 @@ export type { PanelCommandHandler } from "./panel-command";
 export type {
   ComponentConfig,
   ConfigSchemaLike,
+  PageInjectSeam,
   PluginComponent,
   PluginContext,
   PluginDefinition,

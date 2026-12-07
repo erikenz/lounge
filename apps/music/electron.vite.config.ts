@@ -38,6 +38,7 @@ export default defineConfig({
           "@lounge/plugin-picture-in-picture",
           "@lounge/plugin-playback-speed",
           "@lounge/plugin-synced-lyrics",
+          "@lounge/plugin-vim-mode",
         ],
       },
       rolldownOptions: {

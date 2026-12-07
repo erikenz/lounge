@@ -239,6 +239,9 @@ importers:
       '@lounge/plugin-synced-lyrics':
         specifier: workspace:*
         version: link:../../plugins/synced-lyrics
+      '@lounge/plugin-vim-mode':
+        specifier: workspace:*
+        version: link:../../plugins/vim-mode
       '@lounge/plugin-volume-step':
         specifier: workspace:*
         version: link:../../plugins/volume-step
@@ -456,6 +459,25 @@ importers:
       '@lounge/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/vim-mode:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       zod:
         specifier: ^4.6.7
         version: 4.6.7

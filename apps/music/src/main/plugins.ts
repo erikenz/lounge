@@ -59,6 +59,7 @@ import preciseVolume from "@lounge/plugin-precise-volume";
 import shortcuts from "@lounge/plugin-shortcuts";
 import skipClipboard from "@lounge/plugin-skip-clipboard";
 import syncedLyrics from "@lounge/plugin-synced-lyrics";
+import vimMode from "@lounge/plugin-vim-mode";
 import volumeStep from "@lounge/plugin-volume-step";
 import type { ConfigStore } from "@lounge/store";
 import { BrowserWindow, globalShortcut } from "electron";
@@ -95,6 +96,7 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   pictureInPicture,
   playbackSpeed,
   syncedLyrics,
+  vimMode,
 ];
 
 /** A smaller difference is the echo of what was just forwarded. */
@@ -236,6 +238,51 @@ const createTransportSeam = (
     },
   };
 };
+
+/**
+ * The page-world script seam a plugin receives (`ctx.inject`).
+ *
+ * The ONE way a plugin may run code in the music page, and only for a
+ * user-facing interaction engine: the script is executed in the page's main
+ * world, where it can listen for keys and drive the page's own focus/scroll. It
+ * is deliberately not a data path — everything the integration layer knows about
+ * playback still arrives through CDP network traffic and `<video>` events, so a
+ * plugin cannot use this to read state back.
+ *
+ * Targeting reuses the transport window filter ({@link isTransportTarget}): the
+ * music page is the only window whose world is a music page, while an overlay is
+ * a `data:` document and the settings/debug windows are `file:` pages. Windows
+ * are looked up per call (the music window can be reopened) and a failure is
+ * logged, not thrown: the seam promises delivery nowhere, only that it tried.
+ */
+/**
+ * Runs one page-world script in one window, logging instead of throwing.
+ *
+ * A window destroyed mid-teardown, or a page that refuses the script, must not
+ * turn a plugin's disable path into an exception; the seam's contract is that it
+ * tried, not that the page accepted.
+ */
+const injectIntoWindow = async (
+  window: BrowserWindow,
+  script: string
+): Promise<void> => {
+  try {
+    await window.webContents.executeJavaScript(script);
+  } catch (error: unknown) {
+    console.warn("[lounge-music] page script rejected", error);
+  }
+};
+
+const createPageInjectSeam = (): NonNullable<PluginContext["inject"]> => ({
+  page: async (script) => {
+    const targets = BrowserWindow.getAllWindows().filter((window) =>
+      isTransportTarget(window)
+    );
+    await Promise.all(
+      targets.map((window) => injectIntoWindow(window, script))
+    );
+  },
+});
 
 /** Smallest/largest rate the element accepts; the wire schema clamps too. */
 const clampRate = (rate: number): number => {
@@ -393,6 +440,7 @@ export const createMusicPluginRuntime = (
   // context: a plugin toggling one must not build a second listener or registry.
   const shortcutsHost = createKeyboardShortcutHost(globalShortcut);
   const playback = createPlaybackSeam();
+  const inject = createPageInjectSeam();
   const transport = createTransportSeam(options.bridge);
   const requests =
     options.webRequest === undefined
@@ -420,6 +468,7 @@ export const createMusicPluginRuntime = (
     ctxFactory: (definition, deps) => {
       const ctx = createPluginContext(definition, {
         ...deps,
+        inject,
         // Bound to THIS plugin: the host tracks its accelerators per plugin id.
         keys: shortcutsHost.forPlugin(definition.id),
         playback,

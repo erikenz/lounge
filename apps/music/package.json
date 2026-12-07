@@ -31,6 +31,7 @@
     "@lounge/plugin-shortcuts": "workspace:*",
     "@lounge/plugin-skip-clipboard": "workspace:*",
     "@lounge/plugin-synced-lyrics": "workspace:*",
+    "@lounge/plugin-vim-mode": "workspace:*",
     "@lounge/plugin-volume-step": "workspace:*",
     "@lounge/store": "workspace:*",
     "dbus-next": "^0.10.2"

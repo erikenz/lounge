@@ -16,6 +16,7 @@ import type { OverlayService } from "./overlay";
 import type {
   ComponentConfig,
   KeyRegistrationSeam,
+  PageInjectSeam,
   PlaybackSeam,
   PluginContext,
   PluginDefinition,
@@ -173,6 +174,14 @@ export interface PluginContextDeps {
    * means a `webContents` and a `<video>` element, neither of which belongs here.
    */
   readonly playback?: PlaybackSeam;
+  /**
+   * App-provided page-world script seam, forwarded to every context unchanged.
+   *
+   * Optional for the same reason: running a script in the page means a
+   * `webContents` and a main-world execution context, neither of which this
+   * package is allowed to know about.
+   */
+  readonly inject?: PageInjectSeam;
 }
 
 /**
@@ -195,6 +204,7 @@ export type PluginContextFactory = (
 export const createPluginContext: PluginContextFactory = (definition, deps) => {
   const {
     configStore,
+    inject,
     keys,
     overlays,
     playback,
@@ -230,11 +240,15 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
    * a plugin cannot tell "no transport" from "a transport that is broken".
    */
   const seams: {
+    inject?: PageInjectSeam;
     keys?: KeyRegistrationSeam;
     playback?: PlaybackSeam;
     requests?: RequestBlockSeam;
     transport?: TransportSeam;
   } = {};
+  if (inject !== undefined) {
+    seams.inject = inject;
+  }
   if (keys !== undefined) {
     seams.keys = keys;
   }

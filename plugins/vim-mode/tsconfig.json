@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // DOM is here for src/engine.ts alone: that module is the page-world program,
+    // serialised with `Function.prototype.toString` and executed in the music
+    // page's main world. Nothing else in this package touches the DOM, and no
+    // Electron type is reachable.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}

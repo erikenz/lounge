@@ -1,0 +1,314 @@
+/**
+ * The serialised engine, run as source against a fake page.
+ *
+ * Every test here executes the exact string the app injects
+ * (`renderVimEngineScript`), so these assertions cover what really lands in the
+ * music window — including that the engine is self-contained, since a reference
+ * to module scope would throw in the sandbox.
+ */
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_KEYMAP } from "./keymap";
+import { renderVimEngineTeardownScript } from "./script";
+import {
+  HINT_LIMIT,
+  HINT_SELECTOR,
+  runVimEngine,
+  SEARCH_SELECTOR,
+} from "./test-support/vim-harness";
+
+describe("vim engine: install", () => {
+  it("marks the page installed and shows the HUD in normal mode", () => {
+    const page = runVimEngine();
+
+    expect(page.installed()).toBe(true);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("is idempotent: a second install adds no second key listener", () => {
+    const page = runVimEngine();
+
+    page.press("j");
+    page.runAgain();
+    page.press("j");
+
+    expect(page.scrollCalls()).toHaveLength(2);
+  });
+});
+
+describe("vim engine: scrolling", () => {
+  it("scrolls one step down on j and up on k, swallowing both", () => {
+    const page = runVimEngine();
+
+    expect(page.press("j")).toBe(true);
+    expect(page.scrollY()).toBe(60);
+
+    page.press("k");
+    expect(page.scrollY()).toBe(0);
+  });
+
+  it("applies a count prefix and then forgets it", () => {
+    const page = runVimEngine();
+
+    expect(page.press("5")).toBe(true);
+    page.press("j");
+    expect(page.scrollY()).toBe(300);
+
+    page.press("j");
+    expect(page.scrollY()).toBe(360);
+  });
+
+  it("scrolls half a viewport on d/u, multiplied by the count", () => {
+    const page = runVimEngine({ innerHeight: 800 });
+
+    page.press("d");
+    expect(page.scrollY()).toBe(400);
+
+    page.press("2");
+    page.press("u");
+    expect(page.scrollY()).toBe(-400);
+  });
+
+  it("jumps to the bottom on G and back to the top on gg", () => {
+    const page = runVimEngine({ scrollHeight: 2000 });
+
+    page.press("G");
+    expect(page.scrollY()).toBe(2000);
+
+    expect(page.press("g")).toBe(true);
+    expect(page.scrollY()).toBe(2000);
+    page.press("g");
+    expect(page.scrollY()).toBe(0);
+  });
+
+  it("leaves keys it does not own to the page", () => {
+    const page = runVimEngine();
+
+    expect(page.press("x")).toBe(false);
+    expect(page.scrollCalls()).toEqual([]);
+  });
+
+  it("adds quick presses up instead of racing", () => {
+    const page = runVimEngine();
+
+    page.press("j");
+    page.press("j");
+
+    expect(page.scrollY()).toBe(120);
+  });
+
+  it("never throws out of the key handler", () => {
+    const page = runVimEngine();
+    page.setScrollingBroken(true);
+
+    expect(() => page.press("j")).not.toThrow();
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+});
+
+describe("vim engine: insert mode", () => {
+  it("swallows nothing while a text field is focused", () => {
+    const page = runVimEngine();
+    const field = page.element({ tagName: "input" });
+
+    page.focus(field);
+
+    expect(page.hud()?.textContent).toBe("INSERT");
+    expect(page.press("j")).toBe(false);
+    expect(page.scrollCalls()).toEqual([]);
+  });
+
+  it("leaves insert mode on Escape and blurs the field", () => {
+    const page = runVimEngine();
+    const field = page.element({ tagName: "input" });
+    page.focus(field);
+
+    expect(page.press("Escape")).toBe(false);
+    expect(field.parent).toBeNull();
+    expect(page.hud()?.textContent).toBe("NORMAL");
+
+    page.press("j");
+    expect(page.scrollY()).toBe(60);
+  });
+
+  it("treats contenteditable as a text field", () => {
+    const page = runVimEngine();
+    const editor = page.element({ isContentEditable: true });
+
+    page.focus(editor);
+
+    expect(page.press("j")).toBe(false);
+    expect(page.scrollCalls()).toEqual([]);
+  });
+});
+
+describe("vim engine: focus search", () => {
+  it("focuses the first visible text input and puts the caret at the end", () => {
+    const page = runVimEngine();
+    const hidden = page.element({ hidden: true, tagName: "input" });
+    const visible = page.element({ tagName: "input", value: "hello" });
+    page.setCandidates(SEARCH_SELECTOR, [hidden, visible]);
+
+    expect(page.press("/")).toBe(true);
+
+    expect(visible.focusCount).toBe(1);
+    expect(visible.selection).toEqual({ end: 5, start: 5 });
+    expect(hidden.focusCount).toBe(0);
+    expect(page.hud()?.textContent).toBe("INSERT");
+  });
+
+  it("does nothing when the page has no search field", () => {
+    const page = runVimEngine();
+    page.setCandidates(SEARCH_SELECTOR, []);
+
+    expect(() => page.press("/")).not.toThrow();
+    expect(page.scrollCalls()).toEqual([]);
+  });
+});
+
+const withTargets = (count: number) => {
+  const page = runVimEngine();
+  const targets = Array.from({ length: count }, (_, index) =>
+    page.element({ left: 10 * index, tagName: "a" })
+  );
+  page.setCandidates(HINT_SELECTOR, targets);
+  return { page, targets };
+};
+
+describe("vim engine: hints", () => {
+  it("marks every visible focusable element with a two-letter label", () => {
+    const page = runVimEngine();
+    const first = page.element({ tagName: "a" });
+    const second = page.element({ tagName: "button" });
+    const hidden = page.element({ hidden: true, tagName: "a" });
+    const offscreen = page.element({ tagName: "a", top: 5000 });
+    page.setCandidates(HINT_SELECTOR, [first, second, hidden, offscreen]);
+
+    page.press("f");
+
+    expect(page.hud()?.textContent).toBe("HINT");
+    expect(page.markers()).toHaveLength(2);
+    expect(page.markers().map((marker) => marker.textContent)).toEqual([
+      "as",
+      "ad",
+    ]);
+  });
+
+  it("caps the marker count", () => {
+    const { page } = withTargets(HINT_LIMIT + 10);
+
+    page.press("f");
+
+    expect(page.markers()).toHaveLength(HINT_LIMIT);
+  });
+
+  it("focuses the element a typed label points at, then clears the markers", () => {
+    const { page, targets } = withTargets(3);
+
+    page.press("f");
+    const [firstMarker] = page.markers();
+    expect(firstMarker?.textContent).toBe("as");
+
+    page.press("a");
+    expect(page.markers()).toHaveLength(3);
+    page.press("s");
+
+    expect(targets[0]?.focusCount).toBe(1);
+    expect(page.markers()).toHaveLength(0);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("clears markers on Escape", () => {
+    const { page } = withTargets(3);
+    page.press("f");
+
+    expect(page.press("Escape")).toBe(true);
+    expect(page.markers()).toHaveLength(0);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("clears markers when the window loses focus", () => {
+    const { page } = withTargets(3);
+    page.press("f");
+
+    page.blurWindow();
+
+    expect(page.markers()).toHaveLength(0);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("clears markers when a label cannot be completed", () => {
+    const { page } = withTargets(1);
+    page.press("f");
+
+    page.press("z");
+
+    expect(page.markers()).toHaveLength(0);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("does nothing when the page has no focusable element", () => {
+    const page = runVimEngine();
+    page.setCandidates(HINT_SELECTOR, []);
+
+    page.press("f");
+
+    expect(page.markers()).toHaveLength(0);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+});
+
+describe("vim engine: HUD", () => {
+  it("toggles visibility on ?", () => {
+    const page = runVimEngine();
+
+    page.press("?");
+    expect(page.hud()?.style.display).toBe("none");
+
+    page.press("?");
+    expect(page.hud()?.style.display).toBe("block");
+  });
+
+  it("shows the pending count", () => {
+    const page = runVimEngine();
+
+    page.press("3");
+
+    expect(page.hud()?.textContent).toBe("NORMAL 3");
+  });
+});
+
+describe("vim engine: teardown", () => {
+  it("removes the HUD and the key listener", () => {
+    const page = runVimEngine();
+
+    page.teardown();
+
+    expect(page.installed()).toBe(false);
+    expect(page.hud()).toBeUndefined();
+    page.press("j");
+    expect(page.scrollCalls()).toEqual([]);
+  });
+
+  it("is what the plugin's disable path runs", () => {
+    const page = runVimEngine();
+
+    // The teardown script is a separate injection; it must reach the same hook.
+    expect(renderVimEngineTeardownScript()).toContain("__loungeVimTeardown");
+    page.teardown();
+    expect(page.installed()).toBe(false);
+  });
+});
+
+describe("vim engine: custom keymap", () => {
+  it("honours a keymap baked in at install time", () => {
+    const page = runVimEngine({
+      keymap: { ...DEFAULT_KEYMAP, scrollDown: "n" },
+    });
+
+    expect(page.press("n")).toBe(true);
+    expect(page.scrollY()).toBe(60);
+    expect(page.press("j")).toBe(false);
+    expect(page.scrollY()).toBe(60);
+  });
+});

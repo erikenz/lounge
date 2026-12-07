@@ -181,6 +181,26 @@ export interface PlaybackSeam {
   enterPip: () => void;
 }
 
+/**
+ * Optional app-provided page-world script seam (extension beyond §3.6).
+ *
+ * `page` runs a script in the music window's page world (main world) through
+ * `webContents.executeJavaScript`, and resolves once the page has run it. This is
+ * the ONLY sanctioned way for a plugin to touch the page, and only for
+ * user-facing interaction engines (e.g. a vim-mode key layer) — never for state
+ * extraction: page state flows to the integration layer exclusively through the
+ * CDP network layer and standard `<video>` events.
+ *
+ * The app targets the music window only and never throws at the caller: a script
+ * that fails to run, or a moment with no music window at all, is reported in the
+ * app log. A plugin therefore cannot treat a resolved promise as proof that its
+ * script did anything — it observes the page's own answer, if any, the same way
+ * the page does.
+ */
+export interface PageInjectSeam {
+  page: (script: string) => Promise<void>;
+}
+
 /** What every plugin receives. */
 export interface PluginContext {
   /** Read a plugin-scoped config value (`"theme"`, `"editor.fontSize"`). */
@@ -221,4 +241,12 @@ export interface PluginContext {
    * has no music window to send a `playback-command` to.
    */
   readonly playback?: PlaybackSeam;
+  /**
+   * Page-world script seam, when the host app provides one.
+   *
+   * Optional for the same reason as {@link PluginContext.transport}: a bare kit
+   * host has no music window to execute a script in, so an interaction engine
+   * must degrade (install nothing, say so) instead of assuming one.
+   */
+  readonly inject?: PageInjectSeam;
 }
