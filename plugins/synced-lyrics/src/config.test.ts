@@ -9,20 +9,35 @@ const readerWith = (stored: Record<string, unknown>): ConfigReader => ({
 });
 
 describe("configSchema", () => {
-  it("defaults to translation off and English", () => {
+  it("defaults to LRCLIB, translation off and English", () => {
     const parsed = configSchema.safeParse({});
 
     expect(parsed.success).toBe(true);
-    expect(parsed.data).toEqual({ targetLang: "en", translate: false });
+    expect(parsed.data).toEqual({
+      provider: "lrclib",
+      targetLang: "en",
+      translate: false,
+    });
   });
 
-  it("accepts a language tag and a boolean", () => {
+  it("accepts the one provider, a language tag and a boolean", () => {
     const parsed = configSchema.safeParse({
+      provider: "lrclib",
       targetLang: "pt-BR",
       translate: true,
     });
 
-    expect(parsed.data).toEqual({ targetLang: "pt-BR", translate: true });
+    expect(parsed.data).toEqual({
+      provider: "lrclib",
+      targetLang: "pt-BR",
+      translate: true,
+    });
+  });
+
+  it("rejects a provider id there is no implementation for", () => {
+    for (const provider of ["lyricsgenius", "LRCLIB", "", null, 1]) {
+      expect(configSchema.safeParse({ provider }).success).toBe(false);
+    }
   });
 
   it("rejects a target language the request could not use", () => {
@@ -39,6 +54,7 @@ describe("configSchema", () => {
 describe("readConfig", () => {
   it("applies the defaults when nothing was ever stored", () => {
     expect(readConfig(readerWith({}))).toEqual({
+      provider: "lrclib",
       targetLang: "en",
       translate: false,
     });
@@ -46,14 +62,22 @@ describe("readConfig", () => {
 
   it("reads what was stored", () => {
     expect(
-      readConfig(readerWith({ targetLang: "de", translate: true }))
-    ).toEqual({ targetLang: "de", translate: true });
+      readConfig(
+        readerWith({ provider: "lrclib", targetLang: "de", translate: true })
+      )
+    ).toEqual({ provider: "lrclib", targetLang: "de", translate: true });
   });
 
-  it("falls back to English for a value the schema would reject", () => {
+  it("falls back to the defaults for values the schema would reject", () => {
     expect(
-      readConfig(readerWith({ targetLang: "not a language", translate: true }))
-    ).toEqual({ targetLang: "en", translate: true });
+      readConfig(
+        readerWith({
+          provider: "lyricsgenius",
+          targetLang: "not a language",
+          translate: true,
+        })
+      )
+    ).toEqual({ provider: "lrclib", targetLang: "en", translate: true });
   });
 
   it("treats anything but true as translation off", () => {

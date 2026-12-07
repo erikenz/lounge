@@ -8,11 +8,16 @@ import type { PanelSnapshot } from "./panel-runtime";
 import { runPanelScript } from "./test-support/panel-harness";
 
 const translating: SyncedLyricsConfig = {
+  provider: "lrclib",
   targetLang: "pt-BR",
   translate: true,
 };
 
-const untranslated: SyncedLyricsConfig = { targetLang: "en", translate: false };
+const untranslated: SyncedLyricsConfig = {
+  provider: "lrclib",
+  targetLang: "en",
+  translate: false,
+};
 
 /** A `dt=t` answer for the three lines of {@link timedSnapshot}. */
 const THREE_LINE_RESPONSE: unknown = [
@@ -63,6 +68,7 @@ describe("renderSyncedLyricsPanelHtml", () => {
 
   it("bakes translation off and English by default", () => {
     const html = renderSyncedLyricsPanelHtml({
+      provider: "lrclib",
       targetLang: "en",
       translate: false,
     });

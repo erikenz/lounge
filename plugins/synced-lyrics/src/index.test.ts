@@ -44,15 +44,21 @@ describe("synced-lyrics definition", () => {
     expect(plugin.name).toBe("Synced lyrics");
   });
 
-  it("needs no component: nothing runs until the panel exists", () => {
-    expect(plugin.component).toBeUndefined();
+  it("has a component that fetches lyrics, and no dependencies", () => {
+    expect(typeof plugin.component).toBe("function");
     expect(plugin.dependencies).toBeUndefined();
   });
 
-  it("offers the two translation settings", () => {
+  it("offers the provider and the two translation settings", () => {
     const descriptor = describeSettings(plugin);
 
     expect(descriptor?.fields).toEqual([
+      {
+        key: "provider",
+        label: "Lyrics provider",
+        options: [{ label: "LRCLIB (lrclib.net)", value: "lrclib" }],
+        type: "select",
+      },
       {
         key: "translate",
         label: "Translate lyrics (sends lyric text to Google Translate)",
@@ -72,6 +78,9 @@ describe("synced-lyrics definition", () => {
     );
     expect(
       plugin.config?.schema?.safeParse({ targetLang: "english" }).success
+    ).toBe(false);
+    expect(
+      plugin.config?.schema?.safeParse({ provider: "lyricsgenius" }).success
     ).toBe(false);
   });
 });

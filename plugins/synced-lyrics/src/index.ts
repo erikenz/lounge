@@ -1,17 +1,22 @@
 /**
  * `synced-lyrics`: a panel that shows the track's lyrics and follows the music.
  *
- * The app already has the lyrics — the integration core turns YouTube's timed
- * transcript cues into `lyrics: { kind: "timed", lines }`, and a description shelf
- * into `{ kind: "static", text }` — so this plugin owns no data path of its own.
- * It subscribes to `state-snapshot`, keeps the current line highlighted and
- * auto-scrolled, and that is the whole plugin unless the user turns translation
- * on.
+ * The app already delivers a track's lyrics on its own — the integration core
+ * turns YouTube's timed transcript cues into `lyrics: { kind: "timed", lines }`
+ * and a description shelf into `{ kind: "static", text }`. The panel subscribes
+ * to `state-snapshot`, keeps the current line highlighted and auto-scrolls.
+ *
+ * What the app cannot produce is a *synced* lyric for a track whose lyrics tab
+ * only ever serves text: YouTube's shelf is static. So the plugin's component
+ * asks LRCLIB for timed lyrics on track start (`./component`, `./provider`) and
+ * writes them into the same `lyrics` field, where the panel already knows how to
+ * render them. It is one-way and additive: no timed lyrics means no write, and
+ * a timed set the resolver wrote itself is never replaced.
  *
  * Translation is opt-in and belongs to the panel, not the main process: the
  * panel is where the lyric text is on screen, so it is where one batched request
  * per lyric set is made (see `./panel-runtime`, and the plugin README for the
- * privacy note). No component is needed: nothing runs until the panel exists.
+ * privacy note). Timed and static sets translate the same way.
  */
 import type {
   PluginContext,
@@ -19,15 +24,22 @@ import type {
   SettingsDescriptor,
 } from "@lounge/plugin-kit";
 
+import { createComponent } from "./component";
 import { configSchema, readConfig } from "./config";
 import { renderSyncedLyricsPanelHtml } from "./panel";
-import { TARGET_LANG_PATH, TRANSLATE_PATH } from "./paths";
+import { PROVIDER_PATH, TARGET_LANG_PATH, TRANSLATE_PATH } from "./paths";
 
 const PANEL_WIDTH = 360;
 const PANEL_HEIGHT = 420;
 
 const settings: SettingsDescriptor = {
   fields: [
+    {
+      key: PROVIDER_PATH,
+      label: "Lyrics provider",
+      options: [{ label: "LRCLIB (lrclib.net)", value: "lrclib" }],
+      type: "select",
+    },
     {
       key: TRANSLATE_PATH,
       label: "Translate lyrics (sends lyric text to Google Translate)",
@@ -51,6 +63,7 @@ const overlay = (ctx: PluginContext): Promise<void> => {
 };
 
 const plugin: PluginDefinition = {
+  component: createComponent(),
   config: { schema: configSchema },
   description:
     "Shows the track's lyrics with the current line highlighted; optional translations.",

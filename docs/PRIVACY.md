@@ -43,6 +43,16 @@ The only network traffic the app causes is the traffic the embedded YouTube Musi
 
 There are no accounts in the app, and no third-party data is sent anywhere by the app.
 
+**Opt-in exceptions** (each one is a feature you explicitly enable, and none of
+them involve accounts):
+
+- **Lyrics lookups** (synced-lyrics plugin): when a track starts, the app sends
+  the track's artist, title and duration to `lrclib.net` (a public lyrics
+  database) to fetch timed lyrics. No identifiers, no cookies, no account.
+- **Lyrics translations** (synced-lyrics plugin, off by default): when enabled,
+  the lyrics text is sent to Google Translate's public endpoint to display a
+  translation. This is the only feature that sends arbitrary content anywhere.
+
 Concretely, under the app's user data directory:
 
 ```
