@@ -16,7 +16,11 @@ import { createPluginContext } from "./context";
 import type { PluginContextFactory } from "./context";
 import { PluginKitError } from "./errors";
 import { createOverlayService } from "./overlay";
-import type { OverlayService, OverlayWindowFactory } from "./overlay";
+import type {
+  OverlayGeometryStore,
+  OverlayService,
+  OverlayWindowFactory,
+} from "./overlay";
 import type { PluginDefinition, PluginDisposer } from "./types";
 
 /**
@@ -43,6 +47,8 @@ export interface PluginRuntimeOptions {
   readonly ctxFactory?: PluginContextFactory;
   /** Called for overlay load failures; defaults to `console.error`. */
   readonly onOverlayError?: (error: unknown, name: string) => void;
+  /** Remembers overlay positions/sizes across launches; the app owns storage. */
+  readonly overlayGeometryStore?: OverlayGeometryStore;
 }
 
 export interface PluginRuntime {
@@ -88,9 +94,14 @@ export const createPluginRuntime = (
   const { configStore, registry, stateStore } = options;
   const overlays: OverlayService = createOverlayService(
     options.overlayFactory ?? unavailableOverlayFactory,
-    options.onOverlayError === undefined
-      ? {}
-      : { onLoadError: options.onOverlayError }
+    {
+      ...(options.onOverlayError === undefined
+        ? {}
+        : { onLoadError: options.onOverlayError }),
+      ...(options.overlayGeometryStore === undefined
+        ? {}
+        : { geometryStore: options.overlayGeometryStore }),
+    }
   );
   const ctxFactory = options.ctxFactory ?? createPluginContext;
 

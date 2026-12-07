@@ -5,6 +5,7 @@
  * tests drive the same fake window factory.
  */
 import type {
+  OverlayGeometry,
   OverlayWindowFactory,
   OverlayWindowLike,
   OverlayWindowOptions,
@@ -19,6 +20,10 @@ export interface FakeOverlayWindow {
   readonly showCount: () => number;
   /** Result of the popup handler the kit installed, if any. */
   readonly popupAction: () => { action: "deny" } | undefined;
+  /** Simulates a user move/resize; a no-op when nobody subscribed. */
+  readonly emitGeometry: (geometry: Required<OverlayGeometry>) => void;
+  /** Live subscribers after the kit (un)subscribed. */
+  readonly geometryListeners: () => number;
 }
 
 export interface FakeOverlayFactory {
@@ -36,6 +41,9 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
     let showCount = 0;
     let showInactiveCount = 0;
     let popupHandler: (() => { action: "deny" }) | undefined;
+    const geometrySubscribers = new Set<
+      (geometry: Required<OverlayGeometry>) => void
+    >();
 
     const window: OverlayWindowLike = {
       close: () => {
@@ -54,6 +62,15 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
         loadedUrls.push(url);
         return Promise.resolve();
       },
+      // The seam under test is `listener(callback)` by contract, so the fake has
+      // to accept one.
+      // oxlint-disable-next-line promise/prefer-await-to-callbacks
+      onGeometryChange: (callback) => {
+        geometrySubscribers.add(callback);
+        return () => {
+          geometrySubscribers.delete(callback);
+        };
+      },
       webContents: {
         setWindowOpenHandler: (handler) => {
           popupHandler = handler;
@@ -63,7 +80,14 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
 
     created.push({
       closeCount: () => closeCount,
+      emitGeometry: (geometry) => {
+        for (const callback of geometrySubscribers) {
+          // oxlint-disable-next-line promise/prefer-await-to-callbacks, callback-return
+          callback(geometry);
+        }
+      },
       focusCount: () => focusCount,
+      geometryListeners: () => geometrySubscribers.size,
       showCount: () => showCount + showInactiveCount,
       loadedUrls: () => loadedUrls,
       options,

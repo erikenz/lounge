@@ -157,3 +157,140 @@ describe("overlay service", () => {
     expect(fake.windows()[0]?.closeCount()).toBe(1);
   });
 });
+
+interface StoredGeometry {
+  readonly x: number;
+  readonly y: number;
+  readonly width?: number;
+  readonly height?: number;
+}
+
+/** In-memory geometry store: the app owns the real one, this only records. */
+const createFakeGeometryStore = (
+  initial: Record<string, StoredGeometry> = {}
+) => {
+  const entries = new Map(Object.entries(initial));
+  const writes: string[] = [];
+  return {
+    entries,
+    store: {
+      read: (key: string) => entries.get(key),
+      write: (key: string, geometry: StoredGeometry) => {
+        writes.push(key);
+        entries.set(key, geometry);
+      },
+    },
+    writes,
+  };
+};
+
+const createGeometryService = (
+  initial: Record<string, StoredGeometry> = {}
+) => {
+  const fake = createFakeOverlayFactory();
+  const geometry = createFakeGeometryStore(initial);
+  return {
+    fake,
+    geometry,
+    service: createOverlayService(createOverlayWindowFactory(fake.factory), {
+      geometryStore: geometry.store,
+    }),
+  };
+};
+
+describe("overlay geometry", () => {
+  it("opens at the plugin's default position when nothing is saved", () => {
+    const { fake, service } = createGeometryService();
+    service.create("lyrics", "panel", {
+      ...options,
+      defaultPosition: { x: 1440, y: 80 },
+    });
+
+    expect(fake.windows()[0]?.options.x).toBe(1440);
+    expect(fake.windows()[0]?.options.y).toBe(80);
+  });
+
+  it("leaves placement to the window manager with no default and no store", () => {
+    const { fake, service } = createService();
+    service.create("editor", "panel", options);
+
+    const { options: windowOptions } = fake.windows()[0] ?? {};
+    expect(windowOptions).not.toHaveProperty("x");
+    expect(windowOptions).not.toHaveProperty("y");
+  });
+
+  it("is not resizable unless the plugin asks", () => {
+    const { fake, service } = createService();
+    service.create("editor", "panel", options);
+    service.create("lyrics", "panel", { ...options, resizable: true });
+
+    expect(fake.windows()[0]?.options.resizable).toBe(false);
+    expect(fake.windows()[1]?.options.resizable).toBe(true);
+  });
+
+  it("prefers saved geometry over the default position and size", () => {
+    const { fake, service } = createGeometryService({
+      "lyrics:panel": { height: 700, width: 500, x: 200, y: 300 },
+    });
+    service.create("lyrics", "panel", {
+      ...options,
+      defaultPosition: { x: 1440, y: 80 },
+    });
+
+    const { options: windowOptions } = fake.windows()[0] ?? {};
+    expect(windowOptions).toMatchObject({
+      height: 700,
+      width: 500,
+      x: 200,
+      y: 300,
+    });
+  });
+
+  it("keeps the requested size when only a position was saved", () => {
+    const { fake, service } = createGeometryService({
+      "lyrics:panel": { x: 10, y: 20 },
+    });
+    service.create("lyrics", "panel", options);
+
+    expect(fake.windows()[0]?.options).toMatchObject({
+      height: 200,
+      width: 320,
+      x: 10,
+      y: 20,
+    });
+  });
+
+  it("writes the geometry the window reports", () => {
+    const { fake, geometry, service } = createGeometryService();
+    service.create("lyrics", "panel", options);
+
+    fake.windows()[0]?.emitGeometry({ height: 600, width: 480, x: 40, y: 50 });
+
+    expect(geometry.writes).toEqual(["lyrics:panel"]);
+    expect(geometry.entries.get("lyrics:panel")).toEqual({
+      height: 600,
+      width: 480,
+      x: 40,
+      y: 50,
+    });
+  });
+
+  it("stops watching and writing once the overlay closes", () => {
+    const { fake, geometry, service } = createGeometryService();
+    const handle = service.create("lyrics", "panel", options);
+
+    expect(fake.windows()[0]?.geometryListeners()).toBe(1);
+    handle.close();
+    expect(fake.windows()[0]?.geometryListeners()).toBe(0);
+
+    fake.windows()[0]?.emitGeometry({ height: 1, width: 1, x: 1, y: 1 });
+    expect(geometry.writes).toEqual([]);
+  });
+
+  it("does not subscribe when no store was injected", () => {
+    const { fake, service } = createService();
+    service.create("editor", "panel", options);
+
+    expect(fake.windows()[0]?.geometryListeners()).toBe(0);
+  });
+});

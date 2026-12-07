@@ -29,6 +29,8 @@ import {
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 130;
+/** Bottom of the bottom-left stack, under the two volume panels. */
+const DEFAULT_POSITION = { x: 60, y: 900 } as const;
 /** Two rates closer than this are the same rate: the wire carries doubles. */
 const RATE_EPSILON = 0.001;
 
@@ -82,6 +84,7 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
 
 const overlay = (ctx: PluginContext): Promise<void> => {
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderSpeedPanelHtml({
       applied: readAppliedRate(ctx),

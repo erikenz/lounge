@@ -22,6 +22,8 @@ import { blockedPatterns, readTelemetry, TELEMETRY_PATH } from "./patterns";
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 130;
+/** Opens mid-left, clear of the bottom-left volume stack. */
+const DEFAULT_POSITION = { x: 660, y: 640 } as const;
 
 const component = (ctx: PluginContext): PluginDisposer | undefined => {
   const { requests } = ctx;
@@ -53,6 +55,7 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
 const overlay = (ctx: PluginContext): Promise<void> => {
   const telemetry = readTelemetry(ctx);
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderAdblockerPanelHtml({
       count: blockedPatterns(telemetry).length,

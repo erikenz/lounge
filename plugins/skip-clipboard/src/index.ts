@@ -27,6 +27,8 @@ import {
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 140;
+/** Beside the volume stack: the panel for the track on screen right now. */
+const DEFAULT_POSITION = { x: 360, y: 640 } as const;
 
 const component = (ctx: PluginContext): PluginDisposer => {
   let lastVideoId = ctx.stateStore.get().track?.videoId ?? null;
@@ -50,6 +52,7 @@ const component = (ctx: PluginContext): PluginDisposer => {
 const overlay = (ctx: PluginContext): Promise<void> => {
   const { track } = ctx.stateStore.get();
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderSkipPanelHtml({
       label: formatSkipLabel(track),

@@ -27,6 +27,8 @@ import { renderChannelDefaultsPanelHtml } from "./panel";
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 200;
+/** Too tall for the bottom-left stack; opens above it on the left. */
+const DEFAULT_POSITION = { x: 360, y: 800 } as const;
 /** Rows the panel renders; the list itself keeps {@link MAX_CHANNELS}. */
 const PANEL_ROWS = 12;
 
@@ -118,6 +120,7 @@ const overlay = (ctx: PluginContext): Promise<void> => {
       : [current, ...stored].slice(0, PANEL_ROWS);
 
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderChannelDefaultsPanelHtml({
       channels,

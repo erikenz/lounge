@@ -46,6 +46,7 @@ import {
   readEnabledPluginIds,
 } from "@lounge/plugin-kit";
 import type {
+  OverlayGeometryStore,
   OverlayWindowLike,
   OverlayWindowOptions,
   PluginContext,
@@ -125,6 +126,80 @@ const overlayWindowOptions = (
 });
 
 /**
+ * Config slot the overlay geometry store persists into.
+ *
+ * App-owned, not a plugin's: it is bookkeeping about windows, keyed
+ * `${pluginId}:${name}`, so it lives beside the enable list rather than inside
+ * any one plugin's config.
+ */
+const OVERLAY_GEOMETRY_CONFIG_ID = "overlay-geometry";
+
+/** A move/resize burst writes once, ~a third of a second after it settles. */
+const GEOMETRY_DEBOUNCE_MS = 400;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+interface GeometryEntry {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
+/** One stored geometry, validated: a half-written or hand-edited entry is
+ *  dropped rather than handed to `BrowserWindow` as NaN. */
+const readGeometryValue = (value: unknown): GeometryEntry | undefined =>
+  isRecord(value) && isFiniteNumber(value.x) && isFiniteNumber(value.y)
+    ? {
+        x: value.x,
+        y: value.y,
+        ...(isFiniteNumber(value.height) ? { height: value.height } : {}),
+        ...(isFiniteNumber(value.width) ? { width: value.width } : {}),
+      }
+    : undefined;
+
+/**
+ * The overlay geometry store, over the app's config store.
+ *
+ * Read-through rather than cached: the config store is already in memory, and a
+ * stale local map would resurrect a geometry the user cleared.
+ */
+export const createOverlayGeometryStore = (
+  configStore: ConfigStore
+): OverlayGeometryStore => {
+  const readAll = (): Record<string, GeometryEntry> => {
+    const stored: unknown = configStore.getPluginConfig(
+      OVERLAY_GEOMETRY_CONFIG_ID
+    );
+    if (!isRecord(stored)) {
+      return {};
+    }
+    const valid: Record<string, GeometryEntry> = {};
+    for (const [key, value] of Object.entries(stored)) {
+      const geometry = readGeometryValue(value);
+      if (geometry !== undefined) {
+        valid[key] = geometry;
+      }
+    }
+    return valid;
+  };
+
+  return {
+    read: (key) => readAll()[key],
+    write: (key, geometry) => {
+      configStore.setPluginConfig(OVERLAY_GEOMETRY_CONFIG_ID, {
+        ...readAll(),
+        [key]: geometry,
+      });
+    },
+  };
+};
+
+/**
  * Adapts a real `BrowserWindow` to the slice the kit drives.
  *
  * A window the app already closed (or whose renderer is gone) is not an error:
@@ -159,6 +234,46 @@ const toOverlayWindow = (options: OverlayWindowOptions): OverlayWindowLike => {
       }
     },
     loadURL: (url) => window.loadURL(url),
+    // Subscription, not control flow: the kit hands in the sink it wants and
+    // gets the unsubscriber back, so the callback rule does not apply.
+    // oxlint-disable-next-line prefer-await-to-callbacks
+    onGeometryChange: (callback) => {
+      // Four events, two platforms' worth: `move`/`resize` fire continuously on
+      // Linux while `moved`/`resized` are the one-shot variants Windows and
+      // macOS emit. Listening to both makes the seam platform-independent, and
+      // the timer collapses either burst into one write.
+      let pending: ReturnType<typeof setTimeout> | undefined;
+      const report = (): void => {
+        if (pending !== undefined) {
+          clearTimeout(pending);
+        }
+        pending = setTimeout(() => {
+          pending = undefined;
+          if (isGone()) {
+            return;
+          }
+          const [x, y] = window.getPosition();
+          const [width, height] = window.getSize();
+          // oxlint-disable-next-line prefer-await-to-callbacks
+          callback({ height, width, x, y });
+        }, GEOMETRY_DEBOUNCE_MS);
+      };
+
+      window.on("move", report);
+      window.on("moved", report);
+      window.on("resize", report);
+      window.on("resized", report);
+      return () => {
+        if (pending !== undefined) {
+          clearTimeout(pending);
+          pending = undefined;
+        }
+        window.off("move", report);
+        window.off("moved", report);
+        window.off("resize", report);
+        window.off("resized", report);
+      };
+    },
     webContents: {
       setWindowOpenHandler: (handler) => {
         if (!isGone()) {
@@ -579,6 +694,7 @@ export const createMusicPluginRuntime = (
       return ctx;
     },
     overlayFactory: createOverlayWindowFactory(toOverlayWindow),
+    overlayGeometryStore: createOverlayGeometryStore(options.configStore),
     registry,
     stateStore: options.stateStore,
   });

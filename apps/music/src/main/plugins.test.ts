@@ -1,4 +1,5 @@
 import type { PluginRuntime } from "@lounge/plugin-kit";
+import type { ConfigStore } from "@lounge/store";
 import { describe, expect, it, vi } from "vitest";
 
 // The module under test is Electron glue; only its shutdown policy and its page
@@ -21,8 +22,11 @@ vi.mock("electron", () => {
   };
 });
 
-const { createPageInjectSeam, disposePluginRuntime } =
-  await import("./plugins");
+const {
+  createOverlayGeometryStore,
+  createPageInjectSeam,
+  disposePluginRuntime,
+} = await import("./plugins");
 
 interface RecordingRuntime {
   readonly calls: readonly string[];
@@ -184,5 +188,91 @@ describe("createPageInjectSeam", () => {
     music.emit("did-finish-load");
 
     expect(music.scripts).toEqual(["engine"]);
+  });
+});
+
+/**
+ * The store under test touches only the plugin-config pair.
+ *
+ * Values are cloned on write like the real store does, so a test that passed a
+ * live object by reference could not hide a mutation bug.
+ */
+const fakeGeometryConfigStore = (initial?: unknown) => {
+  const data = new Map<string, unknown>(
+    initial === undefined ? [] : [["overlay-geometry", initial]]
+  );
+  const store = {
+    getPluginConfig: (pluginId: string) => data.get(pluginId),
+    setPluginConfig: (pluginId: string, value: unknown) => {
+      data.set(pluginId, structuredClone(value));
+      return value;
+    },
+  };
+  return { data, store: store as unknown as ConfigStore };
+};
+
+describe("createOverlayGeometryStore", () => {
+  it("round-trips one overlay's geometry through the config store", () => {
+    const { data, store } = fakeGeometryConfigStore();
+    const geometry = createOverlayGeometryStore(store);
+
+    expect(geometry.read("synced-lyrics:panel")).toBeUndefined();
+
+    geometry.write("synced-lyrics:panel", {
+      height: 600,
+      width: 480,
+      x: 40,
+      y: 50,
+    });
+
+    expect(geometry.read("synced-lyrics:panel")).toEqual({
+      height: 600,
+      width: 480,
+      x: 40,
+      y: 50,
+    });
+    expect(data.get("overlay-geometry")).toEqual({
+      "synced-lyrics:panel": { height: 600, width: 480, x: 40, y: 50 },
+    });
+  });
+
+  it("keeps the other panels' geometry when one moves", () => {
+    const { store } = fakeGeometryConfigStore({
+      "adblocker:panel": { x: 660, y: 640 },
+    });
+    const geometry = createOverlayGeometryStore(store);
+
+    geometry.write("volume-step:panel", { x: 60, y: 770 });
+
+    expect(geometry.read("adblocker:panel")).toEqual({ x: 660, y: 640 });
+    expect(geometry.read("volume-step:panel")).toEqual({ x: 60, y: 770 });
+  });
+
+  it("drops entries that are not a usable geometry", () => {
+    const { store } = fakeGeometryConfigStore({
+      "broken:panel": { x: "left", y: 10 },
+      "no-size:panel": { height: 400, width: 300 },
+      "ok:panel": { x: 5, y: 6, width: 100, height: 200 },
+    });
+    const geometry = createOverlayGeometryStore(store);
+
+    expect(geometry.read("broken:panel")).toBeUndefined();
+    expect(geometry.read("no-size:panel")).toBeUndefined();
+    expect(geometry.read("ok:panel")).toEqual({
+      height: 200,
+      width: 100,
+      x: 5,
+      y: 6,
+    });
+  });
+
+  it("ignores a stored value that is not an object", () => {
+    const { store } = fakeGeometryConfigStore("nonsense");
+    const geometry = createOverlayGeometryStore(store);
+
+    expect(geometry.read("synced-lyrics:panel")).toBeUndefined();
+    expect(() =>
+      geometry.write("synced-lyrics:panel", { x: 1, y: 2 })
+    ).not.toThrow();
   });
 });

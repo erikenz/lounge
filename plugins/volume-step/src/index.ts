@@ -26,6 +26,8 @@ import {
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 120;
+/** Middle of the bottom-left stack, between precise-volume and playback-speed. */
+const DEFAULT_POSITION = { x: 60, y: 770 } as const;
 
 /**
  * Remembers the live level, at one-percent granularity.
@@ -49,6 +51,7 @@ const component = (ctx: PluginContext): PluginDisposer => {
 const overlay = (ctx: PluginContext): Promise<void> => {
   const stored = ctx.get<number>("volume");
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderStepPanelHtml({
       step: readStep(ctx),

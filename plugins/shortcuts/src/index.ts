@@ -31,6 +31,8 @@ import { renderShortcutsPanelHtml } from "./panel";
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 150;
+/** Reference card for the bindings: centre-left, below ad-blocker. */
+const DEFAULT_POSITION = { x: 660, y: 790 } as const;
 
 const component = (ctx: PluginContext): PluginDisposer | undefined => {
   const { keys, transport } = ctx;
@@ -64,6 +66,7 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
 
 const overlay = (ctx: PluginContext): Promise<void> => {
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderShortcutsPanelHtml({
       bindings: readBindings(ctx),

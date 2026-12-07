@@ -19,6 +19,24 @@ export interface OverlayWebContentsLike {
   setWindowOpenHandler: (handler: () => { action: "deny" }) => void;
 }
 
+/** Where an overlay window is, and how big. Partial: only x/y are required. */
+export interface OverlayGeometry {
+  readonly x: number;
+  readonly y: number;
+  readonly width?: number;
+  readonly height?: number;
+}
+
+/**
+ * The subscriber an overlay window offers for move/resize.
+ *
+ * The returned function unsubscribes; the kit calls it when the overlay closes
+ * so a persisted geometry write can never outlive its window.
+ */
+export type OverlayGeometryListener = (
+  callback: (geometry: Required<OverlayGeometry>) => void
+) => () => void;
+
 /** Structural stand-in for Electron's `BrowserWindow` (overlay subset). */
 export interface OverlayWindowLike {
   readonly webContents: OverlayWebContentsLike;
@@ -30,6 +48,9 @@ export interface OverlayWindowLike {
    *  focus; real Electron windows expose both. */
   show?: () => void;
   showInactive?: () => void;
+  /** Reports user moves/resizes (already debounced by the app adapter).
+   *  Optional: a window that cannot report geometry simply is not persisted. */
+  onGeometryChange?: OverlayGeometryListener;
 }
 
 /**
@@ -44,11 +65,15 @@ export interface OverlayWindowOptions {
   readonly autoHideMenuBar: true;
   readonly frame: false;
   readonly height: number;
-  readonly resizable: false;
+  readonly resizable: boolean;
   readonly show: false;
   readonly skipTaskbar: true;
   readonly transparent: true;
   readonly width: number;
+  /** Present only when a saved or default position resolved; otherwise the
+   *  window manager's own placement applies. */
+  readonly x?: number;
+  readonly y?: number;
 }
 
 /** Injected constructor shape; the app closes over Electron, the kit does not. */
@@ -62,6 +87,30 @@ export interface OverlayOptions {
   readonly height: number;
   /** Inline HTML rendered in the overlay; defaults to an empty shell. */
   readonly html?: string;
+  /**
+   * Where this overlay opens the first time it is seen, so the nine first-party
+   * panels do not stack on one another. A geometry the user has since moved or
+   * resized wins over it (see {@link OverlayGeometryStore}).
+   */
+  readonly defaultPosition?: { readonly x: number; readonly y: number };
+  /**
+   * Whether the user may resize the window; defaults to `false`.
+   *
+   * Panels are sized to their content, and a stray resize advertises a layout
+   * that does not exist. Lyrics are the exception: more lines is the point.
+   */
+  readonly resizable?: boolean;
+}
+
+/**
+ * Persistence seam for overlay geometry; the app owns the storage.
+ *
+ * Keys are `${pluginId}:${name}`, the same namespace the overlay service
+ * already enforces, so a plugin cannot address another plugin's window.
+ */
+export interface OverlayGeometryStore {
+  read: (key: string) => OverlayGeometry | undefined;
+  write: (key: string, geometry: OverlayGeometry) => void;
 }
 
 /** Handle a plugin owns for the lifetime of one overlay window. */
@@ -74,6 +123,9 @@ export interface OverlayHandle {
 export interface OverlayServiceOptions {
   /** Called when an overlay fails to load; defaults to `console.error`. */
   onLoadError?: (error: unknown, name: string) => void;
+  /** Remembers where the user put each overlay; without it every overlay
+   *  opens at its `defaultPosition` again on the next launch. */
+  geometryStore?: OverlayGeometryStore;
 }
 
 /** Bookkeeping surface the runtime uses to tear a plugin's overlays down. */
@@ -132,6 +184,7 @@ export const createOverlayService = (
 ): OverlayService => {
   const byPlugin = new Map<string, Map<string, () => void>>();
   const onLoadError = options.onLoadError ?? reportLoadError;
+  const { geometryStore } = options;
 
   const openWindows = (): readonly string[] =>
     [...byPlugin].flatMap(([pluginId, closes]) =>
@@ -152,17 +205,54 @@ export const createOverlayService = (
       );
     }
 
+    // The single close path: the handle and the plugin teardown share it, so a
+    // stale handle can never close an already closed window. Declared before
+    // the callbacks below because they all consult it.
+    let closed = false;
+    const close = (): void => {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      closes.delete(name);
+      stopWatching?.();
+      window.close();
+    };
+
+    // Saved geometry beats the plugin's suggestion, which beats the window
+    // manager. Width and height come back with the saved position so a resized
+    // lyrics panel reopens the size the user left it at.
+    const geometryKey = `${pluginId}:${name}`;
+    const saved = geometryStore?.read(geometryKey);
+    const position = saved ?? overlayOptions.defaultPosition;
+    const size = {
+      height: saved?.height ?? overlayOptions.height,
+      width: saved?.width ?? overlayOptions.width,
+    };
+
     const window = factory({
       alwaysOnTop: true,
       autoHideMenuBar: true,
       frame: false,
-      height: overlayOptions.height,
-      resizable: false,
+      height: size.height,
+      resizable: overlayOptions.resizable ?? false,
       show: false,
       skipTaskbar: true,
       transparent: true,
-      width: overlayOptions.width,
+      width: size.width,
+      ...(position === undefined ? {} : { x: position.x, y: position.y }),
     });
+
+    // Observe moves/resizes only when there is somewhere to write them: an
+    // overlay with no store must not pay for a listener it never reads.
+    const stopWatching =
+      geometryStore === undefined
+        ? undefined
+        : window.onGeometryChange?.((geometry) => {
+            if (!closed) {
+              geometryStore.write(geometryKey, geometry);
+            }
+          });
 
     const loadOverlay = async (): Promise<void> => {
       try {
@@ -181,17 +271,6 @@ export const createOverlayService = (
     // contract: the plugin gets a window it can position and close right away.
     void loadOverlay();
 
-    // The single close path: the handle and the plugin teardown share it, so a
-    // stale handle can never close an already closed window.
-    let closed = false;
-    const close = (): void => {
-      if (closed) {
-        return;
-      }
-      closed = true;
-      closes.delete(name);
-      window.close();
-    };
     closes.set(name, close);
 
     return {

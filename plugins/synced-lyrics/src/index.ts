@@ -31,6 +31,12 @@ import { PROVIDER_PATH, TARGET_LANG_PATH, TRANSLATE_PATH } from "./paths";
 
 const PANEL_WIDTH = 360;
 const PANEL_HEIGHT = 420;
+/**
+ * Right-hand column on a 1920x1080 desktop: the one panel worth reading while
+ * the video plays, so it gets the space next to it instead of the tray of small
+ * panels on the left. Also the only resizable overlay: more lines is the point.
+ */
+const DEFAULT_POSITION = { x: 1440, y: 80 } as const;
 
 const settings: SettingsDescriptor = {
   fields: [
@@ -55,8 +61,10 @@ const settings: SettingsDescriptor = {
 
 const overlay = (ctx: PluginContext): Promise<void> => {
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderSyncedLyricsPanelHtml(readConfig(ctx)),
+    resizable: true,
     width: PANEL_WIDTH,
   });
   return Promise.resolve();

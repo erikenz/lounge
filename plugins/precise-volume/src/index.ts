@@ -26,6 +26,8 @@ import {
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 120;
+/** Top of the bottom-left stack: the volume panels read as one column. */
+const DEFAULT_POSITION = { x: 60, y: 640 } as const;
 
 /**
  * Applies the remembered level once, then keeps remembering the live one.
@@ -57,6 +59,7 @@ const component = (ctx: PluginContext): PluginDisposer => {
 
 const overlay = (ctx: PluginContext): Promise<void> => {
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderVolumePanelHtml({
       step: readStep(ctx),

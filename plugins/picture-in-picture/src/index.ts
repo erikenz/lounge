@@ -14,11 +14,14 @@ import { renderPipPanelHtml } from "./panel";
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 110;
+/** Short panel: sits beside ad-blocker, clear of the right-hand lyrics. */
+const DEFAULT_POSITION = { x: 960, y: 640 } as const;
 
 const overlay = (
   ctx: Parameters<NonNullable<PluginDefinition["overlay"]>>[0]
 ) => {
   ctx.overlay("panel", {
+    defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderPipPanelHtml({ playbackAvailable: ctx.playback !== undefined }),
     width: PANEL_WIDTH,
