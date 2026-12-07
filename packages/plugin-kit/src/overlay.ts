@@ -25,6 +25,11 @@ export interface OverlayWindowLike {
   loadURL: (url: string) => Promise<void>;
   close: () => void;
   focus: () => void;
+  /** Presents the overlay after its content loads. `showInactive` is
+   *  preferred when available so nine panels opening at startup never steal
+   *  focus; real Electron windows expose both. */
+  show?: () => void;
+  showInactive?: () => void;
 }
 
 /**
@@ -162,6 +167,12 @@ export const createOverlayService = (
     const loadOverlay = async (): Promise<void> => {
       try {
         await window.loadURL(toOverlayDataUrl(overlayOptions.html));
+        // The window is created hidden (show:false) so it never paints an
+        // empty frame; only now is it presentable.
+        if (!closed) {
+          const present = window.showInactive ?? window.show;
+          present?.call(window);
+        }
       } catch (error) {
         onLoadError(error, name);
       }

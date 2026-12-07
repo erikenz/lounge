@@ -15,6 +15,8 @@ export interface FakeOverlayWindow {
   readonly loadedUrls: () => readonly string[];
   readonly closeCount: () => number;
   readonly focusCount: () => number;
+  /** How often the window was presented (show or showInactive). */
+  readonly showCount: () => number;
   /** Result of the popup handler the kit installed, if any. */
   readonly popupAction: () => { action: "deny" } | undefined;
 }
@@ -31,6 +33,8 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
     const loadedUrls: string[] = [];
     let closeCount = 0;
     let focusCount = 0;
+    let showCount = 0;
+    let showInactiveCount = 0;
     let popupHandler: (() => { action: "deny" }) | undefined;
 
     const window: OverlayWindowLike = {
@@ -39,6 +43,12 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
       },
       focus: () => {
         focusCount += 1;
+      },
+      show: () => {
+        showCount += 1;
+      },
+      showInactive: () => {
+        showInactiveCount += 1;
       },
       loadURL: (url) => {
         loadedUrls.push(url);
@@ -54,6 +64,7 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
     created.push({
       closeCount: () => closeCount,
       focusCount: () => focusCount,
+      showCount: () => showCount + showInactiveCount,
       loadedUrls: () => loadedUrls,
       options,
       popupAction: () => popupHandler?.(),

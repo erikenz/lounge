@@ -148,6 +148,16 @@ const toOverlayWindow = (options: OverlayWindowOptions): OverlayWindowLike => {
         window.focus();
       }
     },
+    show: () => {
+      if (!isGone()) {
+        window.show();
+      }
+    },
+    showInactive: () => {
+      if (!isGone()) {
+        window.showInactive();
+      }
+    },
     loadURL: (url) => window.loadURL(url),
     webContents: {
       setWindowOpenHandler: (handler) => {

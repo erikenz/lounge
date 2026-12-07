@@ -67,6 +67,25 @@ describe("overlay service", () => {
     );
   });
 
+  it("presents the overlay after its content loads", async () => {
+    const { fake, service } = createService();
+    service.create("editor", "panel", options);
+
+    // The fake's loadURL resolves immediately: the presentation happens on
+    // the next microtask, after the awaited load.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fake.windows()[0]?.showCount()).toBe(1);
+
+    // Closing before the load lands must never present a dead window.
+    const second = createService();
+    const handle = second.service.create("editor", "panel", options);
+    handle.close();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(second.fake.windows()[0]?.showCount()).toBe(0);
+  });
+
   it("falls back to an empty transparent shell", () => {
     const { fake, service } = createService();
     service.create("editor", "panel", options);
