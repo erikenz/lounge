@@ -34,6 +34,18 @@ export interface TransportWindowLike {
 }
 
 /**
+ * Whether this window is a transport target right now.
+ *
+ * The one targeting rule the app has: a live window whose renderer is alive and
+ * which still shows the music page. Exported because anything that offers a
+ * transport command to the outside world (this module, MPRIS) must claim a
+ * capability only while a command would actually land somewhere.
+ */
+export const isTransportTarget = (window: TransportWindowLike): boolean =>
+  !(window.isDestroyed() || window.webContents.isDestroyed()) &&
+  window.webContents.getURL().startsWith(MUSIC_ORIGIN);
+
+/**
  * Sends one transport command to every live music window.
  *
  * A destroyed window (or one whose renderer is gone) is skipped rather than
@@ -49,10 +61,7 @@ export const sendTransportCommand = (
   let delivered = 0;
 
   for (const window of windows) {
-    if (window.isDestroyed() || window.webContents.isDestroyed()) {
-      continue;
-    }
-    if (!window.webContents.getURL().startsWith(MUSIC_ORIGIN)) {
+    if (!isTransportTarget(window)) {
       continue;
     }
     try {

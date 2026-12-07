@@ -1,0 +1,62 @@
+{
+  "actions": [
+    {
+      "updateEngagementPanelAction": {
+        "content": {
+          "transcriptRenderer": {
+            "content": {
+              "transcriptBodyRenderer": {
+                "cueGroups": [
+                  {
+                    "transcriptCueGroupRenderer": {
+                      "cues": [
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "-1500",
+                            "snippet": {
+                              "runs": [{ "text": "Negative offset" }]
+                            }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "not-a-number",
+                            "snippet": {
+                              "runs": [{ "text": "Unparsable offset" }]
+                            }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "endMs": "4000",
+                            "snippet": {
+                              "runs": [{ "text": "No offset at all" }]
+                            }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "7000",
+                            "snippet": { "runs": [] }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "8200.4",
+                            "snippet": {
+                              "runs": [{ "text": "Only surviving line" }]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

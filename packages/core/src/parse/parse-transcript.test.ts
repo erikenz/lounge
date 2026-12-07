@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+
+import cuesFixture from "../../fixtures/transcript-cues.json";
+import junkFixture from "../../fixtures/transcript-junk.json";
+import { NO_LYRICS } from "./parse-lyrics";
+import { parseTranscript } from "./parse-transcript";
+
+describe("parseTranscript", () => {
+  it("reads cues, sorts them by start time and drops duplicates", () => {
+    const parsed = parseTranscript(cuesFixture);
+
+    expect(parsed).toEqual({
+      kind: "timed",
+      lines: [
+        { startTimeMs: 0, text: "Line one arrives last" },
+        { startTimeMs: 4200, text: "Line two, plain text" },
+        { startTimeMs: 9000, text: "Line three arrives first" },
+      ],
+    });
+  });
+
+  it("drops cues with junk or missing timestamps and empty text", () => {
+    const parsed = parseTranscript(junkFixture);
+
+    // The offset may also arrive as `startTimeMs`; runs are joined.
+    expect(parsed).toEqual({
+      kind: "timed",
+      lines: [{ startTimeMs: 501, text: "Split across runs" }],
+    });
+  });
+
+  it("reads the searchable panel's segment renderer too", () => {
+    const parsed = parseTranscript({
+      actions: [
+        {
+          updateEngagementPanelAction: {
+            content: {
+              transcriptRenderer: {
+                content: {
+                  transcriptSearchPanelRenderer: {
+                    body: {
+                      transcriptSegmentListRenderer: {
+                        initialSegments: [
+                          {
+                            transcriptSegmentRenderer: {
+                              startMs: "1500",
+                              snippet: { runs: [{ text: "Searchable line" }] },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    expect(parsed).toEqual({
+      kind: "timed",
+      lines: [{ startTimeMs: 1500, text: "Searchable line" }],
+    });
+  });
+
+  it("returns none when the response carries no cue at all", () => {
+    expect(parseTranscript({ actions: [] })).toEqual(NO_LYRICS);
+    expect(parseTranscript(null)).toEqual(NO_LYRICS);
+  });
+});

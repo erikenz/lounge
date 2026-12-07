@@ -45,7 +45,14 @@ const toDimension = (value: number): number => {
   return Math.round(value);
 };
 
-const toAbsoluteUrl = (value: string): string | null => {
+/**
+ * Absolute http(s) URL, or null.
+ *
+ * Exported because every adapter that has to hand a URL to something outside the
+ * app (the wire snapshot, MPRIS `artUrl`) needs the same answer to "is this a
+ * URL that will actually load".
+ */
+export const toAbsoluteUrl = (value: string): string | null => {
   const candidate = value.startsWith("//") ? `https:${value}` : value;
   try {
     const url = new URL(candidate);

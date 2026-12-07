@@ -32,6 +32,8 @@ export const FIXTURE_NAMES = [
   "browse/lyrics-static-shelf",
   "browse/lyrics-timed",
   "browse/transcript",
+  "browse/transcript-junk-timestamps",
+  "browse/transcript-timed",
   "heartbeat/nested-video-id",
   "heartbeat/playing",
   "heartbeat/queue-only",
@@ -125,6 +127,8 @@ export interface FixturesByName {
   readonly "browse/lyrics-static-shelf": BrowseFixture;
   readonly "browse/lyrics-timed": BrowseFixture;
   readonly "browse/transcript": TranscriptFixture;
+  readonly "browse/transcript-junk-timestamps": TranscriptFixture;
+  readonly "browse/transcript-timed": TranscriptFixture;
   readonly "heartbeat/nested-video-id": NestedVideoIdFixture;
   readonly "heartbeat/playing": HeartbeatFixture;
   readonly "heartbeat/queue-only": HeartbeatFixture;

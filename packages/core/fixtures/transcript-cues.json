@@ -1,0 +1,65 @@
+{
+  "actions": [
+    {
+      "updateEngagementPanelAction": {
+        "targetId": "engagement-panel-searchable-transcript",
+        "content": {
+          "transcriptRenderer": {
+            "content": {
+              "transcriptBodyRenderer": {
+                "cueGroups": [
+                  {
+                    "transcriptCueGroupRenderer": {
+                      "cues": [
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "9000",
+                            "endMs": "12400",
+                            "snippet": {
+                              "runs": [{ "text": "Line three arrives first" }]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "transcriptCueGroupRenderer": {
+                      "cues": [
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "0",
+                            "endMs": "3120",
+                            "snippet": {
+                              "runs": [{ "text": "Line one arrives last" }]
+                            }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "4200",
+                            "endMs": "8010",
+                            "snippet": { "simpleText": "Line two, plain text" }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "0",
+                            "endMs": "3120",
+                            "snippet": {
+                              "runs": [{ "text": "Line one arrives last" }]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

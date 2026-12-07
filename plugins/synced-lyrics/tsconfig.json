@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // DOM is here for src/panel-runtime.ts alone: that module is the overlay
+    // panel's whole program, serialised into a `data:` URL document. Nothing
+    // else in this package touches the DOM, and no Electron type is reachable.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}

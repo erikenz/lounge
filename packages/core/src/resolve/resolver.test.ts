@@ -7,6 +7,7 @@ import continuationNext from "../../fixtures/next-continuation.json";
 import initialNext from "../../fixtures/next-initial.json";
 import basicPlayer from "../../fixtures/player-basic.json";
 import frameworkUpdatesPlayer from "../../fixtures/player-framework-updates.json";
+import transcriptCues from "../../fixtures/transcript-cues.json";
 import type { JsonValue } from "../json";
 import { createNowPlayingResolver } from "./resolver";
 import type { ResolverEffect, VideoEvent } from "./resolver";
@@ -19,6 +20,8 @@ const URLs = {
   continuation:
     "https://music.youtube.com/youtubei/v1/next?prettyPrint=false&continuation=abc123",
   browse: "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
+  transcript:
+    "https://music.youtube.com/youtubei/v1/get_transcript?prettyPrint=false",
 };
 
 type EffectType = ResolverEffect["type"];
@@ -33,10 +36,11 @@ const ofType = <T extends EffectType>(
   );
 
 const response = (
-  endpoint: "player" | "next" | "browse",
+  endpoint: "player" | "next" | "browse" | "get_transcript",
   url: string,
-  payload: JsonValue
-) => ({ endpoint, requestId: `${endpoint}-1`, url, responseJson: payload });
+  payload: JsonValue,
+  requestId = `${endpoint}-1`
+) => ({ endpoint, requestId, url, responseJson: payload });
 
 const play = (freshStart: boolean, at = 1): VideoEvent => ({
   type: "play",
@@ -51,6 +55,20 @@ const loadedMetadata = (duration: number, at = 2): VideoEvent => ({
   at,
   duration,
 });
+
+const transcriptRequest = (requestId: string) => ({
+  endpoint: "get_transcript" as const,
+  requestId,
+  url: URLs.transcript,
+});
+
+const transcript = (requestId = "transcript-1") =>
+  response("get_transcript", URLs.transcript, transcriptCues, requestId);
+
+const timedLineTexts = (effects: readonly ResolverEffect[]): string[] => {
+  const lyrics = ofType(effects, "lyrics")[0]?.lyrics;
+  return lyrics?.kind === "timed" ? lyrics.lines.map((line) => line.text) : [];
+};
 
 const createAnchored = () => {
   const resolver = createNowPlayingResolver();
@@ -405,6 +423,79 @@ describe("now-playing resolver: lyrics", () => {
       response("browse", URLs.browse, noLyrics)
     );
     expect(ofType(effects, "lyrics")[0]?.lyrics).toBeNull();
+  });
+});
+
+describe("now-playing resolver: timed lyrics from get_transcript", () => {
+  it("upgrades static shelf lyrics to timed ones", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(response("browse", URLs.browse, staticLyrics));
+
+    const effects = resolver.handleResponse(transcript());
+
+    expect(timedLineTexts(effects)).toEqual([
+      "Line one arrives last",
+      "Line two, plain text",
+      "Line three arrives first",
+    ]);
+  });
+
+  it("never lets a later static shelf overwrite timed lyrics", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(transcript());
+
+    const effects = resolver.handleResponse(
+      response("browse", URLs.browse, staticLyrics)
+    );
+
+    expect(effects).toEqual([]);
+  });
+
+  it("re-emits identical timed lyrics for a new track", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(transcript());
+    // Forward skip: the heartbeat reports the next queued track.
+    resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "heartbeat-2",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "kXYiU_JCYtU" },
+    });
+
+    expect(
+      timedLineTexts(resolver.handleResponse(transcript("transcript-2")))
+    ).toEqual([
+      "Line one arrives last",
+      "Line two, plain text",
+      "Line three arrives first",
+    ]);
+  });
+
+  it("drops a transcript whose request belonged to the previous track", () => {
+    const resolver = createAnchored();
+    resolver.handleRequest(transcriptRequest("transcript-1"));
+    resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "heartbeat-2",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "kXYiU_JCYtU" },
+    });
+
+    expect(resolver.handleResponse(transcript())).toEqual([]);
+  });
+
+  it("ignores a transcript while no track is known", () => {
+    const resolver = createNowPlayingResolver();
+
+    expect(resolver.handleResponse(transcript())).toEqual([]);
+  });
+
+  it("ignores a transcript response that carries no cue", () => {
+    const resolver = createAnchored();
+
+    expect(
+      resolver.handleResponse(response("get_transcript", URLs.transcript, {}))
+    ).toEqual([]);
   });
 });
 

@@ -1,0 +1,60 @@
+{
+  "actions": [
+    {
+      "updateEngagementPanelAction": {
+        "content": {
+          "transcriptRenderer": {
+            "content": {
+              "transcriptBodyRenderer": {
+                "cueGroups": [
+                  {
+                    "transcriptCueGroupRenderer": {
+                      "cues": [
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "-1",
+                            "snippet": { "runs": [{ "text": "Negative" }] }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "",
+                            "snippet": { "runs": [{ "text": "Empty offset" }] }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "snippet": {
+                              "runs": [{ "text": "Missing offset" }]
+                            }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startMs": "6100",
+                            "snippet": { "runs": [{ "text": "" }] }
+                          }
+                        },
+                        {
+                          "transcriptCueRenderer": {
+                            "startTimeMs": "500.6",
+                            "snippet": {
+                              "runs": [
+                                { "text": "Split " },
+                                { "text": "across runs" }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

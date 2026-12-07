@@ -19,14 +19,19 @@ import type { BrowserWindowConstructorOptions } from "electron";
 import { toWebContentsLike } from "./cdp-adapter";
 import { createFixtureSink } from "./fixture-sink";
 import { buildAppMenuTemplate } from "./menu";
+import { startMpris } from "./mpris";
+import type { MprisService } from "./mpris";
 import { PRELOAD_PATH } from "./paths";
 import {
   createMusicPluginRuntime,
   disposePluginRuntime,
   enablePersistedPlugins,
   firstPartyPluginDefinitions,
+  sendPlaybackCommand,
 } from "./plugins";
+import { isSnapshotTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { toStateSnapshot } from "./state-snapshot";
+import { isTransportTarget, sendTransportCommand } from "./transport";
 import { createVideoEventBus } from "./video-event-bus";
 import { toCoreVideoEvent } from "./video-event-map";
 
@@ -85,6 +90,8 @@ let activeCore: IntegrationCore | undefined;
 let activeBridge: MainBridge<LoungeChannels> | undefined;
 let configStore: ConfigStore | undefined;
 let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
+/** The exported MPRIS player; undefined when the session bus is unavailable. */
+let mprisService: MprisService | undefined;
 /** The single settings window; destroyed on close, recreated on the next open. */
 let settingsWindow: BrowserWindow | undefined;
 let shuttingDown = false;
@@ -266,13 +273,44 @@ const sendSnapshot = (
   }
 };
 
+/**
+ * Pushes the snapshot to every window that renders it: the music page, the
+ * settings window, the debug overlay and every plugin panel.
+ *
+ * All of them share the sandboxed preload, so all of them can subscribe; the
+ * targeting rule in {@link selectSnapshotTargets} is what keeps a foreign page
+ * (or a window already destroyed mid-teardown) out of the loop.
+ */
 const broadcastSnapshot = (
   bridge: MainBridge<LoungeChannels>,
   state: LoungeState
 ): void => {
-  for (const target of BrowserWindow.getAllWindows()) {
+  for (const target of selectSnapshotTargets(BrowserWindow.getAllWindows())) {
     sendSnapshot(bridge, target, state);
   }
+};
+
+/**
+ * Gives a freshly loaded window its first snapshot.
+ *
+ * A push only happens when the store changes, and a store with nothing playing
+ * can sit still indefinitely; a window that opens late (a plugin panel, the
+ * settings window) would then show an empty surface until the next play/pause.
+ * `did-finish-load` fires after the document's own scripts have subscribed, so
+ * this is the one moment a late window is guaranteed to be listening.
+ */
+const pushSnapshotOnLoad = (window: BrowserWindow): void => {
+  window.webContents.on("did-finish-load", () => {
+    const bridge = activeBridge;
+    const core = activeCore;
+    if (bridge === undefined || core === undefined) {
+      return;
+    }
+    if (!isSnapshotTarget(window)) {
+      return;
+    }
+    sendSnapshot(bridge, window, core.store.get());
+  });
 };
 
 /**
@@ -510,6 +548,24 @@ const startFixtureRecording = (
   console.info(`[lounge-music] recording fixtures into ${directory}`);
 };
 
+/**
+ * Brings the music window back to the front (MPRIS `Raise`).
+ *
+ * Any window the app has closed — including the music window on a platform where
+ * closing it does not quit — is skipped: `show`/`focus` on a destroyed window
+ * throws.
+ */
+const raiseMainWindow = (window: BrowserWindow): void => {
+  if (window.isDestroyed()) {
+    return;
+  }
+  if (window.isMinimized()) {
+    window.restore();
+  }
+  window.show();
+  window.focus();
+};
+
 const bootstrap = async (): Promise<void> => {
   try {
     await app.whenReady();
@@ -574,6 +630,13 @@ const bootstrap = async (): Promise<void> => {
     activeBridge = bridge;
     attachSettingsShortcut(mainWindow);
 
+    // Every window the app opens after this point — a plugin's overlay panel
+    // included, since panels are BrowserWindows like any other — starts from the
+    // current state instead of waiting for the next store change.
+    app.on("browser-window-created", (_event, window) => {
+      pushSnapshotOnLoad(window);
+    });
+
     core.store.subscribe((state) => {
       broadcastSnapshot(bridge, state);
     });
@@ -615,6 +678,26 @@ const bootstrap = async (): Promise<void> => {
     // The menu shows plugin checkboxes; install it once enablement is known.
     refreshAppMenu();
 
+    // MPRIS is the app's window onto the desktop session: it starts once the
+    // core, the music window and the menu exist.
+    mprisService = await startMpris({
+      hasTransportTarget: () =>
+        BrowserWindow.getAllWindows().some((window) =>
+          isTransportTarget(window)
+        ),
+      quit: () => {
+        app.quit();
+      },
+      raise: () => {
+        raiseMainWindow(mainWindow);
+      },
+      sendPlayback: sendPlaybackCommand,
+      sendTransport: (action) => {
+        sendTransportCommand(bridge, BrowserWindow.getAllWindows(), action);
+      },
+      stateStore: core.store,
+    });
+
     await openEnvironmentWindows(bridge, core.store.get());
 
     app.on("activate", () => {
@@ -639,6 +722,10 @@ const shutdown = async (): Promise<void> => {
   // Before anything is torn down: the window is still alive here, the store is
   // still writable, and this is the last moment the geometry can be recorded.
   flushGeometry?.();
+  // The bus name goes first: a shell must stop seeing a player whose commands
+  // would have nowhere to land while the runtime and the store are torn down.
+  mprisService?.dispose();
+  mprisService = undefined;
   if (pluginRuntime !== undefined) {
     disposePluginRuntime(pluginRuntime);
     pluginRuntime = undefined;

@@ -31,6 +31,7 @@ import { parseBrowseLyrics } from "../parse/parse-lyrics";
 import type { ParsedLyrics } from "../parse/parse-lyrics";
 import { parseNext } from "../parse/parse-next";
 import { parsePlayer } from "../parse/parse-player";
+import { parseTranscript } from "../parse/parse-transcript";
 import type { Lyrics, PlayabilityStatus, PlaybackPatch, Track } from "../types";
 import {
   createRecentTracks,
@@ -181,6 +182,16 @@ const toPlaybackPatch = (event: VideoEvent): PlaybackPatch => {
 const TRACK_START_POSITION_SECONDS = 1;
 
 /**
+ * How many in-flight `get_transcript` requests are remembered by request id.
+ *
+ * A `get_transcript` response carries no video identity, so the only honest way
+ * to attribute it is the track that was current when the request went out: the
+ * lyrics panel is opened for what is playing. A handful of slots covers a user
+ * clicking through tracks while panels load, and bounds the memory either way.
+ */
+const PENDING_TRANSCRIPT_CAPACITY = 8;
+
+/**
  * Whether the element is starting a track from the top.
  *
  * The renderer reports `freshStart` as its own message after `play`, but a full
@@ -218,7 +229,9 @@ export const createNowPlayingResolver = (
   let awaitingDurationMatch = false;
   let queue: Track[] = [];
   let queueSignature = "";
-  let lyricsSignature = "none";
+  let lyrics: Lyrics = null;
+  /** Video id per in-flight `get_transcript` request id, oldest first. */
+  const transcriptOwners = new Map<string, string>();
   let playability: PlayabilityStatus | null = null;
   let hooked = false;
   let lastEventAt: number | null = null;
@@ -235,8 +248,27 @@ export const createNowPlayingResolver = (
       return;
     }
     currentVideoId = track.videoId;
+    // Lyrics belong to a track: the integration core clears them on switch, so
+    // the resolver forgets them too and a later payload re-emits.
+    lyrics = null;
     effects.push({ type: "track", track, reason });
   };
+
+  const applyLyrics = (next: Lyrics, effects: ResolverEffect[]): void => {
+    const signature = JSON.stringify(next);
+    if (signature === JSON.stringify(lyrics)) {
+      return;
+    }
+    lyrics = next;
+    effects.push({ type: "lyrics", lyrics: next });
+  };
+
+  /**
+   * Static lyrics never replace timed ones; the reverse upgrade is the point of
+   * routing the transcript at all.
+   */
+  const staticWouldDowngrade = (next: Lyrics): boolean =>
+    next?.kind === "static" && lyrics?.kind === "timed";
 
   const applyDurationMatch = (
     duration: number,
@@ -282,7 +314,27 @@ export const createNowPlayingResolver = (
     return effects;
   };
 
+  const rememberTranscriptRequest = (requestId: string): void => {
+    // Without a current track there is no owner to record, and an unrecorded
+    // request is treated as belonging to whatever is playing when it returns.
+    if (currentVideoId === null) {
+      return;
+    }
+    transcriptOwners.set(requestId, currentVideoId);
+    while (transcriptOwners.size > PENDING_TRANSCRIPT_CAPACITY) {
+      const oldest = transcriptOwners.keys().next().value;
+      if (oldest === undefined) {
+        return;
+      }
+      transcriptOwners.delete(oldest);
+    }
+  };
+
   const handleRequest = (event: NetworkRequestEvent): ResolverEffect[] => {
+    if (event.endpoint === "get_transcript") {
+      rememberTranscriptRequest(event.requestId);
+      return [];
+    }
     if (event.endpoint !== "heartbeat") {
       return [];
     }
@@ -350,14 +402,38 @@ export const createNowPlayingResolver = (
   };
 
   const handleLyricsResponse = (responseJson: JsonValue): ResolverEffect[] => {
-    const parsed = parseBrowseLyrics(responseJson);
-    const lyrics = toStoreLyrics(parsed);
-    const signature = JSON.stringify(lyrics);
-    if (signature === lyricsSignature) {
+    const next = toStoreLyrics(parseBrowseLyrics(responseJson));
+    if (staticWouldDowngrade(next)) {
       return [];
     }
-    lyricsSignature = signature;
-    return [{ type: "lyrics", lyrics }];
+    const effects: ResolverEffect[] = [];
+    applyLyrics(next, effects);
+    return effects;
+  };
+
+  /**
+   * Transcript responses are TIMED lyrics. They are attributed to the track the
+   * request was issued for, so a panel that finishes loading after a skip is
+   * dropped instead of captioning the next track with the previous one's lines.
+   */
+  const handleTranscriptResponse = (
+    event: NetworkResponseEvent
+  ): ResolverEffect[] => {
+    const owner = transcriptOwners.get(event.requestId);
+    transcriptOwners.delete(event.requestId);
+    if (currentVideoId === null) {
+      return [];
+    }
+    if (owner !== undefined && owner !== currentVideoId) {
+      return [];
+    }
+    const next = toStoreLyrics(parseTranscript(event.responseJson ?? null));
+    if (next === null) {
+      return [];
+    }
+    const effects: ResolverEffect[] = [];
+    applyLyrics(next, effects);
+    return effects;
   };
 
   const handleResponse = (event: NetworkResponseEvent): ResolverEffect[] => {
@@ -372,6 +448,9 @@ export const createNowPlayingResolver = (
       case "browse":
       case "get_lyrics": {
         return handleLyricsResponse(responseJson);
+      }
+      case "get_transcript": {
+        return handleTranscriptResponse(event);
       }
       default: {
         return [];

@@ -30,8 +30,10 @@
     "@lounge/plugin-precise-volume": "workspace:*",
     "@lounge/plugin-shortcuts": "workspace:*",
     "@lounge/plugin-skip-clipboard": "workspace:*",
+    "@lounge/plugin-synced-lyrics": "workspace:*",
     "@lounge/plugin-volume-step": "workspace:*",
-    "@lounge/store": "workspace:*"
+    "@lounge/store": "workspace:*",
+    "dbus-next": "^0.10.2"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

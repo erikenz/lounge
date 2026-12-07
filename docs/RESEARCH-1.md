@@ -124,7 +124,7 @@ Order of precedence inside `parseBrowseLyrics`: timed lines → static shelf wit
 
 ## Known limits
 
-- `get_transcript` is recorded and classified but not surfaced in state yet.
+- `get_transcript` is the timed-lyrics path: its cues are parsed into `lyrics: { kind: "timed", lines }` and rendered live by the `synced-lyrics` panel (the row above predates this).
 - Playback state depends on the renderer video hook; `videoHookHealth` (and its `reason`) is what the UI shows when the hook is missing.
 - Coverage counts are diagnostics, not a contract. Unwatched paths are how new endpoints get discovered.
 - Shape resilience is a mitigation, not immunity: a YouTube change that removes a key name entirely still needs a parser change, which is why the fixture corpora and the recorded-traffic workflow exist.

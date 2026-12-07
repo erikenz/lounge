@@ -37,6 +37,7 @@ export default defineConfig({
           "@lounge/plugin-adblocker",
           "@lounge/plugin-picture-in-picture",
           "@lounge/plugin-playback-speed",
+          "@lounge/plugin-synced-lyrics",
         ],
       },
       rolldownOptions: {

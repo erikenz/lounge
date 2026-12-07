@@ -1,0 +1,90 @@
+/**
+ * The panel document: a dark, self-contained `data:` page for the lyric view.
+ *
+ * Config is baked in at open time, exactly like every other cycle of the panel
+ * contract: `translate` and `targetLang` are captured when `overlay()` runs, so a
+ * changed setting applies to the next panel open (one plugin owning the same
+ * overlay name twice throws `duplicate-overlay`, so a live re-render would mean
+ * closing and reopening the panel).
+ *
+ * The script is assembled from real module functions rather than typed out as a
+ * string: `installPanel` and the pure helpers are serialised with
+ * `Function.prototype.toString`, which keeps one implementation that is both
+ * typechecked and unit-tested. Every serialised function must stay
+ * self-contained (see `./panel-runtime` and `./translate`).
+ */
+import { computeActiveLineIndex } from "./active-line";
+import type { SyncedLyricsConfig } from "./config";
+import { installPanel } from "./panel-runtime";
+import {
+  collectTranslatedText,
+  splitTranslatedLines,
+  translateUrl,
+  translationCacheKey,
+} from "./translate";
+
+/**
+ * The panel's program: the hooks object, then the installer call.
+ *
+ * Split out of the HTML so a test can parse it without a DOM and assert the
+ * serialised code is valid JavaScript.
+ */
+export const renderPanelScript = (config: SyncedLyricsConfig): string => {
+  const hooks = [
+    `collectTranslatedText: ${collectTranslatedText.toString()}`,
+    `computeActiveLineIndex: ${computeActiveLineIndex.toString()}`,
+    `splitTranslatedLines: ${splitTranslatedLines.toString()}`,
+    `translateUrl: ${translateUrl.toString()}`,
+    `translationCacheKey: ${translationCacheKey.toString()}`,
+  ].join(",\n");
+
+  return [
+    `const hooks = {\n${hooks}\n};`,
+    `(${installPanel.toString()})(${JSON.stringify(config)}, hooks);`,
+  ].join("\n");
+};
+
+const PANEL_STYLES = [
+  "html,body{margin:0;height:100%;background:transparent;color:#f2f2f5;",
+  "font:13px/1.45 system-ui,-apple-system,sans-serif;user-select:none}",
+  ".panel{box-sizing:border-box;display:flex;flex-direction:column;height:100%;",
+  "border-radius:12px;background:rgba(12,12,16,.94);",
+  "border:1px solid rgba(255,255,255,.08);overflow:hidden}",
+  ".header{padding:10px 14px 8px;border-bottom:1px solid rgba(255,255,255,.06)}",
+  ".title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;",
+  "text-overflow:ellipsis}",
+  ".subtitle{font-size:11px;color:#8a8a99;white-space:nowrap;overflow:hidden;",
+  "text-overflow:ellipsis}",
+  ".lines{flex:1;overflow-y:auto;padding:10px 14px 14px;scrollbar-width:thin}",
+  ".line{padding:3px 0;color:#9a9aa8;white-space:pre-wrap;",
+  "transition:color 120ms ease-out}",
+  ".line.active{color:#f6f6fa;font-weight:600}",
+  ".status{min-height:15px;padding:0 14px 10px;font-size:11px;color:#7c7c8a}",
+].join("");
+
+export const renderSyncedLyricsPanelHtml = (
+  config: SyncedLyricsConfig
+): string =>
+  [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8">',
+    "<title>Synced lyrics</title>",
+    `<style>${PANEL_STYLES}</style>`,
+    "</head>",
+    "<body>",
+    '<div class="panel">',
+    '<div class="header">',
+    '<div class="title" id="title">Lounge lyrics</div>',
+    '<div class="subtitle" id="subtitle"></div>',
+    "</div>",
+    '<div class="lines" id="lines"></div>',
+    '<div class="status" id="status">Waiting for the player…</div>',
+    "</div>",
+    "<script>",
+    renderPanelScript(config),
+    "</script>",
+    "</body>",
+    "</html>",
+  ].join("\n");

@@ -5,6 +5,7 @@ import {
   parseBrowseLyrics,
   parseNext,
   parsePlayer,
+  parseTranscript,
 } from "@lounge/core";
 import { describe, expect, it } from "vitest";
 
@@ -174,6 +175,43 @@ describe("fixture library", () => {
       expect(parseBrowseLyrics(loadFixtureJson("browse/transcript"))).toEqual(
         NO_LYRICS
       );
+    });
+  });
+
+  describe("transcript family", () => {
+    it("timed variant sorts cues, deduplicates them and coerces string offsets", () => {
+      expect(
+        parseTranscript(loadFixtureJson("browse/transcript-timed"))
+      ).toEqual({
+        kind: "timed",
+        lines: [
+          { startTimeMs: 0, text: "First line arrives last" },
+          { startTimeMs: 4200, text: "Second line, plain text" },
+          { startTimeMs: 9000, text: "Third line arrives first" },
+        ],
+      });
+    });
+
+    it("junk variant keeps only the cue with a usable offset and text", () => {
+      expect(
+        parseTranscript(loadFixtureJson("browse/transcript-junk-timestamps"))
+      ).toEqual({
+        kind: "timed",
+        lines: [{ startTimeMs: 8200, text: "Only surviving line" }],
+      });
+    });
+
+    it("search-panel variant carries the same cues in segment renderers", () => {
+      const parsed = parseTranscript(loadFixtureJson("browse/transcript"));
+
+      expect(parsed.kind).toBe("timed");
+      if (parsed.kind !== "timed") {
+        return;
+      }
+      expect(parsed.lines).toEqual([
+        { startTimeMs: 0, text: "Sample lyric line one" },
+        { startTimeMs: 4200, text: "Sample lyric line two" },
+      ]);
     });
   });
 

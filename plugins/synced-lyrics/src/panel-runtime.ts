@@ -1,0 +1,348 @@
+/**
+ * The panel's runtime: everything that runs INSIDE the overlay document.
+ *
+ * The overlay is a `data:` URL, so there is no module graph, no bundler and no
+ * import in there. This module is the panel's whole program, and `./panel`
+ * ships it by serialising it with `Function.prototype.toString` — which is why
+ * the two contracts below matter:
+ *
+ * 1. The body must be self-contained. Anything it needs from the rest of the
+ *     plugin arrives through `hooks` (real functions, serialised the same way),
+ *     never through a module-scope constant or a closure.
+ * 2. It must typecheck against the DOM lib, because that is where it really
+ *     runs. `plugins/synced-lyrics/tsconfig.json` enables that lib for exactly
+ *     this file; no other module in the package touches the DOM.
+ *
+ * Data flow stays one-way: the app pushes `state-snapshot` (track, playback,
+ * lyrics) and the panel renders it. The only thing the panel ever sends is the
+ * optional translation request, and only when the user turned it on.
+ */
+import type { SyncedLyricsConfig } from "./config";
+
+/** One lyric line as the wire snapshot carries it. */
+export interface PanelLine {
+  readonly text: string;
+  readonly startTimeMs: number;
+}
+
+/** The three shapes the wire snapshot can carry for `lyrics`. */
+export type PanelLyrics =
+  | { readonly kind: "timed"; readonly lines: readonly PanelLine[] }
+  | { readonly kind: "static"; readonly text: string }
+  | null;
+
+/**
+ * The slice of the `state-snapshot` payload the panel reads.
+ *
+ * Structural, not imported: a plugin may not depend on the app's IPC types (or
+ * on the app at all), and the preload has already validated the payload against
+ * the wire schema before it reaches this handler.
+ */
+export interface PanelSnapshot {
+  readonly lyrics: PanelLyrics;
+  readonly playback: { readonly currentTime: number };
+  readonly track: { readonly author: string; readonly title: string } | null;
+}
+
+/** The slice of `window.lounge` the panel uses: subscribe, nothing else. */
+export interface PanelBridge {
+  readonly subscribe: (
+    channel: "state-snapshot",
+    onEvent: (payload: PanelSnapshot) => void,
+    onError?: (failure: unknown) => void
+  ) => () => void;
+}
+
+/**
+ * The pure functions the panel needs, injected by `./panel`.
+ *
+ * Serialising them separately keeps each one a tested, exported module function
+ * while still ending up as plain code inside the overlay document.
+ */
+export interface PanelHooks {
+  readonly collectTranslatedText: (payload: unknown) => string | null;
+  readonly computeActiveLineIndex: (
+    startTimesMs: readonly number[],
+    currentTimeMs: number
+  ) => number;
+  readonly splitTranslatedLines: (
+    translated: string,
+    expectedLines: number
+  ) => readonly string[] | null;
+  readonly translateUrl: (targetLang: string, text: string) => string;
+  readonly translationCacheKey: (
+    targetLang: string,
+    lines: readonly string[]
+  ) => string;
+}
+
+/**
+ * Wires the panel document up and subscribes it to the app.
+ *
+ * Rendering is signature-guarded in both directions: DOM rows are rebuilt only
+ * when the lyric set itself changes (a new track, a new delivery), and the
+ * highlight moves only when the active line actually changes. A snapshot arrives
+ * on every playback tick, so anything else would fight the scroll position and
+ * the user's own scrolling several times a second.
+ */
+export const installPanel = (
+  config: SyncedLyricsConfig,
+  hooks: PanelHooks
+): void => {
+  const listElement = document.querySelector<HTMLElement>("#lines");
+  const statusElement = document.querySelector<HTMLElement>("#status");
+  const titleElement = document.querySelector<HTMLElement>("#title");
+  const subtitleElement = document.querySelector<HTMLElement>("#subtitle");
+
+  if (
+    listElement === null ||
+    statusElement === null ||
+    titleElement === null ||
+    subtitleElement === null
+  ) {
+    return;
+  }
+
+  let sourceLines: string[] = [];
+  let startTimesMs: number[] = [];
+  let translatedLines: string[] = [];
+  let rows: HTMLElement[] = [];
+  /** Identity of the lyric set on screen; a change means a rebuild. */
+  let fingerprint = "";
+  let activeIndex = -1;
+
+  // Strings live inside the function, not at module scope: this body is
+  // serialised into the overlay document, where module scope does not exist.
+  const NO_LYRICS = "No lyrics";
+  const WAITING = "Waiting for the player…";
+  const EMPTY = "";
+  /** The single host the optional translation request is allowed to reach. */
+  const TRANSLATE_ORIGIN = "https://translate.googleapis.com";
+
+  const setStatus = (text: string): void => {
+    statusElement.textContent = text;
+  };
+
+  /**
+   * Translation cache. A `data:` document has an opaque origin, so Chromium
+   * refuses `sessionStorage`; that is a refetch per open, not a failure, and it
+   * is why every storage access is guarded.
+   */
+  // oxlint-disable-next-line consistent-function-scoping -- these two must stay inside the serialised function: the panel document has no module scope.
+  const readCache = (key: string): string | null => {
+    try {
+      return window.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+
+  // oxlint-disable-next-line consistent-function-scoping -- see readCache.
+  const writeCache = (key: string, value: string): void => {
+    try {
+      window.sessionStorage.setItem(key, value);
+    } catch {
+      // Refused storage only costs a refetch on the next open.
+    }
+  };
+
+  const displayText = (index: number): string =>
+    translatedLines[index] ?? sourceLines[index] ?? EMPTY;
+
+  const repaintRows = (): void => {
+    for (const [index, row] of rows.entries()) {
+      row.textContent = displayText(index);
+    }
+  };
+
+  const applyTranslation = (
+    lines: readonly string[],
+    forFingerprint: string
+  ): void => {
+    // The lyric set changed while the request was in flight: the answer belongs
+    // to something no longer on screen.
+    if (forFingerprint !== fingerprint) {
+      return;
+    }
+    translatedLines = [...lines];
+    repaintRows();
+    setStatus(EMPTY);
+  };
+
+  /**
+   * One request per lyric set: every line joined by `\n`, split back afterwards.
+   *
+   * Batching is not an optimisation here, it is the difference between one
+   * request per panel open and one request per line — the latter would also send
+   * the same text over and over.
+   */
+  const requestTranslation = async (forFingerprint: string): Promise<void> => {
+    const cacheKey = `synced-lyrics:${hooks.translationCacheKey(
+      config.targetLang,
+      sourceLines
+    )}`;
+
+    const cached = readCache(cacheKey);
+    if (cached !== null) {
+      try {
+        const restored: unknown = JSON.parse(cached);
+        if (
+          Array.isArray(restored) &&
+          restored.length === sourceLines.length &&
+          restored.every((line) => typeof line === "string")
+        ) {
+          applyTranslation(restored as string[], forFingerprint);
+          return;
+        }
+      } catch {
+        // A corrupt entry is refetched rather than shown.
+      }
+    }
+
+    setStatus("Translating…");
+    try {
+      const request = new URL(
+        hooks.translateUrl(config.targetLang, sourceLines.join("\n"))
+      );
+      // The panel talks to exactly one host, and the URL is built here from the
+      // plugin's own config — never from the page or from a payload.
+      if (request.origin !== TRANSLATE_ORIGIN) {
+        setStatus("Translation unavailable (unexpected endpoint)");
+        return;
+      }
+      const response = await fetch(request);
+      if (!response.ok) {
+        setStatus(`Translation unavailable (HTTP ${response.status})`);
+        return;
+      }
+      const payload: unknown = await response.json();
+      const text = hooks.collectTranslatedText(payload);
+      const lines =
+        text === null
+          ? null
+          : hooks.splitTranslatedLines(text, sourceLines.length);
+      if (lines === null) {
+        setStatus("Translation did not line up; showing the original text");
+        return;
+      }
+      writeCache(cacheKey, JSON.stringify(lines));
+      applyTranslation(lines, forFingerprint);
+    } catch {
+      setStatus("Translation failed; showing the original text");
+    }
+  };
+
+  const rebuildRows = (
+    lines: readonly string[],
+    starts: readonly number[],
+    nextFingerprint: string
+  ): void => {
+    if (nextFingerprint === fingerprint) {
+      return;
+    }
+    fingerprint = nextFingerprint;
+    sourceLines = [...lines];
+    startTimesMs = [...starts];
+    translatedLines = [];
+    rows = [];
+    activeIndex = -1;
+    listElement.replaceChildren();
+
+    for (const text of sourceLines) {
+      const row = document.createElement("div");
+      row.className = "line";
+      row.textContent = text;
+      listElement.append(row);
+      rows.push(row);
+    }
+
+    if (sourceLines.length === 0) {
+      setStatus(NO_LYRICS);
+      return;
+    }
+
+    setStatus(EMPTY);
+    if (config.translate) {
+      void requestTranslation(nextFingerprint);
+    }
+  };
+
+  const showActive = (index: number): void => {
+    if (index === activeIndex) {
+      return;
+    }
+    const previous = rows[activeIndex];
+    if (previous !== undefined) {
+      previous.classList.remove("active");
+    }
+    activeIndex = index;
+    const next = rows[index];
+    if (next === undefined) {
+      return;
+    }
+    next.classList.add("active");
+    next.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
+  const render = (snapshot: PanelSnapshot): void => {
+    titleElement.textContent =
+      snapshot.track === null || snapshot.track.title === EMPTY
+        ? "Lounge lyrics"
+        : snapshot.track.title;
+    subtitleElement.textContent =
+      snapshot.track === null ? EMPTY : snapshot.track.author;
+
+    const { lyrics } = snapshot;
+    if (lyrics === null) {
+      rebuildRows([], [], EMPTY);
+      showActive(-1);
+      setStatus(NO_LYRICS);
+      return;
+    }
+
+    if (lyrics.kind === "static") {
+      // Static lyrics have no timeline: the whole text is one scrollable block
+      // and nothing is ever highlighted.
+      rebuildRows(lyrics.text.split("\n"), [], `static:${lyrics.text}`);
+      showActive(-1);
+      return;
+    }
+
+    const starts = lyrics.lines.map((line) => line.startTimeMs);
+    rebuildRows(
+      lyrics.lines.map((line) => line.text),
+      starts,
+      // JSON keeps the identity unambiguous and printable: a control-character
+      // separator would have to survive serialisation into the overlay source.
+      `timed:${JSON.stringify([starts, lyrics.lines.map((line) => line.text)])}`
+    );
+    showActive(
+      hooks.computeActiveLineIndex(
+        startTimesMs,
+        Math.round(snapshot.playback.currentTime * 1000)
+      )
+    );
+  };
+
+  // SAFETY: the preload injects `window.lounge` (the channel-whitelisted bridge)
+  // as a frozen object; this module never mutates it, and the structural type is
+  // the documented slice of `PreloadApi` the panel subscribes through.
+  const bridge = (globalThis as unknown as { readonly lounge?: PanelBridge })
+    .lounge;
+
+  if (bridge === undefined) {
+    setStatus("Bridge unavailable: no live state");
+    return;
+  }
+
+  try {
+    bridge.subscribe("state-snapshot", render, () => {
+      setStatus("The app rejected the last snapshot");
+    });
+  } catch {
+    setStatus("Bridge unavailable: no live state");
+    return;
+  }
+
+  setStatus(WAITING);
+};

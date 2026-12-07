@@ -54,6 +54,7 @@ export {
 
 export { NO_LYRICS, parseBrowseLyrics } from "./parse/parse-lyrics";
 export type { ParsedLyrics } from "./parse/parse-lyrics";
+export { parseTranscript } from "./parse/parse-transcript";
 export { parseNext } from "./parse/parse-next";
 export type { ParsedNext } from "./parse/parse-next";
 export { parsePlayer } from "./parse/parse-player";

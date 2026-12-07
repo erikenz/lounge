@@ -1,0 +1,314 @@
+import type { LoungeStore, Track } from "@lounge/core";
+import { createLoungeStore } from "@lounge/core";
+import type { PlaybackCommand, TransportAction } from "@lounge/ipc";
+import type { Mock } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import type { MprisDeps } from "./mpris";
+import { MPRIS_TRACK_PATH } from "./mpris-mapping";
+import type { MprisPlayerInterface } from "./mpris-player";
+import type { MprisRootInterface } from "./mpris-root";
+
+/**
+ * Bus wiring. The D-Bus session is faked at the module boundary, so these tests
+ * assert the two things that can actually be wrong here: that an unusable bus
+ * degrades instead of crashing, and that commands reach the app's own delivery
+ * paths. Everything value-shaped is covered in `mpris-mapping.test.ts`.
+ */
+
+const mocks = vi.hoisted(() => ({
+  emitPropertiesChanged: vi.fn(),
+  sessionBus: vi.fn(),
+}));
+
+vi.mock("dbus-next", () => {
+  class Interface {
+    readonly $name: string;
+
+    constructor(name: string) {
+      this.$name = name;
+    }
+
+    static configureMembers(): void {
+      /* the real one records member metadata; the getters under test are real */
+    }
+
+    static emitPropertiesChanged = mocks.emitPropertiesChanged;
+  }
+
+  return {
+    NameFlag: { DO_NOT_QUEUE: 4 },
+    RequestNameReply: {
+      ALREADY_OWNER: 4,
+      EXISTS: 3,
+      IN_QUEUE: 2,
+      PRIMARY_OWNER: 1,
+    },
+    // Only a `Metadata` read constructs one; the mapping tests cover that path.
+    // oxlint-disable-next-line unicorn/consistent-function-scoping
+    Variant: function Variant(
+      this: { signature: string; value: unknown },
+      signature: string,
+      value: unknown
+    ): void {
+      this.signature = signature;
+      this.value = value;
+    },
+    interface: {
+      ACCESS_READ: "read",
+      ACCESS_READWRITE: "readwrite",
+      ACCESS_WRITE: "write",
+      Interface,
+    },
+    sessionBus: mocks.sessionBus,
+  };
+});
+
+const { startMpris } = await import("./mpris");
+
+type ExportedInterface = MprisPlayerInterface | MprisRootInterface;
+
+const track: Track = {
+  author: "Some Artist",
+  lengthSeconds: 213.5,
+  thumbnails: [],
+  title: "A Song",
+  videoId: "abc123",
+};
+
+interface FakeBus {
+  readonly disconnect: ReturnType<typeof vi.fn>;
+  readonly exported: ExportedInterface[];
+  readonly on: ReturnType<typeof vi.fn>;
+  readonly requestName: ReturnType<typeof vi.fn>;
+  readonly unexport: ReturnType<typeof vi.fn>;
+}
+
+const fakeBus = (options: {
+  readonly fail?: Error;
+  readonly reply?: number;
+}): FakeBus => {
+  const exported: ExportedInterface[] = [];
+  return {
+    disconnect: vi.fn(),
+    exported,
+    on: vi.fn(),
+    requestName: vi.fn(() =>
+      options.fail === undefined
+        ? Promise.resolve(options.reply ?? 1)
+        : Promise.reject(options.fail)
+    ),
+    unexport: vi.fn(),
+  };
+};
+
+/** The real contract, with the sinks narrowed to spies so calls are assertable. */
+interface FakeDeps extends MprisDeps {
+  readonly hasTransportTarget: () => boolean;
+  readonly quit: Mock<() => void>;
+  readonly raise: Mock<() => void>;
+  readonly sendPlayback: Mock<(command: PlaybackCommand) => void>;
+  readonly sendTransport: Mock<(action: TransportAction) => void>;
+  readonly stateStore: LoungeStore;
+}
+
+/** A store with a paused, seekable track window and recording command sinks. */
+const fakeDeps = (paused = true): FakeDeps => {
+  const stateStore = createLoungeStore();
+  stateStore.update({
+    playback: { currentTime: 0, duration: 200, paused, volume: 1 },
+  });
+  return {
+    hasTransportTarget: () => true,
+    quit: vi.fn(),
+    raise: vi.fn(),
+    sendPlayback: vi.fn(),
+    sendTransport: vi.fn(),
+    stateStore,
+  };
+};
+
+/** Wires the fake bus in and starts the service over the given dependencies. */
+const start = async (bus: FakeBus | Error, deps = fakeDeps()) => {
+  mocks.sessionBus.mockImplementation(() => {
+    if (bus instanceof Error) {
+      throw bus;
+    }
+    return {
+      disconnect: bus.disconnect,
+      export: (_path: string, iface: ExportedInterface) => {
+        bus.exported.push(iface);
+      },
+      on: bus.on,
+      requestName: bus.requestName,
+      unexport: bus.unexport,
+    };
+  });
+
+  return { deps, service: await startMpris(deps) };
+};
+
+const playerOf = (bus: FakeBus): MprisPlayerInterface =>
+  bus.exported[1] as MprisPlayerInterface;
+
+const rootOf = (bus: FakeBus): MprisRootInterface =>
+  bus.exported[0] as MprisRootInterface;
+
+describe("startMpris", () => {
+  it("continues without MPRIS when there is no session bus", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const bus = fakeBus({});
+
+    const { service } = await start(new Error("no DBUS_SESSION_BUS_ADDRESS"));
+
+    expect(service).toBeUndefined();
+    expect(bus.requestName).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("continuing without MPRIS"),
+      expect.anything()
+    );
+    warn.mockRestore();
+  });
+
+  it("continues without MPRIS when the bus refuses the name", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    // 2 = in queue: another client owns it and nothing here would be reachable.
+    const bus = fakeBus({ reply: 2 });
+
+    const { service } = await start(bus);
+
+    expect(service).toBeUndefined();
+    expect(bus.disconnect).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("continues without MPRIS when the name request fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const bus = fakeBus({ fail: new Error("connection refused") });
+
+    const { service } = await start(bus);
+
+    expect(service).toBeUndefined();
+    expect(bus.disconnect).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("exports the root and player interfaces", async () => {
+    const bus = fakeBus({});
+
+    const { service } = await start(bus);
+
+    expect(bus.exported).toHaveLength(2);
+    expect(rootOf(bus).Identity).toBe("Lounge Music");
+    expect(rootOf(bus).CanSetFullscreen).toBe(false);
+    expect(playerOf(bus).PlaybackStatus).toBe("Paused");
+    expect(playerOf(bus).CanSeek).toBe(true);
+    expect(playerOf(bus).CanSetLoopStatus).toBe(false);
+    expect(playerOf(bus).CanSetShuffle).toBe(false);
+    service?.dispose();
+  });
+
+  it("forwards commands to the app's own delivery paths", async () => {
+    const bus = fakeBus({});
+    const { deps, service } = await start(bus);
+    const player = playerOf(bus);
+
+    player.Next();
+    player.Previous();
+    // Paused: play/pause asks the page to start.
+    player.PlayPause();
+    // A D-Bus int64 arrives as a bigint: the relative offset is +2s.
+    player.Seek(2_000_000n);
+    player.Volume = 0.5;
+    rootOf(bus).Quit();
+
+    expect(deps.sendTransport.mock.calls).toEqual([
+      ["next"],
+      ["previous"],
+      ["play"],
+    ]);
+    expect(deps.sendPlayback.mock.calls).toEqual([
+      [{ seconds: 2, type: "seek" }],
+      [{ type: "volume", value: 0.5 }],
+    ]);
+    expect(deps.quit).toHaveBeenCalledOnce();
+    service?.dispose();
+  });
+
+  it("asks the page to pause once the store says it is playing", async () => {
+    const bus = fakeBus({});
+    const deps = fakeDeps(false);
+    const { service } = await start(bus, deps);
+
+    playerOf(bus).PlayPause();
+
+    expect(deps.sendTransport).toHaveBeenCalledWith("pause");
+    service?.dispose();
+  });
+
+  it("ignores SetPosition for a track that is not the one playing", async () => {
+    const bus = fakeBus({});
+    const { deps, service } = await start(bus);
+
+    // Nothing is loaded, so the id a client believes in does not match.
+    playerOf(bus).SetPosition(MPRIS_TRACK_PATH, 5_000_000);
+
+    expect(deps.sendPlayback).not.toHaveBeenCalled();
+    service?.dispose();
+  });
+
+  it("seeks when SetPosition names the track that is playing", async () => {
+    const bus = fakeBus({});
+    const deps = fakeDeps();
+    deps.stateStore.update({ track });
+    const { service } = await start(bus, deps);
+
+    playerOf(bus).SetPosition(MPRIS_TRACK_PATH, 5_000_000);
+
+    expect(deps.sendPlayback).toHaveBeenCalledWith({
+      seconds: 5,
+      type: "seek",
+    });
+    service?.dispose();
+  });
+
+  it("mirrors the store onto PropertiesChanged", async () => {
+    const bus = fakeBus({});
+    const { deps, service } = await start(bus);
+    mocks.emitPropertiesChanged.mockClear();
+
+    deps.stateStore.update({
+      playback: { currentTime: 1, duration: 200, paused: false, volume: 1 },
+    });
+
+    expect(mocks.emitPropertiesChanged).toHaveBeenCalledWith(
+      playerOf(bus),
+      { PlaybackStatus: "Playing" },
+      []
+    );
+    service?.dispose();
+  });
+
+  it("signals Seeked when the page jumps the position", async () => {
+    const bus = fakeBus({});
+    const { deps, service } = await start(bus);
+    const seeked = vi.spyOn(playerOf(bus), "Seeked");
+
+    deps.stateStore.update({
+      playback: { currentTime: 30, duration: 200, paused: true, volume: 1 },
+    });
+
+    expect(seeked).toHaveBeenCalledWith(30_000_000);
+    service?.dispose();
+  });
+
+  it("disposes once, disconnecting the bus", async () => {
+    const bus = fakeBus({});
+    const { service } = await start(bus);
+
+    service?.dispose();
+    service?.dispose();
+
+    expect(bus.disconnect).toHaveBeenCalledOnce();
+  });
+});

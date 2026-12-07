@@ -34,6 +34,11 @@ export interface DeliverRequestOptions {
   readonly url: string;
 }
 
+export interface DeliverResponseBodyOptions {
+  readonly body: unknown;
+  readonly requestId: string;
+}
+
 export interface FakeCdp {
   readonly webContents: WebContentsLike;
   attachCalls: () => number;
@@ -43,6 +48,8 @@ export interface FakeCdp {
   emitDetach: (reason: string) => void;
   deliverRequest: (options: DeliverRequestOptions) => void;
   deliverResponse: (options: DeliverResponseOptions) => void;
+  /** Only the body of an already-requested response: real CDP's second half. */
+  deliverResponseBody: (options: DeliverResponseBodyOptions) => void;
 }
 
 const toPostData = (value: unknown): string | undefined => {
@@ -117,6 +124,13 @@ export const createFakeCdp = (): FakeCdp => {
         requestId: requestId ?? url,
       });
     },
+    deliverResponseBody: ({ body, requestId }) => {
+      pendingBodies.set(
+        requestId,
+        typeof body === "string" ? body : JSON.stringify(body)
+      );
+      emit("Network.loadingFinished", { requestId });
+    },
     deliverResponse: ({ body, postData, requestId, url }) => {
       const id = requestId ?? `${url}#${bodies.size + pendingBodies.size}`;
       pendingBodies.set(
@@ -183,6 +197,11 @@ export interface Harness {
     postData?: unknown,
     options?: { requestId?: string }
   ) => void;
+  /**
+   * The body of a response whose request was delivered earlier: the two halves
+   * of a request/response pair, separated in time as they are on the wire.
+   */
+  finish: (requestId: string, body: unknown) => void;
   emitVideo: (event: VideoEventPayload) => void;
   stop: () => void;
 }
@@ -212,6 +231,9 @@ export const createHarness = (): Harness => {
     },
     emitVideo: (event) => {
       video.emit(event);
+    },
+    finish: (requestId, body) => {
+      cdp.deliverResponseBody({ body, requestId });
     },
     request: (url, postData, options = {}) => {
       requestCounter += 1;

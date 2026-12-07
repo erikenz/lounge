@@ -426,13 +426,54 @@ describe("lyrics", () => {
     expect(harness.state().lyrics).toBeNull();
   });
 
-  it("does not route a get_transcript response as lyrics", () => {
+  it("upgrades a static shelf to timed lyrics when the transcript arrives", () => {
+    const harness = open();
+    startSession(harness);
+    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-static-shelf"));
+    expect(harness.state().lyrics?.kind).toBe("static");
+
+    harness.deliver(
+      GET_TRANSCRIPT_URL,
+      loadFixtureJson("browse/transcript-timed")
+    );
+
+    expect(harness.state().lyrics).toEqual({
+      kind: "timed",
+      lines: [
+        { startTimeMs: 0, text: "First line arrives last" },
+        { startTimeMs: 4200, text: "Second line, plain text" },
+        { startTimeMs: 9000, text: "Third line arrives first" },
+      ],
+    });
+  });
+
+  it("never downgrades transcript lyrics to a later static shelf", () => {
+    const harness = open();
+    startSession(harness);
+    harness.deliver(
+      GET_TRANSCRIPT_URL,
+      loadFixtureJson("browse/transcript-timed")
+    );
+    const timed = harness.state().lyrics;
+
+    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-static-shelf"));
+
+    expect(harness.state().lyrics).toBe(timed);
+  });
+
+  it("drops cues with junk offsets from a transcript", () => {
     const harness = open();
     startSession(harness);
 
-    harness.deliver(GET_TRANSCRIPT_URL, loadFixtureJson("browse/transcript"));
+    harness.deliver(
+      GET_TRANSCRIPT_URL,
+      loadFixtureJson("browse/transcript-junk-timestamps")
+    );
 
-    expect(harness.state().lyrics).toBeNull();
+    expect(harness.state().lyrics).toEqual({
+      kind: "timed",
+      lines: [{ startTimeMs: 8200, text: "Only surviving line" }],
+    });
   });
 
   it("clears lyrics when the track changes", () => {
@@ -450,6 +491,50 @@ describe("lyrics", () => {
     });
 
     expect(harness.state().track?.videoId).toBe(SECOND_ID);
+    expect(harness.state().lyrics).toBeNull();
+  });
+
+  it("clears timed transcript lyrics when the track changes", () => {
+    const harness = open();
+    startSession(harness);
+    harness.deliver(
+      GET_TRANSCRIPT_URL,
+      loadFixtureJson("browse/transcript-timed")
+    );
+    harness.deliver(PLAYER_URL, loadFixtureJson("player/framework-updates"));
+
+    harness.emitVideo({
+      at: 2000,
+      currentTime: 0,
+      duration: 185,
+      freshStart: true,
+      type: "play",
+    });
+
+    expect(harness.state().track?.videoId).toBe(SECOND_ID);
+    expect(harness.state().lyrics).toBeNull();
+  });
+
+  it("ignores a transcript whose request belonged to the previous track", () => {
+    const harness = open();
+    startSession(harness);
+    // The panel is opened for the canonical track, then the user skips.
+    harness.request(GET_TRANSCRIPT_URL, undefined, {
+      requestId: "transcript-1",
+    });
+    harness.deliver(PLAYER_URL, loadFixtureJson("player/framework-updates"));
+    harness.emitVideo({
+      at: 2000,
+      currentTime: 0,
+      duration: 185,
+      freshStart: true,
+      type: "play",
+    });
+    expect(harness.state().track?.videoId).toBe(SECOND_ID);
+
+    // The panel finally loads, for the track that is no longer playing.
+    harness.finish("transcript-1", loadFixtureJson("browse/transcript-timed"));
+
     expect(harness.state().lyrics).toBeNull();
   });
 });

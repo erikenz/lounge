@@ -6,7 +6,7 @@
  * factory for overlays, and the real stores (`configStore`, `core.store`) a
  * plugin context is built from.
  *
- * Registration is one list in one place: the four first-party plugins, in
+ * Registration is one list in one place: the nine first-party plugins, in
  * registration (dependency) order.
  *
  * The volume forwarder lives here too, because it is the seam the plugin-side
@@ -58,6 +58,7 @@ import playbackSpeed from "@lounge/plugin-playback-speed";
 import preciseVolume from "@lounge/plugin-precise-volume";
 import shortcuts from "@lounge/plugin-shortcuts";
 import skipClipboard from "@lounge/plugin-skip-clipboard";
+import syncedLyrics from "@lounge/plugin-synced-lyrics";
 import volumeStep from "@lounge/plugin-volume-step";
 import type { ConfigStore } from "@lounge/store";
 import { BrowserWindow, globalShortcut } from "electron";
@@ -75,14 +76,14 @@ import type { WebRequestLike } from "./request-block";
 import { createRequestBlocker } from "./request-block";
 import { dispatchSettingsCommand as applySettingsCommand } from "./settings-commands";
 import type { SettingsCommandTargets } from "./settings-commands";
-import { sendTransportCommand } from "./transport";
+import { isTransportTarget, sendTransportCommand } from "./transport";
 
 /**
  * First-party plugin definitions, in registration (dependency) order.
  *
  * The ids here are the single source of truth; the kit validates them (unique,
  * `/^[a-z0-9][a-z0-9._-]*$/i`) and refuses a dependency that is not registered
- * first. None of the eight depends on another.
+ * first. None of the nine depends on another.
  */
 export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   preciseVolume,
@@ -93,10 +94,9 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   adblocker,
   pictureInPicture,
   playbackSpeed,
+  syncedLyrics,
 ];
 
-/** Origin the music window loads; every overlay is a `data:` document instead. */
-const MUSIC_ORIGIN = "https://music.youtube.com";
 /** A smaller difference is the echo of what was just forwarded. */
 const VOLUME_FORWARD_EPSILON = 0.001;
 
@@ -167,16 +167,17 @@ const clampLevel = (value: number): number => {
 /**
  * Sends one `playback-command` to every live music window.
  *
- * Only the music page is targeted: an overlay is a `data:` document with no
- * `<video>` in it, so a command sent there would have nowhere to land. A window
- * destroyed mid-teardown is skipped, never thrown on.
+ * Only the music page is targeted ({@link isTransportTarget}): an overlay is a
+ * `data:` document with no `<video>` in it, so a command sent there would have
+ * nowhere to land. A window destroyed mid-teardown is skipped, never thrown on.
+ *
+ * Exported because the app's other command entry points (MPRIS, via
+ * `index.ts`) must reuse this exact delivery path rather than re-implement the
+ * targeting rule.
  */
-const sendPlaybackCommand = (command: PlaybackCommand): void => {
+export const sendPlaybackCommand = (command: PlaybackCommand): void => {
   for (const window of BrowserWindow.getAllWindows()) {
-    if (window.isDestroyed() || window.webContents.isDestroyed()) {
-      continue;
-    }
-    if (!window.webContents.getURL().startsWith(MUSIC_ORIGIN)) {
+    if (!isTransportTarget(window)) {
       continue;
     }
     try {
