@@ -27,11 +27,15 @@
 
 import type { LoungeStore } from "@lounge/core";
 import type {
+  LoungeChannels,
+  MainBridge,
   PlaybackCommand,
   PluginCommand,
   PluginState,
   SettingsCommand,
 } from "@lounge/ipc";
+import { SPEED_MAX, SPEED_MIN } from "@lounge/ipc";
+import adblocker from "@lounge/plugin-adblocker";
 import channelDefaults from "@lounge/plugin-channel-defaults";
 import {
   createOverlayWindowFactory,
@@ -44,15 +48,24 @@ import {
 import type {
   OverlayWindowLike,
   OverlayWindowOptions,
+  PanelCommandHandler,
   PluginContext,
   PluginDefinition,
   PluginRuntime,
+  TransportSeam,
 } from "@lounge/plugin-kit";
+import pictureInPicture, {
+  handlePanelCommand as pictureInPictureCommand,
+} from "@lounge/plugin-picture-in-picture";
+import playbackSpeed, {
+  handlePanelCommand as playbackSpeedCommand,
+} from "@lounge/plugin-playback-speed";
 import preciseVolume from "@lounge/plugin-precise-volume";
+import shortcuts from "@lounge/plugin-shortcuts";
 import skipClipboard from "@lounge/plugin-skip-clipboard";
 import volumeStep from "@lounge/plugin-volume-step";
 import type { ConfigStore } from "@lounge/store";
-import { BrowserWindow } from "electron";
+import { BrowserWindow, globalShortcut } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
@@ -63,22 +76,43 @@ import {
 import type { PanelCommandTargets } from "./panel-commands";
 import { PRELOAD_PATH } from "./paths";
 import { buildPluginState } from "./plugin-state";
+import type { WebRequestLike } from "./request-block";
+import { createRequestBlocker } from "./request-block";
 import { dispatchSettingsCommand as applySettingsCommand } from "./settings-commands";
 import type { SettingsCommandTargets } from "./settings-commands";
+import { sendTransportCommand } from "./transport";
 
 /**
  * First-party plugin definitions, in registration (dependency) order.
  *
  * The ids here are the single source of truth; the kit validates them (unique,
  * `/^[a-z0-9][a-z0-9._-]*$/i`) and refuses a dependency that is not registered
- * first. None of the four depends on another.
+ * first. None of the eight depends on another.
  */
 export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   preciseVolume,
   skipClipboard,
   channelDefaults,
   volumeStep,
+  shortcuts,
+  adblocker,
+  pictureInPicture,
+  playbackSpeed,
 ];
+
+/**
+ * Panel-command handlers for the Stage-5 plugins, which own their actions in
+ * their own packages.
+ *
+ * `panel-commands.ts` keeps the Stage-4 handlers; adding these here keeps that
+ * dispatcher free of a second import list and leaves the resolution rule in one
+ * place (the `targets.handler` lookup below).
+ */
+const stageFivePanelCommandHandlers: ReadonlyMap<string, PanelCommandHandler> =
+  new Map([
+    [pictureInPicture.id, pictureInPictureCommand],
+    [playbackSpeed.id, playbackSpeedCommand],
+  ]);
 
 /** Origin the music window loads; every overlay is a `data:` document instead. */
 const MUSIC_ORIGIN = "https://music.youtube.com";
@@ -150,15 +184,13 @@ const clampLevel = (value: number): number => {
 };
 
 /**
- * Sends one `playback-command`, the way `MainBridge.send` does it: a typed,
- * already-clamped payload straight to the music window's `webContents`.
+ * Sends one `playback-command` to every live music window.
  *
  * Only the music page is targeted: an overlay is a `data:` document with no
- * `<video>` in it, so a command sent there would have nowhere to land.
+ * `<video>` in it, so a command sent there would have nowhere to land. A window
+ * destroyed mid-teardown is skipped, never thrown on.
  */
-const sendVolumeCommand = (value: number): void => {
-  const command: PlaybackCommand = { type: "volume", value: clampLevel(value) };
-
+const sendPlaybackCommand = (command: PlaybackCommand): void => {
   for (const window of BrowserWindow.getAllWindows()) {
     if (window.isDestroyed() || window.webContents.isDestroyed()) {
       continue;
@@ -169,9 +201,13 @@ const sendVolumeCommand = (value: number): void => {
     try {
       window.webContents.send("playback-command", command);
     } catch (error: unknown) {
-      console.warn("[lounge-music] volume command rejected", error);
+      console.warn("[lounge-music] playback command rejected", error);
     }
   }
+};
+
+const sendVolumeCommand = (value: number): void => {
+  sendPlaybackCommand({ type: "volume", value: clampLevel(value) });
 };
 
 /**
@@ -197,11 +233,160 @@ export const attachVolumeForwarder = (
   });
 };
 
+/**
+ * The transport seam a plugin receives.
+ *
+ * No bridge (a runtime built without one, e.g. in tests) means no seam, so a
+ * component sees `ctx.transport === undefined` and degrades as documented.
+ */
+const createTransportSeam = (
+  bridge: MainBridge<LoungeChannels> | undefined
+): TransportSeam | undefined => {
+  if (bridge === undefined) {
+    return undefined;
+  }
+
+  return {
+    send: (action) => {
+      // Windows are looked up per call: the music window can be reopened, and an
+      // overlay closing must never leave this holding a destroyed one.
+      sendTransportCommand(bridge, BrowserWindow.getAllWindows(), action);
+    },
+  };
+};
+
+/** Smallest/largest rate the element accepts; the wire schema clamps too. */
+const clampRate = (rate: number): number => {
+  if (!Number.isFinite(rate)) {
+    return 1;
+  }
+  return Math.min(SPEED_MAX, Math.max(SPEED_MIN, rate));
+};
+
+/**
+ * The playback seam a plugin receives: absolute rate and picture-in-picture.
+ *
+ * Both are one `playback-command` to the music window, applied by the preload to
+ * the page's own `<video>` element — the same destination the volume forwarder
+ * writes to, and the same window filter. Fire-and-forget by contract: the page's
+ * answer (PiP can refuse without transient activation) is logged by the preload,
+ * not returned here.
+ */
+const createPlaybackSeam = (): NonNullable<PluginContext["playback"]> => ({
+  enterPip: () => {
+    sendPlaybackCommand({ type: "pip" });
+  },
+  setSpeed: (rate) => {
+    sendPlaybackCommand({ rate: clampRate(rate), type: "speed" });
+  },
+});
+
+/** The slice of Electron's `globalShortcut` the keys seam drives. */
+interface ShortcutRegistry {
+  readonly register: (accelerator: string, callback: () => void) => boolean;
+  readonly unregister: (accelerator: string) => void;
+}
+
+/** The app half of the `ctx.keys` seam, plus the bookkeeping teardown needs. */
+interface KeyboardShortcutHost {
+  /** A seam bound to one plugin, so its accelerators can be released. */
+  readonly forPlugin: (pluginId: string) => NonNullable<PluginContext["keys"]>;
+  /** Releases every accelerator one plugin registered. */
+  readonly release: (pluginId: string) => void;
+  /** Releases everything, for runtime shutdown. */
+  readonly dispose: () => void;
+}
+
+/**
+ * Tracks which plugin registered which accelerator, over Electron's registry.
+ *
+ * The tracking is what makes teardown honest: a disabled plugin's keys are
+ * released even if its own disposer missed one, and shutdown releases whatever
+ * is left. Registering an accelerator the desktop already holds (another app, or
+ * a second plugin here) is not an error — Electron answers `false`, which is
+ * logged instead of thrown.
+ */
+const createKeyboardShortcutHost = (
+  registry: ShortcutRegistry
+): KeyboardShortcutHost => {
+  const owned = new Map<string, Set<string>>();
+
+  const unregister = (accelerator: string): void => {
+    try {
+      registry.unregister(accelerator);
+    } catch (error: unknown) {
+      console.warn(
+        `[lounge-music] shortcut "${accelerator}" could not be released`,
+        error
+      );
+    }
+  };
+
+  const forPlugin = (pluginId: string): NonNullable<PluginContext["keys"]> => {
+    const accelerators = owned.get(pluginId) ?? new Set<string>();
+    owned.set(pluginId, accelerators);
+
+    return {
+      register: (accelerator, handler) => {
+        accelerators.add(accelerator);
+        try {
+          if (!registry.register(accelerator, handler)) {
+            console.warn(
+              `[lounge-music] shortcut "${accelerator}" is already taken or invalid`
+            );
+          }
+        } catch (error: unknown) {
+          console.warn(
+            `[lounge-music] shortcut "${accelerator}" could not be registered`,
+            error
+          );
+        }
+      },
+      unregister: (accelerator) => {
+        accelerators.delete(accelerator);
+        unregister(accelerator);
+      },
+    };
+  };
+
+  const release = (pluginId: string): void => {
+    const accelerators = owned.get(pluginId);
+    owned.delete(pluginId);
+    for (const accelerator of accelerators ?? []) {
+      unregister(accelerator);
+    }
+  };
+
+  return {
+    dispose: () => {
+      // Safe to iterate `owned` while releasing: each step deletes only the key
+      // the iterator is on.
+      for (const pluginId of owned.keys()) {
+        release(pluginId);
+      }
+    },
+    forPlugin,
+    release,
+  };
+};
+
 export interface MusicPluginRuntimeOptions {
   /** The app's config store; plugin config lives under `plugins[<id>]`. */
   readonly configStore: ConfigStore;
   /** `core.store`, the live playback state every plugin reads. */
   readonly stateStore: LoungeStore;
+  /**
+   * The main bridge, for the transport seam a plugin sees as `ctx.transport`.
+   *
+   * Optional because the runtime is also built in tests with no bridge; a
+   * context built without it simply has no `transport`.
+   */
+  readonly bridge?: MainBridge<LoungeChannels>;
+  /**
+   * The web-request filter of the session the music window uses, for the
+   * `ctx.requests` seam. Optional for the same reason as {@link bridge}.
+   */
+  readonly webRequest?: WebRequestLike;
 }
 
 /** The kit runtime plus the one seam only the app can provide. */
@@ -222,6 +407,15 @@ export const createMusicPluginRuntime = (
   options: MusicPluginRuntimeOptions
 ): MusicPluginRuntime => {
   const stopVolumeForwarder = attachVolumeForwarder(options.stateStore);
+  // The seams only the app can implement (stage 5). Built once, handed to every
+  // context: a plugin toggling one must not build a second listener or registry.
+  const shortcutsHost = createKeyboardShortcutHost(globalShortcut);
+  const playback = createPlaybackSeam();
+  const transport = createTransportSeam(options.bridge);
+  const requests =
+    options.webRequest === undefined
+      ? undefined
+      : createRequestBlocker({ webRequest: options.webRequest });
 
   const registry = createPluginRegistry();
   for (const definition of firstPartyPluginDefinitions) {
@@ -242,7 +436,14 @@ export const createMusicPluginRuntime = (
     // `ctx.overlay` goes through the window factory above. The wrapper only
     // remembers what it built.
     ctxFactory: (definition, deps) => {
-      const ctx = createPluginContext(definition, deps);
+      const ctx = createPluginContext(definition, {
+        ...deps,
+        // Bound to THIS plugin: the host tracks its accelerators per plugin id.
+        keys: shortcutsHost.forPlugin(definition.id),
+        playback,
+        requests,
+        transport,
+      });
       contexts.set(definition.id, ctx);
       return ctx;
     },
@@ -254,14 +455,21 @@ export const createMusicPluginRuntime = (
   const targets: PanelCommandTargets = {
     context: (pluginId) => contexts.get(pluginId),
     definition: (pluginId) => definitions.get(pluginId),
-    handler: (pluginId) => panelCommandHandlers.get(pluginId),
+    handler: (pluginId) =>
+      panelCommandHandlers.get(pluginId) ??
+      stageFivePanelCommandHandlers.get(pluginId),
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
 
   const settingsTargets: SettingsCommandTargets = {
     context: (pluginId) => contexts.get(pluginId),
     definition: (pluginId) => definitions.get(pluginId),
-    disable: (pluginId) => runtime.disable(pluginId),
+    disable: (pluginId) => {
+      runtime.disable(pluginId);
+      // Backstop only: the plugin's own disposer already released its keys, but a
+      // global accelerator must not survive its plugin even if it did not.
+      shortcutsHost.release(pluginId);
+    },
     enable: (pluginId) => runtime.enable(pluginId),
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
@@ -277,10 +485,20 @@ export const createMusicPluginRuntime = (
         definitions: firstPartyPluginDefinitions,
         enabled: runtime.enabled(),
       }),
-    // The forwarder outlives individual plugins, so it is stopped with the
-    // runtime rather than with a plugin disposer.
+    // The forwarder and the two seams outlive individual plugins, so they are
+    // stopped with the runtime rather than with a plugin disposer.
     dispose: () => {
       stopVolumeForwarder();
+      try {
+        requests?.dispose();
+      } catch (error: unknown) {
+        console.warn("[lounge-music] request blocker dispose failed", error);
+      }
+      try {
+        shortcutsHost.dispose();
+      } catch (error: unknown) {
+        console.warn("[lounge-music] shortcut dispose failed", error);
+      }
       runtime.dispose();
     },
   };

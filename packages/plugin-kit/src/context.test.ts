@@ -1,7 +1,8 @@
 import { createLoungeStore } from "@lounge/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPluginContext } from "./context";
+import type { PluginContextDeps } from "./context";
 import { PluginKitError } from "./errors";
 import { createOverlayService } from "./overlay";
 import { createFakeOverlayFactory } from "./test-support/fake-overlay";
@@ -42,7 +43,8 @@ const codeOf = (run: () => void): string | undefined => {
 };
 
 const setup = async (
-  definition: Omit<PluginDefinition, "name"> & { name?: string }
+  definition: Omit<PluginDefinition, "name"> & { name?: string },
+  seams: Pick<PluginContextDeps, "requests" | "transport"> = {}
 ) => {
   const temp = await createTempConfigStore();
   stores.push(temp);
@@ -50,6 +52,7 @@ const setup = async (
     configStore: temp.store,
     overlays: createOverlayService(createFakeOverlayFactory().factory),
     stateStore: createLoungeStore(),
+    ...seams,
   };
   const ctx = createPluginContext({ name: definition.id, ...definition }, deps);
   return { ctx, deps, store: temp.store };
@@ -131,5 +134,38 @@ describe("plugin context config", () => {
 
     expect(ctx.stateStore).toBe(deps.stateStore);
     expect(ctx.configStore).toBe(store);
+  });
+});
+
+describe("plugin context seams", () => {
+  it("leaves both optional seams absent when the host provides none", async () => {
+    const { ctx } = await setup({ id: "demo" });
+
+    expect(ctx.transport).toBeUndefined();
+    expect(ctx.requests).toBeUndefined();
+    expect("transport" in ctx).toBe(false);
+    expect("requests" in ctx).toBe(false);
+  });
+
+  it("forwards the transport seam unchanged", async () => {
+    const transport = { send: vi.fn() };
+    const { ctx } = await setup({ id: "demo" }, { transport });
+
+    ctx.transport?.send("next");
+
+    expect(ctx.transport).toBe(transport);
+    expect(transport.send).toHaveBeenCalledWith("next");
+    expect(ctx.requests).toBeUndefined();
+  });
+
+  it("forwards the request-blocking seam unchanged", async () => {
+    const requests = { block: vi.fn(), unblock: vi.fn() };
+    const { ctx } = await setup({ id: "demo" }, { requests });
+
+    ctx.requests?.block("*://*.youtube.com/pagead/*");
+
+    expect(ctx.requests).toBe(requests);
+    expect(requests.block).toHaveBeenCalledWith("*://*.youtube.com/pagead/*");
+    expect(ctx.transport).toBeUndefined();
   });
 });

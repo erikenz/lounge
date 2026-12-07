@@ -20,8 +20,11 @@ export type {
   PluginDefinition,
   PluginDisposer,
   PluginOverlaySetup,
+  RequestBlockSeam,
   SettingsDescriptor,
   SettingsField,
+  TransportAction,
+  TransportSeam,
 } from "./types";
 
 export { describeSettings } from "./settings";

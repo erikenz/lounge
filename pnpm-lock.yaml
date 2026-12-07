@@ -212,15 +212,27 @@ importers:
       '@lounge/ipc':
         specifier: workspace:*
         version: link:../../packages/ipc
+      '@lounge/plugin-adblocker':
+        specifier: workspace:*
+        version: link:../../plugins/adblocker
       '@lounge/plugin-channel-defaults':
         specifier: workspace:*
         version: link:../../plugins/channel-defaults
       '@lounge/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
+      '@lounge/plugin-picture-in-picture':
+        specifier: workspace:*
+        version: link:../../plugins/picture-in-picture
+      '@lounge/plugin-playback-speed':
+        specifier: workspace:*
+        version: link:../../plugins/playback-speed
       '@lounge/plugin-precise-volume':
         specifier: workspace:*
         version: link:../../plugins/precise-volume
+      '@lounge/plugin-shortcuts':
+        specifier: workspace:*
+        version: link:../../plugins/shortcuts
       '@lounge/plugin-skip-clipboard':
         specifier: workspace:*
         version: link:../../plugins/skip-clipboard
@@ -297,6 +309,25 @@ importers:
         specifier: ^24.19.4
         version: 24.19.4
 
+  plugins/adblocker:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
   plugins/channel-defaults:
     dependencies:
       '@lounge/core':
@@ -316,7 +347,64 @@ importers:
         specifier: ^24.19.4
         version: 24.19.4
 
+  plugins/picture-in-picture:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/playback-speed:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
   plugins/precise-volume:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/shortcuts:
     dependencies:
       '@lounge/core':
         specifier: workspace:*

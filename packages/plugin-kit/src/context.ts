@@ -13,7 +13,15 @@ import type { ConfigStore, JsonValue } from "@lounge/store";
 
 import { PluginKitError } from "./errors";
 import type { OverlayService } from "./overlay";
-import type { ComponentConfig, PluginContext, PluginDefinition } from "./types";
+import type {
+  ComponentConfig,
+  KeyRegistrationSeam,
+  PlaybackSeam,
+  PluginContext,
+  PluginDefinition,
+  RequestBlockSeam,
+  TransportSeam,
+} from "./types";
 
 const FORBIDDEN_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -136,6 +144,35 @@ export interface PluginContextDeps {
   readonly stateStore: LoungeStore;
   readonly configStore: ConfigStore;
   readonly overlays: OverlayService;
+  /**
+   * App-provided transport seam, forwarded to every context unchanged.
+   *
+   * Optional, and the kit never implements it: sending a transport action means
+   * a main bridge and a window's `webContents`, neither of which this package is
+   * allowed to know about. A host without one builds contexts without it.
+   */
+  readonly transport?: TransportSeam;
+  /**
+   * App-provided request-blocking seam, forwarded to every context unchanged.
+   *
+   * Optional for the same reason: the filter is `session.webRequest`, which is
+   * Electron's, not the kit's.
+   */
+  readonly requests?: RequestBlockSeam;
+  /**
+   * App-provided keyboard-shortcut seam, forwarded to every context unchanged.
+   *
+   * Optional, and the kit never implements it: a global accelerator registry is
+   * the app's (Electron's `globalShortcut`), not the kit's.
+   */
+  readonly keys?: KeyRegistrationSeam;
+  /**
+   * App-provided playback-control seam, forwarded to every context unchanged.
+   *
+   * Optional for the same reason: applying a rate or asking for picture-in-picture
+   * means a `webContents` and a `<video>` element, neither of which belongs here.
+   */
+  readonly playback?: PlaybackSeam;
 }
 
 /**
@@ -156,7 +193,15 @@ export type PluginContextFactory = (
 ) => PluginContext;
 
 export const createPluginContext: PluginContextFactory = (definition, deps) => {
-  const { configStore, overlays, stateStore } = deps;
+  const {
+    configStore,
+    keys,
+    overlays,
+    playback,
+    requests,
+    stateStore,
+    transport,
+  } = deps;
   const pluginId = definition.id;
 
   const get = <T = JsonValue>(path: string): T | undefined => {
@@ -180,11 +225,35 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
     );
   };
 
+  /**
+   * A missing seam stays a MISSING property rather than a present `undefined`, so
+   * a plugin cannot tell "no transport" from "a transport that is broken".
+   */
+  const seams: {
+    keys?: KeyRegistrationSeam;
+    playback?: PlaybackSeam;
+    requests?: RequestBlockSeam;
+    transport?: TransportSeam;
+  } = {};
+  if (keys !== undefined) {
+    seams.keys = keys;
+  }
+  if (playback !== undefined) {
+    seams.playback = playback;
+  }
+  if (requests !== undefined) {
+    seams.requests = requests;
+  }
+  if (transport !== undefined) {
+    seams.transport = transport;
+  }
+
   return {
     configStore,
     get,
     overlay: (name, options) => overlays.create(pluginId, name, options),
     set,
     stateStore,
+    ...seams,
   };
 };

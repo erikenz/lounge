@@ -14,6 +14,7 @@ import {
   pluginStateSchema,
   settingsCommandSchema,
   stateSnapshotSchema,
+  transportCommandSchema,
   videoEventSchema,
   videoHealthSchema,
 } from "../schemas";
@@ -71,12 +72,13 @@ describe("defineChannels", () => {
 });
 
 describe("loungeChannels", () => {
-  it("defines exactly the stage-2 channel set", () => {
+  it("defines exactly the stage-5 channel set", () => {
     expect(Object.keys(loungeChannels)).toEqual([
       "video-event",
       "video-health",
       "state-snapshot",
       "playback-command",
+      "transport-command",
       "plugin-command",
       "settings-command",
       "plugin-state",
@@ -89,6 +91,12 @@ describe("loungeChannels", () => {
       playbackCommandSchema
     );
     expect(loungeChannels["playback-command"].direction).toBe("main->renderer");
+    expect(loungeChannels["transport-command"].payload).toBe(
+      transportCommandSchema
+    );
+    expect(loungeChannels["transport-command"].direction).toBe(
+      "main->renderer"
+    );
     expect(loungeChannels["plugin-command"].payload).toBe(pluginCommandSchema);
     expect(loungeChannels["plugin-command"].direction).toBe("renderer->main");
     expect(loungeChannels["settings-command"].payload).toBe(
@@ -108,6 +116,10 @@ describe("playback commands", () => {
       { type: "volume", value: 0.35 },
       { seconds: 0, type: "seek" },
       { seconds: 254.5, type: "seek" },
+      { rate: 0.25, type: "speed" },
+      { rate: 1, type: "speed" },
+      { rate: 4, type: "speed" },
+      { type: "pip" },
       { type: "next" },
       { type: "previous" },
     ];
@@ -130,6 +142,24 @@ describe("playback commands", () => {
     ).toBe(false);
   });
 
+  it("rejects a playback rate outside [0.25, 4]", () => {
+    for (const rate of [
+      0.24,
+      4.01,
+      0,
+      -1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
+      expect(
+        playbackCommandSchema.safeParse({ rate, type: "speed" }).success
+      ).toBe(false);
+    }
+    expect(playbackCommandSchema.safeParse({ type: "speed" }).success).toBe(
+      false
+    );
+  });
+
   it("rejects a negative seek position", () => {
     expect(
       playbackCommandSchema.safeParse({ seconds: -1, type: "seek" }).success
@@ -147,6 +177,29 @@ describe("playback commands", () => {
     expect(
       playbackCommandSchema.safeParse({ type: "next", seconds: 1 }).success
     ).toBe(false);
+    expect(
+      playbackCommandSchema.safeParse({ type: "pip", rate: 2 }).success
+    ).toBe(false);
+  });
+});
+
+describe("transport commands", () => {
+  it("accepts exactly the four transport actions", () => {
+    for (const action of ["play", "pause", "next", "previous"]) {
+      expect(transportCommandSchema.safeParse({ action }).success).toBe(true);
+    }
+  });
+
+  it("rejects an unknown action and an extra field", () => {
+    for (const command of [
+      { action: "previoustrack" },
+      { action: "nexttrack" },
+      { action: "seek" },
+      {},
+      { action: "play", extra: true },
+    ]) {
+      expect(transportCommandSchema.safeParse(command).success).toBe(false);
+    }
   });
 });
 

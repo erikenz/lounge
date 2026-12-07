@@ -7,6 +7,7 @@ import {
   pluginStateSchema,
   settingsCommandSchema,
   stateSnapshotSchema,
+  transportCommandSchema,
   videoEventSchema,
   videoHealthSchema,
 } from "./schemas";
@@ -112,7 +113,10 @@ export const defineChannels = <
  * renderer; it carries the whole state object rather than a delta so a late
  * subscriber converges on the first message it receives. `playback-command` is
  * the return trip for the renderer's own `<video>` element: a transport request
- * from main, applied by the hook without touching the page's UI. `plugin-command`
+ * from main, applied by the hook without touching the page's UI. `transport-command`
+ * is the same return trip through the page's own media session instead of the
+ * element: play/pause/next/previous land on the handler YouTube Music already
+ * registered, so the page moves itself. `plugin-command`
  * is the same return trip for plugin overlay panels: a panel asks main to act on
  * its plugin, and the plugin's own handler decides what that means.
  *
@@ -141,6 +145,11 @@ export const loungeChannels = defineChannels([
     channel: "playback-command",
     direction: "main->renderer",
     payload: playbackCommandSchema,
+  },
+  {
+    channel: "transport-command",
+    direction: "main->renderer",
+    payload: transportCommandSchema,
   },
   {
     channel: "plugin-command",

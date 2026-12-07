@@ -1,8 +1,9 @@
 import { createPreloadApi, loungeChannels } from "@lounge/ipc";
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 import type { LoungeMusicApi } from "../shared/api";
 import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
+import { installPageTransport, requestTransportAction } from "./media-session";
 import { startVideoHook } from "./video-hook";
 
 /**
@@ -30,6 +31,17 @@ contextBridge.exposeInMainWorld("lounge", api);
 const isOverlayWindow = process.argv.includes(OVERLAY_WINDOW_ARGUMENT);
 
 if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
+  // Before the page's own scripts run: the transport capture has to exist in the
+  // page's world first, because the handlers it remembers are the page's.
+  try {
+    installPageTransport({
+      execute: (source) => webFrame.executeJavaScript(source),
+      warn: (message) => console.warn(`[lounge-music] ${message}`),
+    });
+  } catch {
+    // A page we cannot reach has no transport; the hook reports that per call.
+  }
+
   try {
     startVideoHook({
       document,
@@ -47,6 +59,17 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
         api.subscribe("playback-command", handler, (failure) => {
           console.warn(
             "[lounge-music] playback command rejected",
+            failure.code,
+            failure.message
+          );
+        }),
+      // Play/pause/next/previous go to the page's own media-session handlers, so
+      // the page moves itself instead of the app driving its UI.
+      requestTransport: (action) => requestTransportAction(document, action),
+      subscribeTransport: (handler) =>
+        api.subscribe("transport-command", handler, (failure) => {
+          console.warn(
+            "[lounge-music] transport command rejected",
             failure.code,
             failure.message
           );

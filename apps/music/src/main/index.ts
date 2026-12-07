@@ -571,10 +571,14 @@ const bootstrap = async (): Promise<void> => {
     await loadInWindow(mainWindow, MUSIC_URL);
 
     // Plugins come up last: an enabled component reads live state and may open
-    // an overlay, so the core and the page must already exist.
+    // an overlay, so the core and the page must already exist. The bridge and the
+    // music window's own web-request filter are the app halves of the two
+    // optional plugin seams (`ctx.transport`, `ctx.requests`).
     const runtime = createMusicPluginRuntime({
+      bridge,
       configStore,
       stateStore: core.store,
+      webRequest: mainWindow.webContents.session.webRequest,
     });
     pluginRuntime = runtime;
     await enablePersistedPlugins(runtime, configStore);

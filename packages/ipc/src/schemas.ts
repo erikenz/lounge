@@ -96,23 +96,66 @@ export const playbackSchema = z.strictObject({
 export type Playback = z.infer<typeof playbackSchema>;
 
 /**
+ * Playback rates `HTMLMediaElement.playbackRate` accepts: the element clamps
+ * outside this range on its own, so the wire refuses it instead.
+ */
+export const SPEED_MIN = 0.25;
+export const SPEED_MAX = 4;
+
+/**
  * A transport command the main process pushes at the renderer's `<video>`
  * element.
  *
  * Every member carries absolute values (`volume` is the element's own 0..1
- * level, `seconds` is a position from the start), so the renderer needs no
- * extra state to apply one. `next` / `previous` belong to the contract before
- * the transport that can serve them exists: the element has no such controls,
- * and this app never scrapes YouTube's UI.
+ * level, `rate` an absolute playback rate, `seconds` a position from the
+ * start), so the renderer needs no extra state to apply one. `pip` asks for
+ * picture-in-picture, which only the element itself can request. `next` /
+ * `previous` are served by the media-session passthrough in the preload hook,
+ * never by driving YouTube's UI: the element has no such controls and this app
+ * does not scrape the page.
  */
 export const playbackCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("volume"), value: levelSchema }),
   z.strictObject({ seconds: secondsSchema, type: z.literal("seek") }),
+  z.strictObject({
+    rate: z.number().min(SPEED_MIN).max(SPEED_MAX),
+    type: z.literal("speed"),
+  }),
+  z.strictObject({ type: z.literal("pip") }),
   z.strictObject({ type: z.literal("next") }),
   z.strictObject({ type: z.literal("previous") }),
 ]);
 
 export type PlaybackCommand = z.infer<typeof playbackCommandSchema>;
+
+/**
+ * The media-session actions the app treats as transport.
+ *
+ * Deliberately smaller than the `MediaSession` action list: these four are the
+ * ones a player both exposes (play/pause) and can move through (next/previous)
+ * without the app touching the page's UI.
+ */
+export const transportActionSchema = z.enum([
+  "play",
+  "pause",
+  "next",
+  "previous",
+]);
+
+export type TransportAction = z.infer<typeof transportActionSchema>;
+
+/**
+ * A transport command from the main process, carried on its own channel.
+ *
+ * Kept separate from {@link playbackCommandSchema} because it is not applied to
+ * the `<video>` element: the preload hands it to the media-session handler the
+ * page registered for that action, so the page performs the move itself.
+ */
+export const transportCommandSchema = z.strictObject({
+  action: transportActionSchema,
+});
+
+export type TransportCommand = z.infer<typeof transportCommandSchema>;
 
 /**
  * One command a plugin's overlay panel sends to the main process.

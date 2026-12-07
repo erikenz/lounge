@@ -10,15 +10,28 @@
  * loaded at play time: a fresh start immediately probes `duration` and otherwise
  * arms a one-shot `durationchange` listener.
  *
- * The same hook is the write path: `main->renderer` playback commands arrive via
- * an injected subscription and are applied to the hooked element's standard
- * `volume` / `currentTime` properties ({@link applyPlaybackCommand}).
+ * The same hook is the write path, in two shapes:
+ *
+ * - `main->renderer` playback commands are applied to the hooked element's
+ *   standard `volume` / `currentTime` / `playbackRate` properties and PiP method
+ *   ({@link applyPlaybackCommand});
+ * - `main->renderer` transport commands go to the media-session handlers the page
+ *   itself registered, so next/previous work without this app touching YouTube's
+ *   UI ({@link applyTransportCommand}). The wrap that records those handlers is
+ *   installed here, before the page's own player code runs.
  */
 
-import type { PlaybackCommand, VideoEvent, VideoHealth } from "@lounge/ipc";
+import type {
+  PlaybackCommand,
+  TransportCommand,
+  VideoEvent,
+  VideoHealth,
+} from "@lounge/ipc";
 
+import type { MediaSessionActionName } from "./media-session";
 import type { PlaybackCommandWarn } from "./playback-command";
 import { applyPlaybackCommand } from "./playback-command";
+import { applyTransportCommand } from "./transport";
 
 /** YTM is a SPA: re-poll for the element and for URL changes. */
 const POLL_INTERVAL_MS = 500;
@@ -45,6 +58,24 @@ export interface VideoHookOptions {
    */
   readonly subscribeCommands?: (
     handler: (command: PlaybackCommand) => void
+  ) => () => void;
+  /**
+   * Asks the page's own media session for one action, when the preload installed
+   * the capture in the page's world.
+   *
+   * Injected like `subscribeCommands` so the hook keeps its single dependency
+   * (the page's standard objects) and the preload stays the only place that owns
+   * the crossing into the main world. Omitted simply means "no transport".
+   */
+  readonly requestTransport?: (action: MediaSessionActionName) => boolean;
+  /**
+   * Subscribes to `main->renderer` transport commands and returns a disposer.
+   *
+   * Same path as `subscribeCommands`, a different channel: these are served by
+   * the page's media session rather than by the element's properties.
+   */
+  readonly subscribeTransport?: (
+    handler: (command: TransportCommand) => void
   ) => () => void;
   /** Sink for commands that cannot be applied; defaults to `console.warn`. */
   readonly warn?: PlaybackCommandWarn;
@@ -94,6 +125,7 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let unsubscribeCommands: (() => void) | undefined;
+  let unsubscribeTransport: (() => void) | undefined;
 
   const warn: PlaybackCommandWarn =
     options.warn ??
@@ -328,11 +360,40 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
     }
   };
 
+  /**
+   * Whether the page can serve a transport action, asked per command.
+   *
+   * Best-effort by construction: a handler the page registered before the capture
+   * existed cannot be read back, so the answer is whatever the page has recorded
+   * right now.
+   */
+  const requestTransport =
+    options.requestTransport === undefined ? null : options.requestTransport;
+
   if (options.subscribeCommands) {
     try {
       unsubscribeCommands = options.subscribeCommands(applyCommand);
     } catch {
       // A missing bridge must not break the page.
+    }
+  }
+
+  if (options.subscribeTransport) {
+    try {
+      unsubscribeTransport = options.subscribeTransport((command) => {
+        try {
+          applyTransportCommand(
+            command,
+            { page: requestTransport, video: attachedElement },
+            warn
+          );
+        } catch {
+          warn(`could not apply "${command.action}" transport command`);
+        }
+      });
+    } catch {
+      // Same contract as the playback subscription: a missing bridge is not a
+      // reason to break the page.
     }
   }
 
@@ -346,12 +407,15 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
         clearInterval(timer);
         timer = undefined;
       }
-      try {
-        unsubscribeCommands?.();
-      } catch {
-        // Same contract as every other exit path: never throw out of the hook.
+      for (const unsubscribe of [unsubscribeCommands, unsubscribeTransport]) {
+        try {
+          unsubscribe?.();
+        } catch {
+          // Same contract as every other exit path: never throw out of the hook.
+        }
       }
       unsubscribeCommands = undefined;
+      unsubscribeTransport = undefined;
       detach("stopped");
     },
   };

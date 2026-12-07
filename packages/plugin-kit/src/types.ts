@@ -113,6 +113,74 @@ export interface PluginDefinition {
   readonly dependencies?: readonly string[];
 }
 
+/**
+ * One transport action a plugin may ask the app to perform.
+ *
+ * The set is small on purpose: these four are what a player can do without the
+ * app touching the page's UI.
+ */
+export type TransportAction = "play" | "pause" | "next" | "previous";
+
+/**
+ * Optional app-provided transport seam (extension beyond §3.6).
+ *
+ * The app owns the implementation — a command crosses the main bridge to the
+ * music window, where the page's own media-session handlers perform it — and a
+ * plugin only says which action it wants. `send` is fire-and-forget: there is no
+ * answer, and an action the page has no handler for simply does nothing.
+ */
+export interface TransportSeam {
+  send: (action: TransportAction) => void;
+}
+
+/**
+ * Optional app-provided request-blocking seam (extension beyond §3.6).
+ *
+ * Implemented by the app with Electron's `session.webRequest`, so a plugin never
+ * imports Electron and never sees a URL. `urlPattern` is an Electron URL-pattern
+ * string, e.g. `"*://*.youtube.com/pagead/*"`; blocking is a set membership
+ * operation, so blocking the same pattern twice is not an error and unblocking
+ * an unknown pattern is a no-op.
+ */
+export interface RequestBlockSeam {
+  block: (urlPattern: string) => void;
+  unblock: (urlPattern: string) => void;
+}
+
+/**
+ * Optional app-provided keyboard-shortcut seam (extension beyond §3.6).
+ *
+ * The app owns the implementation (Electron's `globalShortcut`, in practice), so
+ * a plugin never imports Electron and never learns whether an accelerator even
+ * exists on the current desktop. `accelerator` is an Electron accelerator string
+ * such as `"MediaPlayPause"` or `"CommandOrControl+Alt+P"`.
+ *
+ * `register` replaces a handler the same plugin already put on that accelerator
+ * and is a no-op otherwise; `unregister` releases it and is not an error for an
+ * accelerator this plugin never registered. The app keeps the bookkeeping: a
+ * plugin releasing an accelerator must not take another plugin's binding down.
+ */
+export interface KeyRegistrationSeam {
+  register: (accelerator: string, handler: () => void) => void;
+  unregister: (accelerator: string) => void;
+}
+
+/**
+ * Optional app-provided playback-control seam (extension beyond §3.6).
+ *
+ * Both calls are fire-and-forget, like {@link TransportSeam.send}: the request
+ * crosses the main bridge to the music window's `<video>` element, and there is
+ * no answer. That is why a page-side refusal (picture-in-picture needs transient
+ * user activation) is reported in the app log, not to the caller — a plugin must
+ * not promise its panel more than it can observe.
+ */
+export interface PlaybackSeam {
+  /** Sets the element's absolute playback rate; the app clamps it to 0.25..4. */
+  setSpeed: (rate: number) => void;
+  /** Asks the element for picture-in-picture. */
+  enterPip: () => void;
+}
+
 /** What every plugin receives. */
 export interface PluginContext {
   /** Read a plugin-scoped config value (`"theme"`, `"editor.fontSize"`). */
@@ -123,4 +191,34 @@ export interface PluginContext {
   overlay: (name: string, options: OverlayOptions) => OverlayHandle;
   readonly stateStore: LoungeStore;
   readonly configStore: ConfigStore;
+  /**
+   * Transport seam, when the host app provides one.
+   *
+   * Optional by contract: a component must work without it (skip its transport
+   * button, log once, whatever it prefers) because a bare `@lounge/plugin-kit`
+   * host — and every unit test — builds contexts with no transport.
+   */
+  readonly transport?: TransportSeam;
+  /**
+   * Request-blocking seam, when the host app provides one.
+   *
+   * Optional for the same reason as {@link PluginContext.transport}: a plugin
+   * must degrade gracefully when its context has no web-request filter.
+   */
+  readonly requests?: RequestBlockSeam;
+  /**
+   * Keyboard-shortcut seam, when the host app provides one.
+   *
+   * Optional for the same reason as {@link PluginContext.transport}: a bare kit
+   * host has no registry of global accelerators, so a component must skip its
+   * bindings (and say so in its panel) instead of assuming one.
+   */
+  readonly keys?: KeyRegistrationSeam;
+  /**
+   * Playback-control seam, when the host app provides one.
+   *
+   * Optional for the same reason: a context built in a test or by a bare kit host
+   * has no music window to send a `playback-command` to.
+   */
+  readonly playback?: PlaybackSeam;
 }

@@ -15,9 +15,13 @@
   "dependencies": {
     "@lounge/core": "workspace:*",
     "@lounge/ipc": "workspace:*",
+    "@lounge/plugin-adblocker": "workspace:*",
     "@lounge/plugin-channel-defaults": "workspace:*",
     "@lounge/plugin-kit": "workspace:*",
+    "@lounge/plugin-picture-in-picture": "workspace:*",
+    "@lounge/plugin-playback-speed": "workspace:*",
     "@lounge/plugin-precise-volume": "workspace:*",
+    "@lounge/plugin-shortcuts": "workspace:*",
     "@lounge/plugin-skip-clipboard": "workspace:*",
     "@lounge/plugin-volume-step": "workspace:*",
     "@lounge/store": "workspace:*"

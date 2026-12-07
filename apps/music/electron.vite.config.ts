@@ -33,6 +33,10 @@ export default defineConfig({
           "@lounge/plugin-skip-clipboard",
           "@lounge/plugin-channel-defaults",
           "@lounge/plugin-volume-step",
+          "@lounge/plugin-shortcuts",
+          "@lounge/plugin-adblocker",
+          "@lounge/plugin-picture-in-picture",
+          "@lounge/plugin-playback-speed",
         ],
       },
       rolldownOptions: {

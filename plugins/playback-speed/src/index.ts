@@ -1,0 +1,129 @@
+/**
+ * `playback-speed`: a preset panel plus a default rate applied per track.
+ *
+ * The component re-applies the configured default on every track start, which is
+ * what makes it a default rather than a one-off: YouTube resets the element's
+ * rate as it initialises a new track. The rate this plugin last applied is
+ * remembered in config, so a preset chosen in the panel is not re-sent on the next
+ * start and a start whose rate already matches sends nothing at all.
+ */
+import type {
+  PluginContext,
+  PluginDefinition,
+  PluginDisposer,
+} from "@lounge/plugin-kit";
+import { z } from "zod";
+
+import { renderSpeedPanelHtml } from "./panel";
+import {
+  APPLIED_RATE_PATH,
+  DEFAULT_RATE,
+  DEFAULT_RATE_PATH,
+  MAX_RATE,
+  MIN_RATE,
+  RATE_STEP,
+  readAppliedRate,
+  readDefaultRate,
+  rememberAppliedRate,
+} from "./speed";
+
+const PANEL_WIDTH = 280;
+const PANEL_HEIGHT = 130;
+/** Two rates closer than this are the same rate: the wire carries doubles. */
+const RATE_EPSILON = 0.001;
+
+const component = (ctx: PluginContext): PluginDisposer | undefined => {
+  const { playback } = ctx;
+
+  if (playback === undefined) {
+    console.warn("[playback-speed] host has no playback seam; no rate applied");
+    return;
+  }
+
+  /**
+   * Sends one rate unless it is already in place.
+   *
+   * The applied rate is read from config on every call, never shadowed here: the
+   * panel's command handler writes it too, and a local copy would miss a preset
+   * chosen while this track was playing — the next track start would then think
+   * the old rate was still on the element.
+   *
+   * `force` is for enable: the remembered rate describes what this plugin sent in
+   * a previous session, while the page starts at 1x, so the first send must
+   * happen regardless.
+   */
+  const apply = (rate: number, force: boolean): void => {
+    const applied = readAppliedRate(ctx);
+    if (
+      !force &&
+      applied !== undefined &&
+      Math.abs(applied - rate) < RATE_EPSILON
+    ) {
+      return;
+    }
+    rememberAppliedRate(ctx, rate);
+    playback.setSpeed(rate);
+  };
+
+  const initial = ctx.stateStore.get().track;
+  let lastVideoId = initial?.videoId ?? null;
+
+  apply(readDefaultRate(ctx), true);
+
+  return ctx.stateStore.subscribe((state) => {
+    const videoId = state.track?.videoId ?? null;
+    if (videoId === null || videoId === lastVideoId) {
+      return;
+    }
+    lastVideoId = videoId;
+    apply(readDefaultRate(ctx), false);
+  });
+};
+
+const overlay = (ctx: PluginContext): Promise<void> => {
+  ctx.overlay("panel", {
+    height: PANEL_HEIGHT,
+    html: renderSpeedPanelHtml({
+      applied: readAppliedRate(ctx),
+      defaultRate: readDefaultRate(ctx),
+      playbackAvailable: ctx.playback !== undefined,
+    }),
+    width: PANEL_WIDTH,
+  });
+  return Promise.resolve();
+};
+
+const plugin: PluginDefinition = {
+  component,
+  config: {
+    schema: z.object({
+      [APPLIED_RATE_PATH]: z.number().min(MIN_RATE).max(MAX_RATE).optional(),
+      [DEFAULT_RATE_PATH]: z
+        .number()
+        .min(MIN_RATE)
+        .max(MAX_RATE)
+        .default(DEFAULT_RATE),
+    }),
+  },
+  description: "Sets playback speed from presets and on every track start.",
+  id: "playback-speed",
+  name: "Playback speed",
+  overlay,
+  settings: {
+    fields: [
+      {
+        key: DEFAULT_RATE_PATH,
+        label: "Default playback speed",
+        max: MAX_RATE,
+        min: MIN_RATE,
+        step: RATE_STEP,
+        type: "number",
+      },
+    ],
+  },
+};
+
+export default plugin;
+
+// The panel's only action: the app hands one panel command to this handler.
+export { handlePanelCommand, SET_SPEED_ACTION } from "./commands";

@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlaybackCommandTarget } from "./playback-command";
 import { applyPlaybackCommand } from "./playback-command";
 
-/** A video element stand-in: just the three standard properties we touch. */
+/** A video element stand-in: just the standard properties we touch. */
 const fakeVideo = (
   overrides: Partial<PlaybackCommandTarget> = {}
 ): PlaybackCommandTarget => ({
   currentTime: 12,
   duration: 254,
+  playbackRate: 1,
   volume: 0.5,
   ...overrides,
 });
@@ -70,7 +71,64 @@ describe("applyPlaybackCommand", () => {
     expect(live.currentTime).toBe(0);
   });
 
-  it("does not simulate next/previous and reports the limitation", () => {
+  it("sets the standard playbackRate property and clamps it", () => {
+    const video = fakeVideo();
+    const warn = createWarn();
+
+    applyPlaybackCommand(video, { rate: 1.5, type: "speed" }, warn);
+    expect(video.playbackRate).toBe(1.5);
+
+    applyPlaybackCommand(video, { rate: 0.25, type: "speed" }, warn);
+    expect(video.playbackRate).toBe(0.25);
+
+    applyPlaybackCommand(video, { rate: 4, type: "speed" }, warn);
+    expect(video.playbackRate).toBe(4);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("clamps a playback rate a malformed payload could still smuggle in", () => {
+    const video = fakeVideo();
+
+    applyPlaybackCommand(
+      video,
+      { rate: Number.POSITIVE_INFINITY, type: "speed" },
+      createWarn()
+    );
+    expect(video.playbackRate).toBe(0.25);
+  });
+
+  it("requests picture-in-picture on the element itself", () => {
+    const requestPictureInPicture = vi.fn(() => Promise.resolve({}));
+    const video = fakeVideo({ requestPictureInPicture });
+    const warn = createWarn();
+
+    applyPlaybackCommand(video, { type: "pip" }, warn);
+
+    expect(requestPictureInPicture).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("warns instead of throwing when PiP is unavailable or refused", async () => {
+    const unsupported = fakeVideo();
+    const unsupportedWarn = createWarn();
+    applyPlaybackCommand(unsupported, { type: "pip" }, unsupportedWarn);
+    expect(unsupportedWarn).toHaveBeenCalledWith(
+      "picture-in-picture is not available for this video element"
+    );
+
+    const refused = fakeVideo({
+      requestPictureInPicture: () => Promise.reject(new Error("not visible")),
+    });
+    const refusedWarn = createWarn();
+    applyPlaybackCommand(refused, { type: "pip" }, refusedWarn);
+    await Promise.resolve();
+    expect(refusedWarn).toHaveBeenCalledWith(
+      "picture-in-picture was refused (hidden, already in PiP?)"
+    );
+  });
+
+  it("does not simulate next/previous and reports that transport owns them", () => {
     for (const command of [
       { type: "next" },
       { type: "previous" },
@@ -83,7 +141,7 @@ describe("applyPlaybackCommand", () => {
       expect(video.currentTime).toBe(42);
       expect(video.volume).toBe(0.5);
       expect(warn).toHaveBeenCalledWith(
-        `playback command "${command.type}" is not supported yet`
+        `playback command "${command.type}" is unused; transport owns it`
       );
     }
   });
