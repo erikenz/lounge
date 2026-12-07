@@ -41,3 +41,23 @@ export const KNOWN_LANGUAGES_PATH = "knownLanguages";
 
 /** How many known languages are kept; past this the extra codes are dropped. */
 export const MAX_KNOWN_LANGUAGES = 8;
+
+/**
+ * Font size of a lyric line in the panel, in CSS pixels.
+ *
+ * Baked into the panel document at open time (see `./panel`), like the
+ * translation settings: a changed size applies to the next panel open.
+ */
+export const FONT_SIZE_PATH = "fontSize";
+
+/** Default lyric font size: the 13px body text plus a step, easy to read. */
+export const DEFAULT_FONT_SIZE = 14;
+
+/** Smallest lyric font size the settings field and the schema accept. */
+export const MIN_FONT_SIZE = 10;
+
+/** Largest lyric font size the settings field and the schema accept. */
+export const MAX_FONT_SIZE = 28;
+
+/** Step of the settings field's number input. */
+export const FONT_SIZE_STEP = 1;

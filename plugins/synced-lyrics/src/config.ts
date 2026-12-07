@@ -19,6 +19,9 @@
  * so {@link parseKnownLanguages} is the one place a string becomes the array
  * the schema and the panel use.
  *
+ * `fontSize` is the lyric line size in the panel, in CSS pixels. Like the rest
+ * of the config it is read once, when the panel opens.
+ *
  * The schema is the only validator (`ctx.set` runs it on every write), so a
  * value stored by hand-editing `config.json` is rejected on load rather than
  * reaching a request URL.
@@ -26,10 +29,14 @@
 import { z } from "zod";
 
 import {
+  DEFAULT_FONT_SIZE,
   DEFAULT_PROVIDER,
   DEFAULT_TARGET_LANG,
+  FONT_SIZE_PATH,
   KNOWN_LANGUAGES_PATH,
+  MAX_FONT_SIZE,
   MAX_KNOWN_LANGUAGES,
+  MIN_FONT_SIZE,
   PROVIDER_PATH,
   PROVIDERS,
   TARGET_LANG_PATH,
@@ -39,6 +46,8 @@ import { isLanguageCode } from "./translate";
 
 /** What the plugin reads out of its own config, with defaults applied. */
 export interface SyncedLyricsConfig {
+  /** Lyric line size in the panel, in CSS pixels. */
+  readonly fontSize: number;
   readonly knownLanguages: readonly string[];
   readonly provider: (typeof PROVIDERS)[number];
   readonly translate: boolean;
@@ -47,6 +56,18 @@ export interface SyncedLyricsConfig {
 
 /** One entry of `knownLanguages`: a lowercase two-letter language code. */
 const KNOWN_LANGUAGE = /^[a-z]{2}$/u;
+
+/**
+ * A stored font size the panel can render.
+ *
+ * Whole pixels inside the settings range only: the value reaches a CSS length,
+ * and a fractional or out-of-range one is a hand-edited file, not a choice.
+ */
+const isFontSize = (value: unknown): value is number =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= MIN_FONT_SIZE &&
+  value <= MAX_FONT_SIZE;
 
 /**
  * Splits a settings string — or normalises an already-split array — into the
@@ -88,6 +109,12 @@ export const parseKnownLanguages = (value: unknown): readonly string[] => {
  * schema with `targetLang`, `knownLanguages` and `provider` filled in.
  */
 export const configSchema = z.object({
+  [FONT_SIZE_PATH]: z
+    .number()
+    .int()
+    .min(MIN_FONT_SIZE)
+    .max(MAX_FONT_SIZE)
+    .default(DEFAULT_FONT_SIZE),
   [KNOWN_LANGUAGES_PATH]: z.preprocess(
     // The settings UI is scalar; the stored value is the array the panel reads.
     (value) => (typeof value === "string" ? parseKnownLanguages(value) : value),
@@ -119,12 +146,14 @@ export interface ConfigReader {
  * is normalised rather than rejected: a junk entry only loses that entry.
  */
 export const readConfig = (ctx: ConfigReader): SyncedLyricsConfig => {
+  const fontSize = ctx.get<unknown>(FONT_SIZE_PATH);
   const knownLanguages = ctx.get<unknown>(KNOWN_LANGUAGES_PATH);
   const provider = ctx.get<unknown>(PROVIDER_PATH);
   const translate = ctx.get<unknown>(TRANSLATE_PATH);
   const targetLang = ctx.get<unknown>(TARGET_LANG_PATH);
 
   return {
+    fontSize: isFontSize(fontSize) ? fontSize : DEFAULT_FONT_SIZE,
     knownLanguages: parseKnownLanguages(knownLanguages),
     provider: PROVIDERS.find((id) => id === provider) ?? DEFAULT_PROVIDER,
     targetLang: isLanguageCode(targetLang) ? targetLang : DEFAULT_TARGET_LANG,

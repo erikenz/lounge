@@ -45,6 +45,7 @@ https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=<targe
 
 - The request is made **by the panel document**, not by the app's main process: the panel is where the text is on screen, so it is also where the answer lands. One request per lyric set, never one per line.
 - The response is split back into lines. If the mapping is not one-to-one (the service merged or split a line), the panel falls back to the original text and says so in its status line rather than putting the wrong translation next to a line.
+- A translated row shows **both** texts: the translation is the primary line, the original sits under it in a smaller, dimmer block. The line highlight covers the whole row. With translation off or skipped, the row is the single original text, unchanged.
 - Results are memoised per `(targetLang, line set)` in the panel's `sessionStorage`. A `data:` document has an opaque origin, so Chromium may refuse storage; that only costs a refetch on the next open.
 - Translation, target language and known languages are **baked into the panel when it opens** (like every other panel in the app): a changed setting applies on the next open.
 - Timed and static lyric sets translate the same way: the panel translates whatever rows it is showing.
@@ -54,7 +55,7 @@ https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=<targe
 `knownLanguages` (lowercase two-letter codes, e.g. `en, es, de`) marks the lyric languages you understand. The source language of a lyric set is only known once an answer is back — the endpoint reports it as the detected source at `[2]` of a `dt=t` response — so the panel still asks once, then looks at that code:
 
 - **Detected source is a known language** → the original rows stay on screen, the translation is not shown, and the status line reads `Already in <code>`. The answer is still remembered, so a later open costs nothing.
-- **Anything else** (source not known, or the answer names no source) → the translation renders as before.
+- **Anything else** (source not known, or the answer names no source) → the translation renders as the primary line with the original beneath it.
 
 This is what keeps a Spanish track from being "translated" into Spanish-adjacent English when you already read Spanish. It only ever changes what is rendered; the request itself is unchanged.
 
@@ -72,6 +73,7 @@ The lyrics lookup is separate and is not translated content: it sends a track's 
 | `translate` | `boolean` | `false` | Translate lyrics (sends lyric text to Google Translate). |
 | `targetLang` | `string` | `"en"` | Target language tag (`en`, `pt-BR`, `zh-Hans`); validated by the schema. |
 | `knownLanguages` | `string` (stored as `string[]`) | `""` (`[]`) | Languages you already understand, comma-separated (`en, es, DE`). Split, lowercased, filtered to two-letter codes, duplicated-collapsed and capped at 8 on the way in; the panel reads the array. |
+| `fontSize` | `number` | `14` | Lyric line size in the panel, in whole CSS pixels (10–28, step 1). The original line under a translation renders at 0.8×. Baked in at panel open, like the translation settings. |
 
 ## Contract notes
 

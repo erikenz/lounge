@@ -16,6 +16,11 @@
  * Data flow stays one-way: the app pushes `state-snapshot` (track, playback,
  * lyrics) and the panel renders it. The only thing the panel ever sends is the
  * optional translation request, and only when the user turned it on.
+ *
+ * A row is two elements when a translation succeeded: the translated line as the
+ * primary text, the original line under it as secondary. When translation is off
+ * or skipped (a known source language) the row holds only the original text, so
+ * nothing about the untranslated view changed.
  */
 import type { SyncedLyricsConfig } from "./config";
 
@@ -110,6 +115,11 @@ export const installPanel = (
     return;
   }
 
+  // One variable from the config baked into this panel (see `./panel`): the
+  // stylesheet sizes `.line` from it, so a row's height follows the text rather
+  // than any fixed pixel value here.
+  listElement.style.setProperty("--lyrics-font-size", `${config.fontSize}px`);
+
   let sourceLines: string[] = [];
   let startTimesMs: number[] = [];
   let translatedLines: string[] = [];
@@ -153,12 +163,41 @@ export const installPanel = (
     }
   };
 
-  const displayText = (index: number): string =>
-    translatedLines[index] ?? sourceLines[index] ?? EMPTY;
+  /**
+   * Paints one row: the translated line as the primary text, the source line
+   * beneath it when there is a translation, and the source line alone otherwise.
+   *
+   * The pair is rebuilt rather than patched because both texts change together:
+   * the row is either translated or not, never half of each. Setting a block's
+   * `textContent` also drops its children, so the two paths stay in sync.
+   */
+  // oxlint-disable-next-line consistent-function-scoping -- must stay inside the serialised function: the panel document has no module scope.
+  const paintRow = (index: number): void => {
+    const row = rows[index];
+    if (row === undefined) {
+      return;
+    }
+    const original = sourceLines[index] ?? EMPTY;
+    const translated = translatedLines[index];
+
+    const primary = document.createElement("span");
+    primary.className = "primary";
+    primary.textContent = translated ?? original;
+    row.replaceChildren();
+    row.append(primary);
+
+    if (translated === undefined) {
+      return;
+    }
+    const secondary = document.createElement("span");
+    secondary.className = "original";
+    secondary.textContent = original;
+    row.append(secondary);
+  };
 
   const repaintRows = (): void => {
-    for (const [index, row] of rows.entries()) {
-      row.textContent = displayText(index);
+    for (const index of rows.keys()) {
+      paintRow(index);
     }
   };
 
@@ -306,6 +345,7 @@ export const installPanel = (
       listElement.append(row);
       rows.push(row);
     }
+    repaintRows();
 
     if (sourceLines.length === 0) {
       setStatus(NO_LYRICS);
@@ -332,6 +372,9 @@ export const installPanel = (
       return;
     }
     next.classList.add("active");
+    // The row is the scroll target, not a line inside it: `scrollIntoView`
+    // measures the rendered box, so a translated row (primary + secondary) is
+    // centred as one and the primary line stays on screen at any font size.
     next.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 

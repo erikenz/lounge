@@ -22,12 +22,19 @@ export interface FakeClassList {
   readonly remove: (name: string) => void;
 }
 
+/** The slice of `CSSStyleDeclaration` the panel uses. */
+interface FakeStyle {
+  readonly get: (name: string) => string | undefined;
+  readonly setProperty: (name: string, value: string) => void;
+}
+
 export interface FakeElement {
   readonly children: FakeElement[];
   readonly classList: FakeClassList;
   className: string;
   /** How many times the panel asked this row to scroll into view. */
   scrollCount: number;
+  readonly style: FakeStyle;
   readonly tagName: string;
   textContent: string;
   readonly append: (child: FakeElement) => void;
@@ -38,6 +45,7 @@ export interface FakeElement {
 const createElement = (tagName: string): FakeElement => {
   const classes = new Set<string>();
   const children: FakeElement[] = [];
+  const properties = new Map<string, string>();
   const syncClassName = (): void => {
     // The panel sets `className` directly too; only the class set matters here.
     element.className = [...classes].join(" ");
@@ -66,6 +74,12 @@ const createElement = (tagName: string): FakeElement => {
     scrollIntoView: () => {
       element.scrollCount += 1;
     },
+    style: {
+      get: (name) => properties.get(name),
+      setProperty: (name, value) => {
+        properties.set(name, value);
+      },
+    },
     tagName,
     textContent: "",
   };
@@ -85,6 +99,12 @@ export interface PanelHarness {
   readonly fetchCalls: readonly string[];
   /** The scrollable lyric list. */
   readonly list: FakeElement;
+  /** A CSS custom property set on the lyric list, e.g. `--lyrics-font-size`. */
+  readonly listStyle: (name: string) => string | undefined;
+  /** The translated/original text under each row, `null` where there is none. */
+  readonly originalTexts: () => readonly (string | null)[];
+  /** The primary text of each row: what the listener reads first. */
+  readonly primaryTexts: () => readonly string[];
   /** Pushes one snapshot and lets the panel's async work settle. */
   readonly push: (snapshot: PanelSnapshot) => Promise<void>;
   /** The rendered rows. */
@@ -94,6 +114,12 @@ export interface PanelHarness {
   /** The header the panel renders for the current track. */
   readonly texts: () => { readonly subtitle: string; readonly title: string };
 }
+
+/** The text of one named child block, or `null` when the row does not have it. */
+const childText = (row: FakeElement, className: string): string | null => {
+  const child = row.children.find((element) => element.className === className);
+  return child === undefined ? null : child.textContent;
+};
 
 /**
  * Runs one serialised panel script against a fake document.
@@ -174,6 +200,10 @@ export const runPanelScript = (
   return {
     fetchCalls,
     list,
+    listStyle: (name) => list.style.get(name),
+    originalTexts: () => list.children.map((row) => childText(row, "original")),
+    primaryTexts: () =>
+      list.children.map((row) => childText(row, "primary") ?? ""),
     push: async (snapshot) => {
       for (const handler of handlers) {
         handler(snapshot);

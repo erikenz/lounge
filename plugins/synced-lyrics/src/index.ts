@@ -28,7 +28,11 @@ import { createComponent } from "./component";
 import { configSchema, readConfig } from "./config";
 import { renderSyncedLyricsPanelHtml } from "./panel";
 import {
+  FONT_SIZE_PATH,
+  FONT_SIZE_STEP,
   KNOWN_LANGUAGES_PATH,
+  MAX_FONT_SIZE,
+  MIN_FONT_SIZE,
   PROVIDER_PATH,
   TARGET_LANG_PATH,
   TRANSLATE_PATH,
@@ -67,6 +71,14 @@ const settings: SettingsDescriptor = {
       key: KNOWN_LANGUAGES_PATH,
       label: "Languages you speak (comma-separated codes)",
       type: "string",
+    },
+    {
+      key: FONT_SIZE_PATH,
+      label: "Lyrics font size (px)",
+      max: MAX_FONT_SIZE,
+      min: MIN_FONT_SIZE,
+      step: FONT_SIZE_STEP,
+      type: "number",
     },
   ],
 };

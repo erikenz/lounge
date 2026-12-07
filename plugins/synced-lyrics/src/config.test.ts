@@ -14,6 +14,7 @@ describe("configSchema", () => {
 
     expect(parsed.success).toBe(true);
     expect(parsed.data).toEqual({
+      fontSize: 14,
       knownLanguages: [],
       provider: "lrclib",
       targetLang: "en",
@@ -21,8 +22,9 @@ describe("configSchema", () => {
     });
   });
 
-  it("accepts the one provider, a language tag and a boolean", () => {
+  it("accepts the one provider, a language tag, a size and a boolean", () => {
     const parsed = configSchema.safeParse({
+      fontSize: 20,
       knownLanguages: ["en", "es"],
       provider: "lrclib",
       targetLang: "pt-BR",
@@ -30,6 +32,7 @@ describe("configSchema", () => {
     });
 
     expect(parsed.data).toEqual({
+      fontSize: 20,
       knownLanguages: ["en", "es"],
       provider: "lrclib",
       targetLang: "pt-BR",
@@ -76,6 +79,15 @@ describe("configSchema", () => {
   it("rejects a translate flag that is not a boolean", () => {
     expect(configSchema.safeParse({ translate: "yes" }).success).toBe(false);
   });
+
+  it("accepts a lyric font size inside 10..28 whole pixels only", () => {
+    for (const fontSize of [10, 14, 28]) {
+      expect(configSchema.safeParse({ fontSize }).success).toBe(true);
+    }
+    for (const fontSize of [9, 29, 14.5, "14", null, Number.NaN]) {
+      expect(configSchema.safeParse({ fontSize }).success).toBe(false);
+    }
+  });
 });
 
 describe("parseKnownLanguages", () => {
@@ -113,6 +125,7 @@ describe("parseKnownLanguages", () => {
 describe("readConfig", () => {
   it("applies the defaults when nothing was ever stored", () => {
     expect(readConfig(readerWith({}))).toEqual({
+      fontSize: 14,
       knownLanguages: [],
       provider: "lrclib",
       targetLang: "en",
@@ -124,6 +137,7 @@ describe("readConfig", () => {
     expect(
       readConfig(
         readerWith({
+          fontSize: 18,
           knownLanguages: ["es"],
           provider: "lrclib",
           targetLang: "de",
@@ -131,6 +145,7 @@ describe("readConfig", () => {
         })
       )
     ).toEqual({
+      fontSize: 18,
       knownLanguages: ["es"],
       provider: "lrclib",
       targetLang: "de",
@@ -140,6 +155,7 @@ describe("readConfig", () => {
 
   it("accepts the settings string form of the known languages", () => {
     expect(readConfig(readerWith({ knownLanguages: "en, es" }))).toEqual({
+      fontSize: 14,
       knownLanguages: ["en", "es"],
       provider: "lrclib",
       targetLang: "en",
@@ -151,6 +167,7 @@ describe("readConfig", () => {
     expect(
       readConfig(
         readerWith({
+          fontSize: 99,
           knownLanguages: "english, en_US",
           provider: "lyricsgenius",
           targetLang: "not a language",
@@ -158,6 +175,7 @@ describe("readConfig", () => {
         })
       )
     ).toEqual({
+      fontSize: 14,
       knownLanguages: [],
       provider: "lrclib",
       targetLang: "en",
@@ -170,6 +188,12 @@ describe("readConfig", () => {
       expect(
         readConfig(readerWith({ knownLanguages: stored })).knownLanguages
       ).toEqual([]);
+    }
+  });
+
+  it("falls back to the default lyric size for a value the panel cannot render", () => {
+    for (const stored of [9, 29, 14.5, "20", null, {}]) {
+      expect(readConfig(readerWith({ fontSize: stored })).fontSize).toBe(14);
     }
   });
 

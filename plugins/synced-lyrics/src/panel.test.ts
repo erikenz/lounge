@@ -8,6 +8,7 @@ import type { PanelSnapshot } from "./panel-runtime";
 import { runPanelScript } from "./test-support/panel-harness";
 
 const translating: SyncedLyricsConfig = {
+  fontSize: 14,
   knownLanguages: [],
   provider: "lrclib",
   targetLang: "pt-BR",
@@ -15,6 +16,7 @@ const translating: SyncedLyricsConfig = {
 };
 
 const untranslated: SyncedLyricsConfig = {
+  fontSize: 14,
   knownLanguages: [],
   provider: "lrclib",
   targetLang: "en",
@@ -23,6 +25,7 @@ const untranslated: SyncedLyricsConfig = {
 
 /** Translation into English for a lyric set whose source is English. */
 const knowsEnglish: SyncedLyricsConfig = {
+  fontSize: 14,
   knownLanguages: ["en"],
   provider: "lrclib",
   targetLang: "pt-BR",
@@ -106,6 +109,7 @@ describe("renderSyncedLyricsPanelHtml", () => {
 
   it("bakes translation off and English by default", () => {
     const html = renderSyncedLyricsPanelHtml({
+      fontSize: 14,
       knownLanguages: [],
       provider: "lrclib",
       targetLang: "en",
@@ -114,6 +118,18 @@ describe("renderSyncedLyricsPanelHtml", () => {
 
     expect(html).toContain('"translate":false');
     expect(html).toContain('"targetLang":"en"');
+  });
+
+  it("emits the lyric font size and the style of the secondary line", () => {
+    const html = renderSyncedLyricsPanelHtml({ ...translating, fontSize: 20 });
+
+    // The size rides in the baked config; the runtime turns it into the variable
+    // the stylesheet sizes every row from, so nothing here is a fixed pixel.
+    expect(html).toContain('"fontSize":20');
+    expect(html).toContain("var(--lyrics-font-size,14px)");
+    expect(html).toContain(
+      ".line .original{display:block;font-size:.8em;opacity:.7"
+    );
   });
 });
 
@@ -173,11 +189,10 @@ describe("panel runtime", () => {
 
     await panel.push(timedSnapshot(6));
 
-    expect(panel.rows().map((row) => row.textContent)).toEqual([
-      "one",
-      "two",
-      "three",
-    ]);
+    expect(panel.primaryTexts()).toEqual(["one", "two", "three"]);
+    // No translation on screen means the source line stands alone: no secondary
+    // block, the same single-text row the panel has always rendered.
+    expect(panel.originalTexts()).toEqual([null, null, null]);
     expect(
       panel.rows().filter((row) => row.classList.contains("active"))
     ).toHaveLength(1);
@@ -223,11 +238,7 @@ describe("panel runtime", () => {
       track: null,
     });
 
-    expect(panel.rows().map((row) => row.textContent)).toEqual([
-      "first",
-      "",
-      "third",
-    ]);
+    expect(panel.primaryTexts()).toEqual(["first", "", "third"]);
     expect(
       panel.rows().filter((row) => row.classList.contains("active"))
     ).toHaveLength(0);
@@ -253,11 +264,9 @@ describe("panel runtime", () => {
     expect(url.origin).toBe("https://translate.googleapis.com");
     expect(url.searchParams.get("tl")).toBe("pt-BR");
     expect(url.searchParams.get("q")).toBe("one\ntwo\nthree");
-    expect(panel.rows().map((row) => row.textContent)).toEqual([
-      "uno",
-      "dos",
-      "tres",
-    ]);
+    // Both texts in one row: the translation is primary, the source beneath it.
+    expect(panel.primaryTexts()).toEqual(["uno", "dos", "tres"]);
+    expect(panel.originalTexts()).toEqual(["one", "two", "three"]);
     expect(panel.status()).toBe("");
   });
 
@@ -270,7 +279,7 @@ describe("panel runtime", () => {
     await panel.push(timedSnapshot(7));
 
     expect(panel.fetchCalls).toHaveLength(1);
-    expect(panel.rows()[2]?.textContent).toBe("tres");
+    expect(panel.primaryTexts()[2]).toBe("tres");
   });
 
   it("keeps the original text when the source is a language the listener knows", async () => {
@@ -281,11 +290,10 @@ describe("panel runtime", () => {
     await panel.push(timedSnapshot(1));
 
     expect(panel.fetchCalls).toHaveLength(1);
-    expect(panel.rows().map((row) => row.textContent)).toEqual([
-      "one",
-      "two",
-      "three",
-    ]);
+    expect(panel.primaryTexts()).toEqual(["one", "two", "three"]);
+    // No translation on screen means the source line stands alone: no secondary
+    // block, the same single-text row the panel has always rendered.
+    expect(panel.originalTexts()).toEqual([null, null, null]);
     expect(panel.status()).toBe("Already in en");
   });
 
@@ -298,11 +306,10 @@ describe("panel runtime", () => {
     await panel.push(timedSnapshot(7));
 
     expect(panel.fetchCalls).toHaveLength(1);
-    expect(panel.rows().map((row) => row.textContent)).toEqual([
-      "one",
-      "two",
-      "three",
-    ]);
+    expect(panel.primaryTexts()).toEqual(["one", "two", "three"]);
+    // No translation on screen means the source line stands alone: no secondary
+    // block, the same single-text row the panel has always rendered.
+    expect(panel.originalTexts()).toEqual([null, null, null]);
     expect(panel.status()).toBe("Already in en");
   });
 
@@ -313,11 +320,9 @@ describe("panel runtime", () => {
 
     await panel.push(timedSnapshot(1));
 
-    expect(panel.rows().map((row) => row.textContent)).toEqual([
-      "uno",
-      "dos",
-      "tres",
-    ]);
+    // Both texts in one row: the translation is primary, the source beneath it.
+    expect(panel.primaryTexts()).toEqual(["uno", "dos", "tres"]);
+    expect(panel.originalTexts()).toEqual(["one", "two", "three"]);
     expect(panel.status()).toBe("");
   });
 
@@ -329,11 +334,43 @@ describe("panel runtime", () => {
 
     await panel.push(timedSnapshot(1));
 
-    expect(panel.rows().map((row) => row.textContent)).toEqual([
-      "one",
-      "two",
-      "three",
-    ]);
+    expect(panel.primaryTexts()).toEqual(["one", "two", "three"]);
+    // No translation on screen means the source line stands alone: no secondary
+    // block, the same single-text row the panel has always rendered.
+    expect(panel.originalTexts()).toEqual([null, null, null]);
     expect(panel.status()).toContain("did not line up");
+  });
+
+  it("keeps both texts inside the row the highlight follows", async () => {
+    const panel = runPanelScript(renderPanelScript(translating), {
+      fetch: () => Promise.resolve(THREE_LINE_RESPONSE),
+    });
+
+    await panel.push(timedSnapshot(6));
+
+    // The highlight belongs to the row, so it covers the translation and the
+    // source line under it without either text leaving the active state.
+    const active = panel
+      .rows()
+      .filter((row) => row.classList.contains("active"));
+    expect(active).toHaveLength(1);
+    expect(active[0]?.children.map((child) => child.className)).toEqual([
+      "primary",
+      "original",
+    ]);
+    expect(panel.primaryTexts()[1]).toBe("dos");
+    expect(panel.originalTexts()[1]).toBe("two");
+    // Still the row that is scrolled to: it is the box that holds both texts.
+    expect(panel.rows()[1]?.scrollCount).toBe(1);
+  });
+
+  it("applies the configured font size to the lyric list", () => {
+    for (const fontSize of [10, 20, 28]) {
+      const panel = runPanelScript(
+        renderPanelScript({ ...untranslated, fontSize })
+      );
+
+      expect(panel.listStyle("--lyrics-font-size")).toBe(`${fontSize}px`);
+    }
   });
 });

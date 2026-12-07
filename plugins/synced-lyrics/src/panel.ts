@@ -69,8 +69,16 @@ const PANEL_STYLES = [
   ".subtitle{font-size:11px;color:#8a8a99;white-space:nowrap;overflow:hidden;",
   "text-overflow:ellipsis}",
   ".lines{flex:1;overflow-y:auto;padding:10px 14px 14px;scrollbar-width:thin}",
+  // The size is a variable, not a literal: the runtime sets it from the config
+  // baked into this panel (see `installPanel`), and the fallback only covers the
+  // first paint, before the script has run.
   ".line{padding:3px 0;color:#9a9aa8;white-space:pre-wrap;",
+  "font-size:var(--lyrics-font-size,14px);line-height:1.4;",
   "transition:color 120ms ease-out}",
+  // Both texts are blocks in one row: the primary line the listener reads, and
+  // the source line under it, smaller and dimmer but still inside the highlight.
+  ".line .primary{display:block}",
+  ".line .original{display:block;font-size:.8em;opacity:.7;font-weight:400}",
   ".line.active{color:#f6f6fa;font-weight:600}",
   ".status{min-height:15px;padding:0 14px 10px;font-size:11px;color:#7c7c8a}",
 ].join("");

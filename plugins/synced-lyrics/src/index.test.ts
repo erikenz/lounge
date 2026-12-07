@@ -49,7 +49,7 @@ describe("synced-lyrics definition", () => {
     expect(plugin.dependencies).toBeUndefined();
   });
 
-  it("offers the provider, the two translation settings and the known languages", () => {
+  it("offers the provider, the two translation settings, the known languages and the size", () => {
     const descriptor = describeSettings(plugin);
 
     expect(descriptor?.fields).toEqual([
@@ -74,6 +74,14 @@ describe("synced-lyrics definition", () => {
         label: "Languages you speak (comma-separated codes)",
         type: "string",
       },
+      {
+        key: "fontSize",
+        label: "Lyrics font size (px)",
+        max: 28,
+        min: 10,
+        step: 1,
+        type: "number",
+      },
     ]);
   });
 
@@ -87,6 +95,9 @@ describe("synced-lyrics definition", () => {
     expect(
       plugin.config?.schema?.safeParse({ provider: "lyricsgenius" }).success
     ).toBe(false);
+    expect(plugin.config?.schema?.safeParse({ fontSize: 40 }).success).toBe(
+      false
+    );
   });
 });
 
@@ -128,5 +139,13 @@ describe("synced-lyrics overlay", () => {
     expect(overlays[0]?.options.html).toContain(
       '"knownLanguages":["en","es","de"]'
     );
+  });
+
+  it("bakes the lyric font size into the panel it opens", async () => {
+    const { ctx, overlays } = createContext({ fontSize: 24 });
+
+    await plugin.overlay?.(ctx);
+
+    expect(overlays[0]?.options.html).toContain('"fontSize":24');
   });
 });
