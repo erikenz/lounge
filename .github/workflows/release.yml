@@ -49,6 +49,13 @@ jobs:
       - name: Lint, typecheck, test, build
         run: pnpm turbo lint typecheck test build
 
+      # The pacman target shells out to bsdtar (fpm), which the ubuntu runner
+      # does not ship.
+      - name: Install bsdtar
+        run: >-
+          sudo apt-get update -qq
+          && sudo apt-get install -y -qq libarchive-tools
+
       # electron-builder --linux: AppImage, deb and pacman targets land in
       # apps/music/release/. Unsigned (see the note at the top of this file).
       - name: Package Linux artifacts
