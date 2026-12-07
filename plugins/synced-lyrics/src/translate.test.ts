@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  collectDetectedLanguage,
   collectTranslatedText,
   isLanguageCode,
   splitTranslatedLines,
@@ -55,6 +56,31 @@ describe("collectTranslatedText", () => {
       [[null]],
     ]) {
       expect(collectTranslatedText(payload)).toBeNull();
+    }
+  });
+});
+
+describe("collectDetectedLanguage", () => {
+  it("reads the detected source language of a recorded answer", () => {
+    expect(collectDetectedLanguage(RECORDED_RESPONSE)).toBe("en");
+  });
+
+  it("reduces a regional tag to its base code", () => {
+    expect(collectDetectedLanguage([[], null, "PT-BR"])).toBe("pt");
+  });
+
+  it("reports nothing when the envelope carries no usable code", () => {
+    for (const payload of [
+      null,
+      undefined,
+      "es",
+      {},
+      [],
+      [[], null],
+      [[], null, 42],
+      [[], null, "español"],
+    ]) {
+      expect(collectDetectedLanguage(payload)).toBeNull();
     }
   });
 });

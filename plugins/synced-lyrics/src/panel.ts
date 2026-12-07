@@ -17,11 +17,23 @@ import { computeActiveLineIndex } from "./active-line";
 import type { SyncedLyricsConfig } from "./config";
 import { installPanel } from "./panel-runtime";
 import {
+  collectDetectedLanguage,
   collectTranslatedText,
   splitTranslatedLines,
   translateUrl,
   translationCacheKey,
 } from "./translate";
+
+/**
+ * The overlay document's `<title>`, i.e. the panel window's title.
+ *
+ * Constant on purpose. The compositor floats a panel by matching its exact
+ * window title (see `windowrules.lua`), and Electron takes that title from the
+ * document, so anything track-dependent here stops the float rule from matching
+ * the moment a track loads. The track and artist belong inside the panel, in
+ * the header rows, where they already render.
+ */
+export const PANEL_DOCUMENT_TITLE = "Synced lyrics";
 
 /**
  * The panel's program: the hooks object, then the installer call.
@@ -31,6 +43,7 @@ import {
  */
 export const renderPanelScript = (config: SyncedLyricsConfig): string => {
   const hooks = [
+    `collectDetectedLanguage: ${collectDetectedLanguage.toString()}`,
     `collectTranslatedText: ${collectTranslatedText.toString()}`,
     `computeActiveLineIndex: ${computeActiveLineIndex.toString()}`,
     `splitTranslatedLines: ${splitTranslatedLines.toString()}`,
@@ -70,7 +83,7 @@ export const renderSyncedLyricsPanelHtml = (
     '<html lang="en">',
     "<head>",
     '<meta charset="utf-8">',
-    "<title>Synced lyrics</title>",
+    `<title>${PANEL_DOCUMENT_TITLE}</title>`,
     `<style>${PANEL_STYLES}</style>`,
     "</head>",
     "<body>",

@@ -60,6 +60,7 @@ export interface PanelBridge {
  * while still ending up as plain code inside the overlay document.
  */
 export interface PanelHooks {
+  readonly collectDetectedLanguage: (payload: unknown) => string | null;
   readonly collectTranslatedText: (payload: unknown) => string | null;
   readonly computeActiveLineIndex: (
     startTimesMs: readonly number[],
@@ -74,6 +75,12 @@ export interface PanelHooks {
     targetLang: string,
     lines: readonly string[]
   ) => string;
+}
+
+/** One remembered translate answer: what the source was, and the split lines. */
+interface TranslationAnswer {
+  readonly detected: string | null;
+  readonly lines: readonly string[];
 }
 
 /**
@@ -155,8 +162,12 @@ export const installPanel = (
     }
   };
 
+  /** Whether a detected source language is one the listener already speaks. */
+  const isKnownLanguage = (detected: string | null): boolean =>
+    detected !== null && config.knownLanguages.includes(detected);
+
   const applyTranslation = (
-    lines: readonly string[],
+    answer: TranslationAnswer,
     forFingerprint: string
   ): void => {
     // The lyric set changed while the request was in flight: the answer belongs
@@ -164,9 +175,44 @@ export const installPanel = (
     if (forFingerprint !== fingerprint) {
       return;
     }
-    translatedLines = [...lines];
+    if (isKnownLanguage(answer.detected)) {
+      // The lyrics are already in a language the listener speaks, so the
+      // original rows stay exactly as they are and only the status explains it.
+      translatedLines = [];
+      repaintRows();
+      setStatus(`Already in ${answer.detected}`);
+      return;
+    }
+    translatedLines = [...answer.lines];
     repaintRows();
     setStatus(EMPTY);
+  };
+
+  /** A cache entry this panel wrote, or `null` when the entry is not one. */
+  // oxlint-disable-next-line consistent-function-scoping -- must stay inside the serialised function: the panel document has no module scope.
+  const asAnswer = (
+    value: unknown,
+    expectedLines: number
+  ): TranslationAnswer | null => {
+    if (typeof value !== "object" || value === null) {
+      return null;
+    }
+    const entry = value as {
+      readonly detected?: unknown;
+      readonly lines?: unknown;
+    };
+    const { lines } = entry;
+    if (
+      !Array.isArray(lines) ||
+      lines.length !== expectedLines ||
+      !lines.every((line) => typeof line === "string")
+    ) {
+      return null;
+    }
+    return {
+      detected: typeof entry.detected === "string" ? entry.detected : null,
+      lines: lines as readonly string[],
+    };
   };
 
   /**
@@ -174,7 +220,8 @@ export const installPanel = (
    *
    * Batching is not an optimisation here, it is the difference between one
    * request per panel open and one request per line — the latter would also send
-   * the same text over and over.
+   * the same text over and over. The fetch cannot be skipped for a known
+   * language either: the source language is only known once the answer is here.
    */
   const requestTranslation = async (forFingerprint: string): Promise<void> => {
     const cacheKey = `synced-lyrics:${hooks.translationCacheKey(
@@ -185,13 +232,9 @@ export const installPanel = (
     const cached = readCache(cacheKey);
     if (cached !== null) {
       try {
-        const restored: unknown = JSON.parse(cached);
-        if (
-          Array.isArray(restored) &&
-          restored.length === sourceLines.length &&
-          restored.every((line) => typeof line === "string")
-        ) {
-          applyTranslation(restored as string[], forFingerprint);
+        const answer = asAnswer(JSON.parse(cached), sourceLines.length);
+        if (answer !== null) {
+          applyTranslation(answer, forFingerprint);
           return;
         }
       } catch {
@@ -216,17 +259,25 @@ export const installPanel = (
         return;
       }
       const payload: unknown = await response.json();
+      const detected = hooks.collectDetectedLanguage(payload);
       const text = hooks.collectTranslatedText(payload);
       const lines =
         text === null
           ? null
           : hooks.splitTranslatedLines(text, sourceLines.length);
       if (lines === null) {
+        // Nothing worth caching, but a known source still explains itself.
+        if (detected !== null && isKnownLanguage(detected)) {
+          applyTranslation({ detected, lines: [] }, forFingerprint);
+          return;
+        }
         setStatus("Translation did not line up; showing the original text");
         return;
       }
-      writeCache(cacheKey, JSON.stringify(lines));
-      applyTranslation(lines, forFingerprint);
+      // The answer is remembered either way: a later open may have a different
+      // known-language setting, and the translation is what makes it reusable.
+      writeCache(cacheKey, JSON.stringify({ detected, lines }));
+      applyTranslation({ detected, lines }, forFingerprint);
     } catch {
       setStatus("Translation failed; showing the original text");
     }

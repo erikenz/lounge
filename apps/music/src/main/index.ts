@@ -36,6 +36,14 @@ import { isTransportTarget, sendTransportCommand } from "./transport";
 import { createVideoEventBus } from "./video-event-bus";
 import { toCoreVideoEvent } from "./video-event-map";
 
+// NOTE on window positioning: on native Wayland, Electron cannot position,
+// move or resize windows (xdg-shell has no global coordinates), and running
+// under XWayland (`--ozone-platform=x11`) fails to render windows in some
+// compositing environments. Panel layout therefore belongs to the COMPOSITOR
+// (e.g. Hyprland windowrules with float + move/size per panel title), not to
+// the app. The kit's remembered-geometry support activates only when the
+// platform allows it.
+
 // App identity on Linux: the XDG app_id (Wayland) / WM_CLASS (X11) that
 // desktop window rules (e.g. Hyprland workspace 8) key on. Must run before
 // `app` is ready and match the installed .desktop file.

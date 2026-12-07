@@ -49,7 +49,7 @@ describe("synced-lyrics definition", () => {
     expect(plugin.dependencies).toBeUndefined();
   });
 
-  it("offers the provider and the two translation settings", () => {
+  it("offers the provider, the two translation settings and the known languages", () => {
     const descriptor = describeSettings(plugin);
 
     expect(descriptor?.fields).toEqual([
@@ -67,6 +67,11 @@ describe("synced-lyrics definition", () => {
       {
         key: "targetLang",
         label: "Target language (e.g. en, pt-BR)",
+        type: "string",
+      },
+      {
+        key: "knownLanguages",
+        label: "Languages you speak (comma-separated codes)",
         type: "string",
       },
     ]);
@@ -110,5 +115,18 @@ describe("synced-lyrics overlay", () => {
 
     expect(overlays[0]?.options.html).toContain('"translate":true');
     expect(overlays[0]?.options.html).toContain('"targetLang":"de"');
+  });
+
+  it("bakes the settings string of known languages as the stored array", async () => {
+    const { ctx, overlays } = createContext({
+      knownLanguages: "en, es, DE",
+      translate: true,
+    });
+
+    await plugin.overlay?.(ctx);
+
+    expect(overlays[0]?.options.html).toContain(
+      '"knownLanguages":["en","es","de"]'
+    );
   });
 });

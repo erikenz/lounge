@@ -27,7 +27,12 @@ import type {
 import { createComponent } from "./component";
 import { configSchema, readConfig } from "./config";
 import { renderSyncedLyricsPanelHtml } from "./panel";
-import { PROVIDER_PATH, TARGET_LANG_PATH, TRANSLATE_PATH } from "./paths";
+import {
+  KNOWN_LANGUAGES_PATH,
+  PROVIDER_PATH,
+  TARGET_LANG_PATH,
+  TRANSLATE_PATH,
+} from "./paths";
 
 const PANEL_WIDTH = 360;
 const PANEL_HEIGHT = 420;
@@ -54,6 +59,13 @@ const settings: SettingsDescriptor = {
     {
       key: TARGET_LANG_PATH,
       label: "Target language (e.g. en, pt-BR)",
+      type: "string",
+    },
+    {
+      // One scalar field on purpose: the settings contract has no array type,
+      // so the plugin splits this into the stored `knownLanguages` array.
+      key: KNOWN_LANGUAGES_PATH,
+      label: "Languages you speak (comma-separated codes)",
       type: "string",
     },
   ],

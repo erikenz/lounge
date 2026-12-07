@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConfigReader } from "./config";
-import { configSchema, readConfig } from "./config";
+import { configSchema, parseKnownLanguages, readConfig } from "./config";
 
 const readerWith = (stored: Record<string, unknown>): ConfigReader => ({
   get: <T = unknown>(path: string): T | undefined =>
@@ -9,11 +9,12 @@ const readerWith = (stored: Record<string, unknown>): ConfigReader => ({
 });
 
 describe("configSchema", () => {
-  it("defaults to LRCLIB, translation off and English", () => {
+  it("defaults to LRCLIB, translation off, English and no known languages", () => {
     const parsed = configSchema.safeParse({});
 
     expect(parsed.success).toBe(true);
     expect(parsed.data).toEqual({
+      knownLanguages: [],
       provider: "lrclib",
       targetLang: "en",
       translate: false,
@@ -22,16 +23,42 @@ describe("configSchema", () => {
 
   it("accepts the one provider, a language tag and a boolean", () => {
     const parsed = configSchema.safeParse({
+      knownLanguages: ["en", "es"],
       provider: "lrclib",
       targetLang: "pt-BR",
       translate: true,
     });
 
     expect(parsed.data).toEqual({
+      knownLanguages: ["en", "es"],
       provider: "lrclib",
       targetLang: "pt-BR",
       translate: true,
     });
+  });
+
+  it("turns the settings field's comma-separated string into the stored array", () => {
+    const parsed = configSchema.safeParse({ knownLanguages: "en, es, DE" });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.knownLanguages).toEqual(["en", "es", "de"]);
+  });
+
+  it("rejects known languages that are not lowercase two-letter codes", () => {
+    for (const knownLanguages of [["EN"], ["es-AR"], ["english"], [1]]) {
+      expect(configSchema.safeParse({ knownLanguages }).success).toBe(false);
+    }
+  });
+
+  it("rejects more than eight known languages", () => {
+    const nine = ["en", "es", "de", "fr", "it", "pt", "nl", "sv", "pl"];
+
+    expect(configSchema.safeParse({ knownLanguages: nine }).success).toBe(
+      false
+    );
+    expect(
+      configSchema.safeParse({ knownLanguages: nine.slice(0, 8) }).success
+    ).toBe(true);
   });
 
   it("rejects a provider id there is no implementation for", () => {
@@ -51,9 +78,42 @@ describe("configSchema", () => {
   });
 });
 
+describe("parseKnownLanguages", () => {
+  it("splits, lowercases and trims the codes of one settings string", () => {
+    expect(parseKnownLanguages("en, es, DE")).toEqual(["en", "es", "de"]);
+  });
+
+  it("keeps only two-letter codes, dropping everything else", () => {
+    expect(parseKnownLanguages("en, , english, en_US, x, es")).toEqual([
+      "en",
+      "es",
+    ]);
+  });
+
+  it("normalises an array the same way and drops duplicates", () => {
+    expect(parseKnownLanguages([" ES ", "es", 42, null, "de"])).toEqual([
+      "es",
+      "de",
+    ]);
+  });
+
+  it("caps the list at eight codes", () => {
+    expect(parseKnownLanguages("en,es,de,fr,it,pt,nl,sv,pl,da")).toHaveLength(
+      8
+    );
+  });
+
+  it("reads anything unreadable as no known languages", () => {
+    for (const value of [undefined, null, 42, {}, true]) {
+      expect(parseKnownLanguages(value)).toEqual([]);
+    }
+  });
+});
+
 describe("readConfig", () => {
   it("applies the defaults when nothing was ever stored", () => {
     expect(readConfig(readerWith({}))).toEqual({
+      knownLanguages: [],
       provider: "lrclib",
       targetLang: "en",
       translate: false,
@@ -63,21 +123,54 @@ describe("readConfig", () => {
   it("reads what was stored", () => {
     expect(
       readConfig(
-        readerWith({ provider: "lrclib", targetLang: "de", translate: true })
+        readerWith({
+          knownLanguages: ["es"],
+          provider: "lrclib",
+          targetLang: "de",
+          translate: true,
+        })
       )
-    ).toEqual({ provider: "lrclib", targetLang: "de", translate: true });
+    ).toEqual({
+      knownLanguages: ["es"],
+      provider: "lrclib",
+      targetLang: "de",
+      translate: true,
+    });
+  });
+
+  it("accepts the settings string form of the known languages", () => {
+    expect(readConfig(readerWith({ knownLanguages: "en, es" }))).toEqual({
+      knownLanguages: ["en", "es"],
+      provider: "lrclib",
+      targetLang: "en",
+      translate: false,
+    });
   });
 
   it("falls back to the defaults for values the schema would reject", () => {
     expect(
       readConfig(
         readerWith({
+          knownLanguages: "english, en_US",
           provider: "lyricsgenius",
           targetLang: "not a language",
           translate: true,
         })
       )
-    ).toEqual({ provider: "lrclib", targetLang: "en", translate: true });
+    ).toEqual({
+      knownLanguages: [],
+      provider: "lrclib",
+      targetLang: "en",
+      translate: true,
+    });
+  });
+
+  it("treats a known-language list that is not a list as empty", () => {
+    for (const stored of [42, {}, true]) {
+      expect(
+        readConfig(readerWith({ knownLanguages: stored })).knownLanguages
+      ).toEqual([]);
+    }
   });
 
   it("treats anything but true as translation off", () => {

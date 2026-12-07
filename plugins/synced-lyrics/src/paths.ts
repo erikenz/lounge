@@ -29,3 +29,15 @@ export const PROVIDERS = ["lrclib"] as const;
 
 /** Default provider: the only one, so the default and the value are one thing. */
 export const DEFAULT_PROVIDER = "lrclib";
+
+/**
+ * Languages the user already understands, as lowercase two-letter codes.
+ *
+ * Stored as an array (the schema's shape) even though the settings UI is one
+ * text field: the field sends "en, es, DE" and the schema splits and validates
+ * it on the way in, so what the panel reads is always the array.
+ */
+export const KNOWN_LANGUAGES_PATH = "knownLanguages";
+
+/** How many known languages are kept; past this the extra codes are dropped. */
+export const MAX_KNOWN_LANGUAGES = 8;

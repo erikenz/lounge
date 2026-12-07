@@ -8,15 +8,25 @@ import type { PanelSnapshot } from "./panel-runtime";
 import { runPanelScript } from "./test-support/panel-harness";
 
 const translating: SyncedLyricsConfig = {
+  knownLanguages: [],
   provider: "lrclib",
   targetLang: "pt-BR",
   translate: true,
 };
 
 const untranslated: SyncedLyricsConfig = {
+  knownLanguages: [],
   provider: "lrclib",
   targetLang: "en",
   translate: false,
+};
+
+/** Translation into English for a lyric set whose source is English. */
+const knowsEnglish: SyncedLyricsConfig = {
+  knownLanguages: ["en"],
+  provider: "lrclib",
+  targetLang: "pt-BR",
+  translate: true,
 };
 
 /** A `dt=t` answer for the three lines of {@link timedSnapshot}. */
@@ -28,6 +38,16 @@ const THREE_LINE_RESPONSE: unknown = [
   ],
   null,
   "en",
+];
+
+/** The same answer without the detected-source slot (`[2]` missing). */
+const NO_DETECTED_RESPONSE: unknown = [
+  [
+    ["uno\n", "one\n", null, null, 10],
+    ["dos\n", "two\n", null, null, 10],
+    ["tres", "three", null, null, 10],
+  ],
+  null,
 ];
 
 const timedSnapshot = (currentTime: number): PanelSnapshot => ({
@@ -59,15 +79,34 @@ describe("renderSyncedLyricsPanelHtml", () => {
     }
   });
 
+  it("keeps the window title constant so the compositor's float rule matches", () => {
+    // The window title is the document title, and the compositor floats the
+    // panel by exact title: a track name in here would stop it floating.
+    for (const config of [translating, knowsEnglish, untranslated]) {
+      const html = renderSyncedLyricsPanelHtml(config);
+
+      expect(html).toContain("<title>Synced lyrics</title>");
+      expect(html).not.toContain("Song");
+    }
+  });
+
   it("bakes the translation config into the document", () => {
     const html = renderSyncedLyricsPanelHtml(translating);
 
     expect(html).toContain('"translate":true');
     expect(html).toContain('"targetLang":"pt-BR"');
+    expect(html).toContain('"knownLanguages":[]');
+  });
+
+  it("bakes the known languages into the document", () => {
+    expect(renderSyncedLyricsPanelHtml(knowsEnglish)).toContain(
+      '"knownLanguages":["en"]'
+    );
   });
 
   it("bakes translation off and English by default", () => {
     const html = renderSyncedLyricsPanelHtml({
+      knownLanguages: [],
       provider: "lrclib",
       targetLang: "en",
       translate: false,
@@ -89,6 +128,7 @@ describe("renderPanelScript", () => {
     const script = renderPanelScript(translating);
 
     for (const name of [
+      "collectDetectedLanguage",
       "computeActiveLineIndex",
       "collectTranslatedText",
       "splitTranslatedLines",
@@ -231,6 +271,54 @@ describe("panel runtime", () => {
 
     expect(panel.fetchCalls).toHaveLength(1);
     expect(panel.rows()[2]?.textContent).toBe("tres");
+  });
+
+  it("keeps the original text when the source is a language the listener knows", async () => {
+    const panel = runPanelScript(renderPanelScript(knowsEnglish), {
+      fetch: () => Promise.resolve(THREE_LINE_RESPONSE),
+    });
+
+    await panel.push(timedSnapshot(1));
+
+    expect(panel.fetchCalls).toHaveLength(1);
+    expect(panel.rows().map((row) => row.textContent)).toEqual([
+      "one",
+      "two",
+      "three",
+    ]);
+    expect(panel.status()).toBe("Already in en");
+  });
+
+  it("reuses the remembered answer instead of refetching a known source", async () => {
+    const panel = runPanelScript(renderPanelScript(knowsEnglish), {
+      fetch: () => Promise.resolve(THREE_LINE_RESPONSE),
+    });
+
+    await panel.push(timedSnapshot(1));
+    await panel.push(timedSnapshot(7));
+
+    expect(panel.fetchCalls).toHaveLength(1);
+    expect(panel.rows().map((row) => row.textContent)).toEqual([
+      "one",
+      "two",
+      "three",
+    ]);
+    expect(panel.status()).toBe("Already in en");
+  });
+
+  it("shows the translation when the answer names no source language", async () => {
+    const panel = runPanelScript(renderPanelScript(knowsEnglish), {
+      fetch: () => Promise.resolve(NO_DETECTED_RESPONSE),
+    });
+
+    await panel.push(timedSnapshot(1));
+
+    expect(panel.rows().map((row) => row.textContent)).toEqual([
+      "uno",
+      "dos",
+      "tres",
+    ]);
+    expect(panel.status()).toBe("");
   });
 
   it("keeps the original text when the translation does not line up", async () => {

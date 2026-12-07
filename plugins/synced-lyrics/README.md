@@ -46,8 +46,17 @@ https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=<targe
 - The request is made **by the panel document**, not by the app's main process: the panel is where the text is on screen, so it is also where the answer lands. One request per lyric set, never one per line.
 - The response is split back into lines. If the mapping is not one-to-one (the service merged or split a line), the panel falls back to the original text and says so in its status line rather than putting the wrong translation next to a line.
 - Results are memoised per `(targetLang, line set)` in the panel's `sessionStorage`. A `data:` document has an opaque origin, so Chromium may refuse storage; that only costs a refetch on the next open.
-- Translation and language are **baked into the panel when it opens** (like every other panel in the app): a changed setting applies on the next open.
+- Translation, target language and known languages are **baked into the panel when it opens** (like every other panel in the app): a changed setting applies on the next open.
 - Timed and static lyric sets translate the same way: the panel translates whatever rows it is showing.
+
+### Languages you already speak
+
+`knownLanguages` (lowercase two-letter codes, e.g. `en, es, de`) marks the lyric languages you understand. The source language of a lyric set is only known once an answer is back — the endpoint reports it as the detected source at `[2]` of a `dt=t` response — so the panel still asks once, then looks at that code:
+
+- **Detected source is a known language** → the original rows stay on screen, the translation is not shown, and the status line reads `Already in <code>`. The answer is still remembered, so a later open costs nothing.
+- **Anything else** (source not known, or the answer names no source) → the translation renders as before.
+
+This is what keeps a Spanish track from being "translated" into Spanish-adjacent English when you already read Spanish. It only ever changes what is rendered; the request itself is unchanged.
 
 ### Privacy
 
@@ -62,8 +71,11 @@ The lyrics lookup is separate and is not translated content: it sends a track's 
 | `provider` | `select` | `"lrclib"` | Where timed lyrics come from. LRCLIB is the only implementation. |
 | `translate` | `boolean` | `false` | Translate lyrics (sends lyric text to Google Translate). |
 | `targetLang` | `string` | `"en"` | Target language tag (`en`, `pt-BR`, `zh-Hans`); validated by the schema. |
+| `knownLanguages` | `string` (stored as `string[]`) | `""` (`[]`) | Languages you already understand, comma-separated (`en, es, DE`). Split, lowercased, filtered to two-letter codes, duplicated-collapsed and capped at 8 on the way in; the panel reads the array. |
 
 ## Contract notes
+
+- The panel window's title is the constant `Synced lyrics` (`src/panel.ts`), never the track. The compositor floats panels by matching their exact window title (see `~/.config/hypr/config/windowrules.lua`), so a track name there would stop the lyrics panel from floating. The track and artist render inside the panel header instead.
 
 - The `component` (`src/component.ts`) runs on enable and is the only part that leaves the machine for lyrics: it subscribes to `stateStore`, writes `lyrics` through the same writer seam the core uses, and returns a disposer that unsubscribes it. Nothing is fetched while the plugin is disabled.
 - No panel commands: the panel is read-only.

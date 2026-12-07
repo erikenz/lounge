@@ -68,6 +68,28 @@ export const collectTranslatedText = (payload: unknown): string | null => {
 };
 
 /**
+ * The source language the endpoint says it detected, or `null`.
+ *
+ * A `dt=t` answer carries it at `[2]` (`"es"`, `"en"`; a regional tag such as
+ * `"pt-BR"` reduces to its base code). That is the only field read there, and
+ * an envelope without a plausible code reports `null` so the caller renders the
+ * translation rather than guessing at the source language.
+ *
+ * Serialised into the panel like the rest of this module: self-contained body.
+ */
+export const collectDetectedLanguage = (payload: unknown): string | null => {
+  if (!Array.isArray(payload)) {
+    return null;
+  }
+  const detected: unknown = payload[2];
+  if (typeof detected !== "string") {
+    return null;
+  }
+  const base = detected.trim().toLowerCase().split("-")[0] ?? "";
+  return /^[a-z]{2}$/u.test(base) ? base : null;
+};
+
+/**
  * Split a joined translation back into one line per source line.
  *
  * The endpoint echoes the newlines that separated the source lines, so a
