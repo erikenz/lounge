@@ -73,12 +73,13 @@ const PANEL_STYLES = [
   // baked into this panel (see `installPanel`), and the fallback only covers the
   // first paint, before the script has run.
   ".line{padding:3px 0;color:#9a9aa8;white-space:pre-wrap;",
-  "font-size:var(--lyrics-font-size,14px);line-height:1.4;",
+  "font-size:var(--lyrics-font-size,16px);line-height:1.4;",
   "transition:color 120ms ease-out}",
-  // Both texts are blocks in one row: the primary line the listener reads, and
-  // the source line under it, smaller and dimmer but still inside the highlight.
-  ".line .primary{display:block}",
-  ".line .original{display:block;font-size:.8em;opacity:.7;font-weight:400}",
+  // Both texts are blocks in one row: the original lyric is the line the
+  // listener reads, and the translation runs under it, smaller and dimmer but
+  // still inside the highlight.
+  ".line .lyrics{display:block}",
+  ".line .translation{display:block;font-size:.85em;opacity:.75;font-weight:400}",
   ".line.active{color:#f6f6fa;font-weight:600}",
   ".status{min-height:15px;padding:0 14px 10px;font-size:11px;color:#7c7c8a}",
 ].join("");

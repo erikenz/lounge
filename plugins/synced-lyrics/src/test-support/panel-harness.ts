@@ -101,10 +101,10 @@ export interface PanelHarness {
   readonly list: FakeElement;
   /** A CSS custom property set on the lyric list, e.g. `--lyrics-font-size`. */
   readonly listStyle: (name: string) => string | undefined;
-  /** The translated/original text under each row, `null` where there is none. */
-  readonly originalTexts: () => readonly (string | null)[];
-  /** The primary text of each row: what the listener reads first. */
-  readonly primaryTexts: () => readonly string[];
+  /** The translation under each row, `null` where there is none. */
+  readonly translationTexts: () => readonly (string | null)[];
+  /** The lyric text of each row: what the listener reads first. */
+  readonly lyricsTexts: () => readonly string[];
   /** Pushes one snapshot and lets the panel's async work settle. */
   readonly push: (snapshot: PanelSnapshot) => Promise<void>;
   /** The rendered rows. */
@@ -201,9 +201,10 @@ export const runPanelScript = (
     fetchCalls,
     list,
     listStyle: (name) => list.style.get(name),
-    originalTexts: () => list.children.map((row) => childText(row, "original")),
-    primaryTexts: () =>
-      list.children.map((row) => childText(row, "primary") ?? ""),
+    translationTexts: () =>
+      list.children.map((row) => childText(row, "translation")),
+    lyricsTexts: () =>
+      list.children.map((row) => childText(row, "lyrics") ?? ""),
     push: async (snapshot) => {
       for (const handler of handlers) {
         handler(snapshot);

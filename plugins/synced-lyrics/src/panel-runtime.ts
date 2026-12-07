@@ -17,10 +17,11 @@
  * lyrics) and the panel renders it. The only thing the panel ever sends is the
  * optional translation request, and only when the user turned it on.
  *
- * A row is two elements when a translation succeeded: the translated line as the
- * primary text, the original line under it as secondary. When translation is off
- * or skipped (a known source language) the row holds only the original text, so
- * nothing about the untranslated view changed.
+ * A row is two elements when a translation succeeded: the original lyric as the
+ * primary text (the line the listener reads), the translation under it as the
+ * smaller secondary. When translation is off or skipped (a known source
+ * language) the row holds only the original text, so nothing about the
+ * untranslated view changed.
  */
 import type { SyncedLyricsConfig } from "./config";
 
@@ -164,8 +165,8 @@ export const installPanel = (
   };
 
   /**
-   * Paints one row: the translated line as the primary text, the source line
-   * beneath it when there is a translation, and the source line alone otherwise.
+   * Paints one row: the original lyric as the primary text, the translation
+   * beneath it when there is one, and the original alone otherwise.
    *
    * The pair is rebuilt rather than patched because both texts change together:
    * the row is either translated or not, never half of each. Setting a block's
@@ -180,18 +181,18 @@ export const installPanel = (
     const original = sourceLines[index] ?? EMPTY;
     const translated = translatedLines[index];
 
-    const primary = document.createElement("span");
-    primary.className = "primary";
-    primary.textContent = translated ?? original;
+    const lead = document.createElement("span");
+    lead.className = "lyrics";
+    lead.textContent = original;
     row.replaceChildren();
-    row.append(primary);
+    row.append(lead);
 
     if (translated === undefined) {
       return;
     }
     const secondary = document.createElement("span");
-    secondary.className = "original";
-    secondary.textContent = original;
+    secondary.className = "translation";
+    secondary.textContent = translated;
     row.append(secondary);
   };
 
@@ -201,9 +202,13 @@ export const installPanel = (
     }
   };
 
-  /** Whether a detected source language is one the listener already speaks. */
+  /** Whether the lyrics are already in a language the listener does not need
+   *  translated: one they speak, or the translation target itself (an
+   *  en→en "translation" would just duplicate every line). */
   const isKnownLanguage = (detected: string | null): boolean =>
-    detected !== null && config.knownLanguages.includes(detected);
+    detected !== null &&
+    (config.knownLanguages.includes(detected) ||
+      detected === config.targetLang);
 
   const applyTranslation = (
     answer: TranslationAnswer,

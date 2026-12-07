@@ -50,8 +50,8 @@ export const MAX_KNOWN_LANGUAGES = 8;
  */
 export const FONT_SIZE_PATH = "fontSize";
 
-/** Default lyric font size: the 13px body text plus a step, easy to read. */
-export const DEFAULT_FONT_SIZE = 14;
+/** Default lyric font size: readable at panel distance, adjustable 10-28. */
+export const DEFAULT_FONT_SIZE = 16;
 
 /** Smallest lyric font size the settings field and the schema accept. */
 export const MIN_FONT_SIZE = 10;
