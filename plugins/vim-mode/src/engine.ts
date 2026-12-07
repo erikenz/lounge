@@ -29,6 +29,16 @@ import type { KeyMatch } from "./keymap";
 
 /** What the engine reads from plugin config, baked in at install time. */
 export interface VimEngineConfig {
+  /**
+   * What a hint match does to its target.
+   *
+   * `focus` (default) only moves focus — the next Enter belongs to the user.
+   * `click` also presses the element for things that exist to be clicked (links,
+   * buttons, `role="button"`), which is what a mouse would do; text fields, selects
+   * and textareas are focused and never clicked, because a click into a field is
+   * not the action the user asked for.
+   */
+  readonly hintAction?: "click" | "focus";
   readonly keymap: Readonly<Record<string, string>>;
 }
 
@@ -126,6 +136,28 @@ export const installVimEngine = (
       return true;
     }
     return (element as HTMLElement).isContentEditable === true;
+  };
+
+  /**
+   * Whether a hint match should press the element, not just focus it.
+   *
+   * The same split Vimium makes (`activateLink`): a text field, a select and a
+   * textarea are focused so the user can type into them, and everything that is
+   * really a button — a link with an href, a `button`, anything announcing
+   * `role="button"` — is clicked the way a mouse would click it.
+   */
+  const isClickTarget = (element: HTMLElement): boolean => {
+    if (isEditable(element)) {
+      return false;
+    }
+    const tag = element.tagName;
+    if (tag === "A") {
+      return element.hasAttribute("href");
+    }
+    if (tag === "BUTTON") {
+      return true;
+    }
+    return element.getAttribute("role") === "button";
   };
 
   const isVisible = (element: Element): boolean => {
@@ -295,15 +327,30 @@ export const installVimEngine = (
     renderHud();
   };
 
+  /**
+   * Activates the element a label points at, then leaves hint mode.
+   *
+   * A marker can outlive its element: the page re-renders a row, a list item goes
+   * away, and the label the user typed now points at a node that is no longer in
+   * the document. Vimium re-checks the DOM the same way before it activates; here
+   * a detached target is a plain no-op, never an error.
+   */
+  const activateHint = (element: HTMLElement): void => {
+    setMode("normal");
+    if (element.isConnected === false) {
+      return;
+    }
+    element.focus();
+    if (config.hintAction === "click" && isClickTarget(element)) {
+      element.click();
+    }
+  };
+
   /** Consumes one hint character; returns whether hint mode is still collecting. */
   const acceptHint = (): boolean => {
     const exact = hintEntries.find((entry) => entry.label === hintBuffer);
     if (exact !== undefined) {
-      // Focus only, never click: a focused link or button is already the target
-      // of the next Enter, and activating it on a stray keystroke would be a
-      // page action this plugin has no business taking.
-      setMode("normal");
-      exact.element.focus();
+      activateHint(exact.element);
       return false;
     }
     if (hintEntries.some((entry) => entry.label.startsWith(hintBuffer))) {
@@ -367,42 +414,36 @@ export const installVimEngine = (
     }
   };
 
-  const handleKey = (event: KeyboardEvent): void => {
-    const key = typeof event.key === "string" ? event.key : "";
-    if (key === "" || key === "Unidentified") {
+  /** INSERT mode: swallow nothing; only Esc hands control back. */
+  const handleInsertKey = (key: string): void => {
+    if (key === "Escape") {
+      blurActiveField();
+      setMode("normal");
       return;
     }
-
-    // INSERT: swallow NOTHING. The page keeps every keystroke; only Esc hands
-    // control back to the engine.
-    if (mode === "insert" || isEditable(document.activeElement)) {
-      if (key === "Escape") {
-        blurActiveField();
-        setMode("normal");
-        return;
-      }
-      if (mode !== "insert") {
-        setMode("insert");
-      }
-      return;
+    if (mode !== "insert") {
+      setMode("insert");
     }
+  };
 
-    if (mode === "hint") {
-      if (key === "Escape") {
-        event.preventDefault();
-        setMode("normal");
-        return;
-      }
-      if (key.length !== 1) {
-        return;
-      }
+  /** HINT mode: one character per label, Esc cancels, anything else is ignored. */
+  const handleHintKey = (event: KeyboardEvent, key: string): void => {
+    if (key === "Escape") {
       event.preventDefault();
-      hintBuffer += key;
-      acceptHint();
-      renderHud();
+      setMode("normal");
       return;
     }
+    if (key.length !== 1) {
+      return;
+    }
+    event.preventDefault();
+    hintBuffer += key;
+    acceptHint();
+    renderHud();
+  };
 
+  /** Everything the engine owns once neither a field nor hint mode has the keys. */
+  const handleNormalKey = (event: KeyboardEvent, key: string): void => {
     if (key === "Escape") {
       pending = "";
       count = "";
@@ -440,6 +481,37 @@ export const installVimEngine = (
     }
     pending = "";
     runAction(match.action);
+  };
+
+  const handleKey = (event: KeyboardEvent): void => {
+    const key = typeof event.key === "string" ? event.key : "";
+    if (key === "" || key === "Unidentified") {
+      return;
+    }
+
+    // A chord belongs to the page, the browser or the desktop — Ctrl+J, Alt+Left,
+    // Cmd+K — never to the vim layer, which only owns unmodified keys. Vimium
+    // filters modifiers the same way (`KeyboardUtils.getKeyChar`). Shift is not
+    // filtered: it is how `G` and `?` are typed.
+    if (
+      event.ctrlKey === true ||
+      event.altKey === true ||
+      event.metaKey === true
+    ) {
+      return;
+    }
+
+    if (mode === "insert" || isEditable(document.activeElement)) {
+      handleInsertKey(key);
+      return;
+    }
+
+    if (mode === "hint") {
+      handleHintKey(event, key);
+      return;
+    }
+
+    handleNormalKey(event, key);
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {

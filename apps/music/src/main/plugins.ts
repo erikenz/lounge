@@ -240,22 +240,6 @@ const createTransportSeam = (
 };
 
 /**
- * The page-world script seam a plugin receives (`ctx.inject`).
- *
- * The ONE way a plugin may run code in the music page, and only for a
- * user-facing interaction engine: the script is executed in the page's main
- * world, where it can listen for keys and drive the page's own focus/scroll. It
- * is deliberately not a data path — everything the integration layer knows about
- * playback still arrives through CDP network traffic and `<video>` events, so a
- * plugin cannot use this to read state back.
- *
- * Targeting reuses the transport window filter ({@link isTransportTarget}): the
- * music page is the only window whose world is a music page, while an overlay is
- * a `data:` document and the settings/debug windows are `file:` pages. Windows
- * are looked up per call (the music window can be reopened) and a failure is
- * logged, not thrown: the seam promises delivery nowhere, only that it tried.
- */
-/**
  * Runs one page-world script in one window, logging instead of throwing.
  *
  * A window destroyed mid-teardown, or a page that refuses the script, must not
@@ -273,16 +257,122 @@ const injectIntoWindow = async (
   }
 };
 
-const createPageInjectSeam = (): NonNullable<PluginContext["inject"]> => ({
-  page: async (script) => {
-    const targets = BrowserWindow.getAllWindows().filter((window) =>
-      isTransportTarget(window)
-    );
-    await Promise.all(
-      targets.map((window) => injectIntoWindow(window, script))
-    );
-  },
-});
+/** What the seam remembers about one music window. */
+interface RememberedPage {
+  /** The newest script the seam delivered there. */
+  script: string;
+  /** The window it was delivered to, for the re-run after a reload. */
+  readonly window: BrowserWindow;
+}
+
+/**
+ * The page seam, plus the app's reload behaviour.
+ *
+ * `page` is the kit's contract. `setAutoReinject` is the app's addition: a plugin
+ * whose engine must survive a full page load arms it, and its disposer disarms
+ * it so a disabled plugin's reload does not put the engine back. Structural
+ * typing is enough — the kit's `PageInjectSeam` is a subset of this — and a
+ * plugin reaches for it by feature detection, so a bare kit host still works.
+ */
+export interface MusicPageInjectSeam extends NonNullable<
+  PluginContext["inject"]
+> {
+  /** Arms (`true`) or disarms (`false`) the re-run on a full page load. */
+  readonly setAutoReinject: (enabled: boolean) => void;
+}
+
+/**
+ * The seam the app hands to every plugin context (`ctx.inject`)
+ *
+ * The ONE way a plugin may run code in the music page, and only for a
+ * user-facing interaction engine: the script is executed in the page's main
+ * world, where it can listen for keys and drive the page's own focus/scroll. It
+ * is deliberately not a data path — everything the integration layer knows about
+ * playback still arrives through CDP network traffic and `<video>` events, so a
+ * plugin cannot use this to read state back.
+ *
+ * Targeting reuses the transport window filter ({@link isTransportTarget}): the
+ * music page is the only window whose world is a music page, while an overlay is
+ * a `data:` document and the settings/debug windows are `file:` pages. Windows
+ * are looked up per call (the music window can be reopened) and a failure is
+ * logged, not thrown: the seam promises delivery nowhere, only that it tried.
+ *
+ * ## Surviving a full page load
+ *
+ * An injected engine lives in the page's world, so a real navigation (F5, a
+ * renderer crash reload, a link that leaves the SPA) takes it with the document.
+ * That used to mean "disable and re-enable the plugin", which is not a keyboard
+ * feature a user should have to know about. The seam therefore remembers the last
+ * script per music window (keyed by `webContents.id`, which a reload keeps) and
+ * runs it again when that window finishes loading a new document.
+ *
+ * `did-finish-load` is the right event for this: it fires once per real document
+ * load, after the DOM exists — unlike `did-navigate`, which fires before the page
+ * can be scripted — and it does not fire for an in-page route change, so SPA
+ * navigation does not re-run anything. A re-run would be harmless anyway (every
+ * engine guards its own install with a page flag), which is what keeps the seam
+ * honest when a plugin is fast and a reload is unlucky.
+ *
+ * The toggle is seam-wide rather than per window: there is one interaction
+ * engine and one answer to "is the user running vim mode".
+ */
+export const createPageInjectSeam = (): MusicPageInjectSeam => {
+  const pages = new Map<number, RememberedPage>();
+  const watched = new Set<number>();
+  let autoReinject = true;
+
+  const reinject = (id: number): void => {
+    const entry = pages.get(id);
+    if (!autoReinject || entry === undefined) {
+      return;
+    }
+    void injectIntoWindow(entry.window, entry.script);
+  };
+
+  /**
+   * Subscribes one window to its own reloads, once.
+   *
+   * A window that is gone is dropped from both maps, so a reopened music window
+   * starts clean and nothing accumulates across window lifetimes.
+   */
+  const watch = (window: BrowserWindow, id: number): void => {
+    if (watched.has(id)) {
+      return;
+    }
+    try {
+      watched.add(id);
+      window.webContents.on("did-finish-load", () => {
+        reinject(id);
+      });
+      window.webContents.once("destroyed", () => {
+        watched.delete(id);
+        pages.delete(id);
+      });
+    } catch (error: unknown) {
+      // A renderer that is already gone cannot reload; nothing to hook up.
+      console.warn("[lounge-music] page reload hook skipped", error);
+    }
+  };
+
+  return {
+    page: async (script) => {
+      const targets = BrowserWindow.getAllWindows().filter((window) =>
+        isTransportTarget(window)
+      );
+      await Promise.all(
+        targets.map(async (window) => {
+          const { id } = window.webContents;
+          pages.set(id, { script, window });
+          watch(window, id);
+          await injectIntoWindow(window, script);
+        })
+      );
+    },
+    setAutoReinject: (enabled) => {
+      autoReinject = enabled;
+    },
+  };
+};
 
 /** Smallest/largest rate the element accepts; the wire schema clamps too. */
 const clampRate = (rate: number): number => {

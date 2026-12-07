@@ -22,17 +22,58 @@ import type {
   SettingsDescriptor,
 } from "@lounge/plugin-kit";
 
-import { configSchema, keymapPath, readConfig } from "./config";
+import {
+  configSchema,
+  hintActionPath,
+  HINT_ACTIONS,
+  keymapPath,
+  readConfig,
+} from "./config";
 import { DEFAULT_KEYMAP, VIM_ACTIONS } from "./keymap";
 import { renderVimEngineScript, renderVimEngineTeardownScript } from "./script";
 
+/** The hint action row: a select, because there are exactly two answers. */
+const hintActionField = {
+  key: hintActionPath,
+  label: "Hint action",
+  options: HINT_ACTIONS.map((action) => ({
+    label: action === "click" ? "Click (links and buttons)" : "Focus only",
+    value: action,
+  })),
+  type: "select" as const,
+};
+
 /** One settings row per action, labelled with its default key as a hint. */
 const settings: SettingsDescriptor = {
-  fields: VIM_ACTIONS.map((action) => ({
-    key: keymapPath(action),
-    label: `${action} key (default "${DEFAULT_KEYMAP[action]}")`,
-    type: "string" as const,
-  })),
+  fields: [
+    hintActionField,
+    ...VIM_ACTIONS.map((action) => ({
+      key: keymapPath(action),
+      label: `${action} key (default "${DEFAULT_KEYMAP[action]}")`,
+      type: "string" as const,
+    })),
+  ],
+};
+
+/** The extra the app's page seam offers on top of the kit's `page` contract. */
+interface AutoReinjectSeam {
+  readonly setAutoReinject: (enabled: boolean) => void;
+}
+
+/**
+ * The host's reload hook, when it has one.
+ *
+ * `PageInjectSeam` promises only `page`. The app's implementation also remembers
+ * the last script per music window and re-runs it after a full page load, which
+ * needs an off switch for this plugin's disable path — otherwise the next reload
+ * would put the engine back after the user turned it off. Feature-detected rather
+ * than required, so a bare kit host or a test seam still gets a working plugin.
+ */
+const autoReinjectControl = (
+  inject: NonNullable<PluginContext["inject"]>
+): ((enabled: boolean) => void) => {
+  const candidate = (inject as Partial<AutoReinjectSeam>).setAutoReinject;
+  return typeof candidate === "function" ? candidate.bind(inject) : () => null;
 };
 
 /**
@@ -51,10 +92,17 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
     return undefined;
   }
 
+  const setAutoReinject = autoReinjectControl(inject);
   void inject.page(renderVimEngineScript(readConfig(ctx)));
+  // Armed by the install itself: a full page reload re-runs that same script, and
+  // the engine's own install guard makes the re-run a no-op when it survived.
+  setAutoReinject(true);
 
   return () => {
     void inject.page(renderVimEngineTeardownScript());
+    // Disarmed after the teardown is queued: a reload landing in between still
+    // runs the harmless teardown, and one landing after it starts nothing.
+    setAutoReinject(false);
   };
 };
 
@@ -62,7 +110,7 @@ const plugin: PluginDefinition = {
   component,
   config: { schema: configSchema },
   description:
-    "Vim-style keyboard navigation: scroll, jump to the top, hint-focus links and expressions.",
+    "Vim-style keyboard navigation: scroll, jump to the top, hint-focus or hint-click links and expressions.",
   id: "vim-mode",
   name: "Vim mode",
   settings,
@@ -71,4 +119,6 @@ const plugin: PluginDefinition = {
 export default plugin;
 
 export { configSchema, readConfig } from "./config";
+export type { HintAction, VimModeConfig } from "./config";
+export { DEFAULT_HINT_ACTION, HINT_ACTIONS } from "./config";
 export { DEFAULT_KEYMAP, VIM_ACTIONS } from "./keymap";

@@ -126,24 +126,43 @@ export const matchKeySequence = (
 };
 
 /**
- * Two-letter hint labels, in a home-row-first order.
+ * Hint labels: home-row-first, one keystroke short when they can be.
  *
- * Self-contained, like {@link matchKeySequence}: the engine serialises it. The
- * alphabet is deliberately lowercase-only and comfortably larger than the hint
- * cap, so every label is exactly two characters long.
+ * Self-contained, like {@link matchKeySequence}: the engine serialises it.
+ *
+ * The algorithm is the idea behind Vimium's `AlphabetHints.hintStrings`
+ * (MIT-licensed, read for reference — no code taken), reduced to what this
+ * engine's matching rules allow: fewer keystrokes for small activations, and a
+ * scattering that keeps neighbouring markers visually distinct.
+ *
+ * Two rules make the labels safe to type:
+ *
+ * 1. **One length per activation.** Up to one label per letter, every label is a
+ *    single character; beyond that, every label is two. The engine resolves an
+ *    exact match before it looks at longer ones, so mixing lengths would let a
+ *    short label shadow the long label that starts with it.
+ * 2. **No doubled letters, no shared prefix.** A letter is never repeated
+ *    ("aa" reads like a typo in an overlay), and the trailing character cycles
+ *    slowest, so consecutive markers begin with different letters — the same
+ *    scatter Vimium gets by sorting its hints.
  */
 export const hintLabels = (count: number): readonly string[] => {
   const alphabet = "asdfghjklqwertyuiopzxcvbnm".split("");
+  if (count <= 0) {
+    return [];
+  }
+  if (count <= alphabet.length) {
+    return alphabet.slice(0, count);
+  }
   const labels: string[] = [];
-  for (const first of alphabet) {
-    for (const second of alphabet) {
+  for (const last of alphabet) {
+    for (const first of alphabet) {
+      if (first === last) {
+        continue;
+      }
+      labels.push(first + last);
       if (labels.length >= count) {
         return labels;
-      }
-      // Skip doubled letters: "aa" reads like a typo in an overlay, and the
-      // alphabet is far wider than the hint cap even without them.
-      if (first !== second) {
-        labels.push(first + second);
       }
     }
   }

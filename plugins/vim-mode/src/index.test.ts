@@ -19,18 +19,31 @@ describe("vim-mode definition", () => {
     expect(plugin.overlay).toBeUndefined();
   });
 
-  it("exposes one settings field per action", () => {
-    const keys = plugin.settings?.fields.map((field) => field.key);
+  it("exposes a hint action select, then one settings field per action", () => {
+    const fields = plugin.settings?.fields ?? [];
 
-    expect(keys).toEqual(VIM_ACTIONS.map((action) => `keymap.${action}`));
-    for (const field of plugin.settings?.fields ?? []) {
+    expect(fields[0]?.key).toBe("hintAction");
+    expect(fields[0]?.type).toBe("select");
+    expect(fields.slice(1).map((field) => field.key)).toEqual(
+      VIM_ACTIONS.map((action) => `keymap.${action}`)
+    );
+    for (const field of fields.slice(1)) {
       expect(field.type).toBe("string");
     }
+  });
+
+  it("offers exactly the hint actions the schema accepts", () => {
+    const field = plugin.settings?.fields[0];
+
+    expect(field?.type === "select" ? field.options : []).toEqual([
+      { label: "Focus only", value: "focus" },
+      { label: "Click (links and buttons)", value: "click" },
+    ]);
   });
 });
 
 describe("vim-mode component", () => {
-  it("injects the engine with the stored keymap", async () => {
+  it("injects the engine with the stored keymap and hint action", async () => {
     const { cleanup, ctx, scripts } = await createTestContext(plugin);
 
     plugin.component?.(ctx);
@@ -39,6 +52,39 @@ describe("vim-mode component", () => {
     expect(scripts[0]).toContain("__loungeVimInstalled");
     expect(scripts[0]).toContain("const hooks = {");
     expect(scripts[0]).toContain('"scrollDown":"j"');
+    expect(scripts[0]).toContain('"hintAction":"focus"');
+
+    await cleanup();
+  });
+
+  it("installs the stored hint action", async () => {
+    const { cleanup, ctx, scripts } = await createTestContext(plugin);
+
+    ctx.set("hintAction", "click");
+    plugin.component?.(ctx);
+
+    expect(scripts[0]).toContain('"hintAction":"click"');
+
+    await cleanup();
+  });
+
+  it("refuses a hint action its schema does not know", async () => {
+    const { cleanup, ctx } = await createTestContext(plugin);
+
+    expect(() => ctx.set("hintAction", "hover")).toThrow(/Invalid config/u);
+    expect(readConfig(ctx).hintAction).toBe("focus");
+
+    await cleanup();
+  });
+
+  it("arms the reload hook on enable and disarms it on disable", async () => {
+    const { autoReinject, cleanup, ctx } = await createTestContext(plugin);
+
+    const dispose = plugin.component?.(ctx);
+    expect(autoReinject).toEqual([true]);
+
+    dispose?.();
+    expect(autoReinject).toEqual([true, false]);
 
     await cleanup();
   });

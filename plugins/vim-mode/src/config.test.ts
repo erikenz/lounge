@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { configSchema, keymapPath, readConfig } from "./config";
+import {
+  configSchema,
+  DEFAULT_HINT_ACTION,
+  hintActionPath,
+  keymapPath,
+  readConfig,
+} from "./config";
 import { DEFAULT_KEYMAP, VIM_ACTIONS } from "./keymap";
 
 /** A `ctx.get` stand-in over one flat path map. */
@@ -14,6 +20,22 @@ describe("configSchema", () => {
     const parsed = configSchema.parse({ keymap: {} });
 
     expect(parsed.keymap).toEqual(DEFAULT_KEYMAP);
+  });
+
+  it("defaults the hint action to focus, which asks nothing of the page", () => {
+    expect(configSchema.parse({ keymap: {} }).hintAction).toBe("focus");
+  });
+
+  it("keeps a legal hint action and refuses anything else", () => {
+    expect(
+      configSchema.parse({ hintAction: "click", keymap: {} }).hintAction
+    ).toBe("click");
+    expect(
+      configSchema.safeParse({ hintAction: "hover", keymap: {} }).success
+    ).toBe(false);
+    expect(
+      configSchema.safeParse({ hintAction: true, keymap: {} }).success
+    ).toBe(false);
   });
 
   it("keeps a stored binding and defaults the rest", () => {
@@ -36,11 +58,33 @@ describe("keymapPath", () => {
       expect(keymapPath(action)).toBe(`keymap.${action}`);
     }
   });
+
+  it("keeps the hint action at the top level", () => {
+    expect(hintActionPath).toBe("hintAction");
+  });
 });
 
 describe("readConfig", () => {
   it("returns the defaults for an empty config", () => {
-    expect(readConfig(reader({})).keymap).toEqual(DEFAULT_KEYMAP);
+    const config = readConfig(reader({}));
+
+    expect(config.keymap).toEqual(DEFAULT_KEYMAP);
+    expect(config.hintAction).toBe(DEFAULT_HINT_ACTION);
+  });
+
+  it("reads a stored hint action", () => {
+    expect(readConfig(reader({ hintAction: "click" })).hintAction).toBe(
+      "click"
+    );
+  });
+
+  it("falls back to focus for a stored hint action it cannot use", () => {
+    expect(readConfig(reader({ hintAction: "double-click" })).hintAction).toBe(
+      DEFAULT_HINT_ACTION
+    );
+    expect(readConfig(reader({ hintAction: 1 })).hintAction).toBe(
+      DEFAULT_HINT_ACTION
+    );
   });
 
   it("reads a stored binding", () => {

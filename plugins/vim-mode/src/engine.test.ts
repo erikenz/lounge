@@ -175,8 +175,36 @@ const withTargets = (count: number) => {
   return { page, targets };
 };
 
+/** One page with every kind of hintable element, in label order. */
+const hintable = (hintAction: "click" | "focus") => {
+  const page = runVimEngine({ hintAction });
+  const link = page.element({
+    attributes: { href: "/watch?v=1" },
+    tagName: "a",
+  });
+  const button = page.element({ tagName: "button" });
+  const roleButton = page.element({
+    attributes: { role: "button" },
+    tagName: "div",
+  });
+  const plain = page.element({ tagName: "div" });
+  const field = page.element({ tagName: "input" });
+  const area = page.element({ tagName: "textarea" });
+  const select = page.element({ tagName: "select" });
+  page.setCandidates(HINT_SELECTOR, [
+    link,
+    button,
+    roleButton,
+    plain,
+    field,
+    area,
+    select,
+  ]);
+  return { area, button, field, link, page, plain, roleButton, select };
+};
+
 describe("vim engine: hints", () => {
-  it("marks every visible focusable element with a two-letter label", () => {
+  it("marks every visible focusable element with a label", () => {
     const page = runVimEngine();
     const first = page.element({ tagName: "a" });
     const second = page.element({ tagName: "button" });
@@ -189,8 +217,8 @@ describe("vim engine: hints", () => {
     expect(page.hud()?.textContent).toBe("HINT");
     expect(page.markers()).toHaveLength(2);
     expect(page.markers().map((marker) => marker.textContent)).toEqual([
-      "as",
-      "ad",
+      "a",
+      "s",
     ]);
   });
 
@@ -207,15 +235,26 @@ describe("vim engine: hints", () => {
 
     page.press("f");
     const [firstMarker] = page.markers();
-    expect(firstMarker?.textContent).toBe("as");
+    expect(firstMarker?.textContent).toBe("a");
 
     page.press("a");
-    expect(page.markers()).toHaveLength(3);
-    page.press("s");
 
     expect(targets[0]?.focusCount).toBe(1);
     expect(page.markers()).toHaveLength(0);
     expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("keeps collecting until a two-character label is complete", () => {
+    const { page, targets } = withTargets(HINT_LIMIT);
+
+    page.press("f");
+    expect(page.press("s")).toBe(true);
+    expect(page.markers()).toHaveLength(HINT_LIMIT);
+
+    page.press("a");
+
+    expect(targets[0]?.focusCount).toBe(1);
+    expect(page.markers()).toHaveLength(0);
   });
 
   it("clears markers on Escape", () => {
@@ -255,6 +294,104 @@ describe("vim engine: hints", () => {
 
     expect(page.markers()).toHaveLength(0);
     expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+});
+
+describe("vim engine: hint action", () => {
+  it("focus only by default, so nothing is pressed on a stray keystroke", () => {
+    const { button, link, page } = hintable("focus");
+
+    page.press("f");
+    page.press("a");
+
+    expect(link.focusCount).toBe(1);
+    expect(link.clickCount).toBe(0);
+    expect(button.clickCount).toBe(0);
+  });
+
+  it("clicks a link, a button and a role=button, and still focuses them", () => {
+    const { button, link, page, roleButton } = hintable("click");
+
+    page.press("f");
+    page.press("a");
+    expect(link.clickCount).toBe(1);
+    expect(link.focusCount).toBe(1);
+
+    page.press("f");
+    page.press("s");
+    expect(button.clickCount).toBe(1);
+
+    page.press("f");
+    page.press("d");
+    expect(roleButton.clickCount).toBe(1);
+  });
+
+  it("never clicks a text field, a textarea or a select", () => {
+    const { area, field, page, select } = hintable("click");
+
+    // Labels run a=link, s=button, d=role, f=plain, g=field, h=textarea, j=select.
+    // Each focus puts the engine in INSERT mode, so Esc hands the keys back
+    // before the next label — exactly what a user typing into the field would do.
+    for (const label of ["g", "h", "j"]) {
+      page.press("f");
+      page.press(label);
+      page.press("Escape");
+    }
+
+    expect(field.clickCount).toBe(0);
+    expect(area.clickCount).toBe(0);
+    expect(select.clickCount).toBe(0);
+    expect(field.focusCount).toBe(1);
+    expect(area.focusCount).toBe(1);
+    expect(select.focusCount).toBe(1);
+  });
+
+  it("leaves an element with no clickable meaning unclicked", () => {
+    const { page, plain } = hintable("click");
+
+    page.press("f");
+    page.press("f");
+
+    expect(plain.clickCount).toBe(0);
+    expect(plain.focusCount).toBe(1);
+  });
+
+  it("no-ops when the element left the document mid-hint-mode", () => {
+    const { link, page } = hintable("click");
+    page.press("f");
+    // The page re-rendered a row while the markers were up: the label now points
+    // at a detached node.
+    link.isConnected = false;
+
+    expect(() => page.press("a")).not.toThrow();
+    expect(link.clickCount).toBe(0);
+    expect(link.focusCount).toBe(0);
+    expect(page.markers()).toHaveLength(0);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+});
+
+describe("vim engine: modified keys", () => {
+  it("ignores a chord the page or the desktop owns", () => {
+    const page = runVimEngine();
+
+    for (const modifiers of [
+      { ctrlKey: true },
+      { altKey: true },
+      { metaKey: true },
+    ]) {
+      expect(page.press("j", modifiers)).toBe(false);
+    }
+
+    expect(page.scrollCalls()).toEqual([]);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("still handles shift, which is how G is typed", () => {
+    const page = runVimEngine({ scrollHeight: 2000 });
+
+    expect(page.press("G", { shiftKey: true })).toBe(true);
+    expect(page.scrollY()).toBe(2000);
   });
 });
 

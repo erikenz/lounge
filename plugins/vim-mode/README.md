@@ -5,6 +5,7 @@ Vim-style keyboard navigation for the music page: scroll, jump, and hint-focus l
 ## What it does
 
 - **`component` only.** On enable the plugin serialises the page-world engine and asks the app to run it through `ctx.inject`; on disable it injects the engine's teardown. There is no overlay panel: the in-page HUD already shows the mode, and the keymap lives in the settings window, so a panel would restate both.
+- **Survives a full page reload.** The app's page seam remembers the last script it ran per music window and re-runs it after `did-finish-load`, so an F5 (or a renderer reload) puts the engine back without a disable/enable cycle. The plugin arms that hook on enable and disarms it in its disposer, so a disabled plugin stays disabled across reloads. In-page (SPA) route changes do not re-run anything.
 - **No data path.** The engine never reads page state, never sends anything back and never rewrites page content. It touches only DOM it owns (the HUD and hint markers), `element.focus()` and window scrolling. Playback facts still arrive in the rest of the app through CDP network traffic and `<video>` events.
 
 ## Modes and keys
@@ -13,7 +14,7 @@ Vim-style keyboard navigation for the music page: scroll, jump, and hint-focus l
 | --- | --- |
 | **NORMAL** | vim keys are active; handled keys are swallowed |
 | **INSERT** | focus is in a text field; the engine swallows **nothing**, only Esc exits |
-| **HINT** | two-letter markers over focusable elements; a label focuses its target |
+| **HINT** | markers over focusable elements; a label focuses (or clicks) its target |
 
 Defaults (every one is configurable under `keymap.<action>`):
 
@@ -30,10 +31,23 @@ Defaults (every one is configurable under `keymap.<action>`):
 
 Digits (`1`–`9`, `0`) are a count prefix for the scroll actions (`5j`), and `?` toggles the HUD. Both are reserved: the schema refuses a binding that starts with a digit or with `?`.
 
+Keys with Ctrl, Alt or Meta held are never touched — `Ctrl+J`, `Alt+Left` and `Cmd+K` belong to the page, the browser or the desktop. Shift is not filtered: it is how `G` and `?` are typed.
+
+## Hint action (`hintAction`)
+
+| Value | Behaviour |
+| --- | --- |
+| `focus` (**default**) | a label focuses its target; the next Enter belongs to the user |
+| `click` | a label focuses **and** clicks links (`a[href]`), `button` and `role="button"` |
+
+Text fields, `textarea` and `select` are only ever focused: clicking into a field is not the action the user asked for, and it is the same split Vimium makes. A label whose element left the document mid-hint-mode (the page re-rendered a row) is a no-op rather than an error.
+
 ## Bounds
 
-- Hint collection uses **generic** selectors only (`a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]`, and text-ish inputs for `/`) — no site-specific selectors, no page-specific assumptions. Markers are capped at 60, filtered to elements that are visible in the viewport, and a label only **focuses** its target; it never clicks it.
-- Bindings are baked into the engine at install time, like every other plugin config here: a changed key applies on the next disable/enable cycle.
+- Hint collection uses **generic** selectors only (`a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]`, and text-ish inputs for `/`) — no site-specific selectors, no page-specific assumptions. Markers are capped at 60 and filtered to elements that are visible in the viewport.
+- Labels are **one keystroke** while there are at most 26 markers and two beyond that, never mixed within one activation (the engine resolves an exact match first, so a short label would shadow the long label starting with it). Doubled letters are skipped, and consecutive markers start with different letters — the scattering idea from Vimium's `AlphabetHints.hintStrings`, reimplemented here.
+- Scrolling is **instant**, never `behavior: "smooth"`: a throttled renderer abandons the native animation part-way (measured in this app), and a key that lands where it says is worth more than one that sometimes does not.
+- Bindings and the hint action are baked into the engine at install time, like every other plugin config here: a change applies on the next disable/enable cycle.
 
 ## Optional seam
 
@@ -41,4 +55,4 @@ Digits (`1`–`9`, `0`) are a count prefix for the scroll actions (`5j`), and `?
 
 ## Tests
 
-`pnpm -F @lounge/plugin-vim-mode test` covers keymap validation, resolution and sequence matching, the config schema and its read-side fallbacks, the definition and its install/disable path, and the **real serialised engine** run against a fake page (`src/test-support/vim-harness.ts`): scrolling, count prefixes, half pages, top/bottom, insert-mode gating, `/` focus and caret, hint collection (visibility filter, dedupe, cap), label focus, marker cleanup, HUD toggling, teardown and idempotent re-install.
+`pnpm -F @lounge/plugin-vim-mode test` covers keymap validation, resolution and sequence matching, the config schema and its read-side fallbacks, the definition and its install/disable path, and the **real serialised engine** run against a fake page (`src/test-support/vim-harness.ts`): scrolling, count prefixes, half pages, top/bottom, insert-mode gating, `/` focus and caret, hint collection (visibility filter, dedupe, cap), label focus and click (including the fields that must never be clicked), detaching mid-hint-mode, modified-key filtering, marker cleanup, HUD toggling, teardown and idempotent re-install. The app side of the reload hook (script memory per window, the arm/disarm toggle, destroyed-window cleanup) is covered by `apps/music/src/main/plugins.test.ts`.

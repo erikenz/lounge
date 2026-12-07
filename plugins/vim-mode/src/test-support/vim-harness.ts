@@ -33,6 +33,9 @@ export interface FakeElement {
   readonly attributes: Map<string, string>;
   readonly children: FakeElement[];
   readonly style: Record<string, string>;
+  /** Set to false to model an element the page removed from the document. */
+  isConnected: boolean;
+  clickCount: number;
   focusCount: number;
   isContentEditable: boolean;
   offsetParent: object | null;
@@ -46,7 +49,9 @@ export interface FakeElement {
   value: string;
   append: (child: FakeElement) => void;
   blur: () => void;
+  click: () => void;
   focus: () => void;
+  getAttribute: (name: string) => string | null;
   getBoundingClientRect: () => FakeRect;
   hasAttribute: (name: string) => boolean;
   remove: () => void;
@@ -55,6 +60,8 @@ export interface FakeElement {
 }
 
 export interface FakeElementOptions {
+  /** Extra attributes, as the page markup would carry them. */
+  readonly attributes?: Readonly<Record<string, string>>;
   readonly height?: number;
   readonly hidden?: boolean;
   readonly isContentEditable?: boolean;
@@ -65,7 +72,17 @@ export interface FakeElementOptions {
   readonly width?: number;
 }
 
+/** Modifier state for one simulated key press. */
+export interface FakeKeyModifiers {
+  readonly altKey?: boolean;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly shiftKey?: boolean;
+}
+
 export interface VimHarnessOptions {
+  /** What a hint match does; defaults to the engine's own default (`focus`). */
+  readonly hintAction?: "click" | "focus";
   /** Viewport height the engine reads for half-page scrolls. */
   readonly innerHeight?: number;
   /** Keymap baked into the install; defaults to the vim defaults. */
@@ -93,7 +110,7 @@ export interface VimHarness {
   /** Focuses an element the way a click would (fires `focusin`). */
   readonly focus: (element: FakeElement) => void;
   /** Presses one key through the capture-phase listener. */
-  readonly press: (key: string) => boolean;
+  readonly press: (key: string, modifiers?: FakeKeyModifiers) => boolean;
   /** Dispatches the window `blur` event. */
   readonly blurWindow: () => void;
   /** The engine's HUD, if it is attached. */
@@ -121,7 +138,11 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
   const scrollCalls: { behavior?: string; top?: number }[] = [];
 
   interface FakeEvent {
+    readonly altKey?: boolean;
+    readonly ctrlKey?: boolean;
     readonly key?: string;
+    readonly metaKey?: boolean;
+    readonly shiftKey?: boolean;
     readonly target?: FakeElement;
     readonly preventDefault?: () => void;
   }
@@ -141,7 +162,9 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
     elementOptions: FakeElementOptions = {}
   ): FakeElement => {
     const children: FakeElement[] = [];
-    const attributes = new Map<string, string>();
+    const attributes = new Map<string, string>(
+      Object.entries(elementOptions.attributes ?? {})
+    );
     const element: FakeElement = {
       append: (child) => {
         child.parent = element;
@@ -156,6 +179,12 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
         notify(listeners, "focusout", { target: element });
       },
       children,
+      // Counted, not simulated: the engine's job is to *press* the element, and
+      // what the page does with the click is the page's business.
+      click: () => {
+        element.clickCount += 1;
+      },
+      clickCount: 0,
       focus: () => {
         state.activeElement = element;
         element.focusCount += 1;
@@ -168,6 +197,7 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
         top: elementOptions.top ?? 0,
         width: elementOptions.width ?? 40,
       },
+      getAttribute: (name) => attributes.get(name) ?? null,
       getBoundingClientRect: () => ({
         bottom: element.box.top + element.box.height,
         height: element.box.height,
@@ -177,6 +207,7 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
         width: element.box.width,
       }),
       hasAttribute: (name) => attributes.has(name),
+      isConnected: true,
       isContentEditable: elementOptions.isContentEditable === true,
       offsetParent: elementOptions.hidden === true ? null : {},
       parent: null,
@@ -281,6 +312,7 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
   });
 
   const script = renderVimEngineScript({
+    hintAction: options.hintAction,
     keymap: options.keymap ?? DEFAULT_KEYMAP,
   });
   const sandbox = {
@@ -313,13 +345,17 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
       ),
     installed: () => page.__loungeVimInstalled === true,
     markers: collectMarkers,
-    press: (key) => {
+    press: (key, modifiers = {}) => {
       let prevented = false;
       notify(windowListeners, "keydown", {
+        altKey: modifiers.altKey === true,
+        ctrlKey: modifiers.ctrlKey === true,
         key,
+        metaKey: modifiers.metaKey === true,
         preventDefault: () => {
           prevented = true;
         },
+        shiftKey: modifiers.shiftKey === true,
       });
       return prevented;
     },

@@ -76,14 +76,44 @@ describe("matchKeySequence", () => {
 });
 
 describe("hintLabels", () => {
-  it("returns one unique two-character label per target", () => {
+  it("uses one keystroke per label while the alphabet lasts", () => {
+    const labels = hintLabels(3);
+
+    expect(labels).toEqual(["a", "s", "d"]);
+  });
+
+  it("switches to two characters once there are more targets than letters", () => {
     const labels = hintLabels(60);
 
     expect(labels).toHaveLength(60);
-    expect(new Set(labels).size).toBe(60);
     for (const label of labels) {
       expect(label).toMatch(/^[a-z]{2}$/u);
     }
+  });
+
+  it("never emits a label that is a prefix of another", () => {
+    // Mixed lengths would let a one-character label shadow the two-character
+    // label that starts with it: the engine resolves an exact match first.
+    const labels = hintLabels(27);
+
+    expect(new Set(labels.map((label) => label.length)).size).toBe(1);
+  });
+
+  it("returns one unique label per target, without doubled letters", () => {
+    const labels = hintLabels(60);
+
+    expect(new Set(labels).size).toBe(60);
+    for (const label of labels) {
+      expect(label[0]).not.toBe(label[1]);
+    }
+  });
+
+  it("scatters consecutive labels so neighbours differ in their first key", () => {
+    const labels = hintLabels(60);
+
+    expect(labels[0]).toBe("sa");
+    expect(labels[1]).toBe("da");
+    expect(labels[0]?.[0]).not.toBe(labels[1]?.[0]);
   });
 
   it("returns nothing for no targets", () => {

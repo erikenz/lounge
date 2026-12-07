@@ -46,12 +46,21 @@ export interface TestContext {
   readonly ctx: PluginContext;
   /** Every script the plugin asked the page to run, in order. */
   readonly scripts: readonly string[];
+  /** Every reload-hook toggle the plugin asked for, in order. */
+  readonly autoReinject: readonly boolean[];
   readonly cleanup: () => Promise<void>;
 }
 
-/** One recorded page script; `page` resolves after recording. */
+/**
+ * One recorded page seam; `page` resolves after recording.
+ *
+ * It mirrors the app's seam, which also remembers the last script per window and
+ * offers `setAutoReinject`; recording the toggles is how the plugin's arm/disarm
+ * contract is asserted without Electron.
+ */
 const recordingInject = (
-  scripts: string[]
+  scripts: string[],
+  autoReinject: boolean[]
 ): FakeInject & { readonly calls: number } => {
   const inject = {
     calls: 0,
@@ -59,6 +68,9 @@ const recordingInject = (
       inject.calls += 1;
       scripts.push(script);
       return Promise.resolve();
+    },
+    setAutoReinject: (enabled: boolean) => {
+      autoReinject.push(enabled);
     },
   };
   return inject;
@@ -79,7 +91,8 @@ export const createTestContext = async (
   });
   const stateStore = createLoungeStore();
   const scripts: string[] = [];
-  const inject = recordingInject(scripts);
+  const autoReinject: boolean[] = [];
+  const inject = recordingInject(scripts, autoReinject);
   const factory: OverlayWindowFactory = fakeOverlayWindow;
 
   const ctx = createPluginContext(definition, {
@@ -90,6 +103,7 @@ export const createTestContext = async (
   });
 
   return {
+    autoReinject,
     cleanup: async () => {
       await configStore.dispose();
       await rm(directory, { force: true, recursive: true });
