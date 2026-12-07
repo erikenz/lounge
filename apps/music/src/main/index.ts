@@ -13,10 +13,11 @@ import type {
 } from "@lounge/ipc";
 import { createConfigStore } from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
-import { app, BrowserWindow, ipcMain, Menu } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, session } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import { toWebContentsLike } from "./cdp-adapter";
+import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
 import { buildAppMenuTemplate } from "./menu";
 import { startMpris } from "./mpris";
@@ -69,6 +70,13 @@ const FORCE_EXIT_TIMEOUT_MS = 4000;
 const RECORD_FIXTURES_ENV = "LOUNGE_RECORD_FIXTURES";
 const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
 const SETTINGS_ENV = "LOUNGE_SETTINGS";
+/**
+ * Comma-separated unpacked Chrome extension directories (opt-in, none bundled).
+ * Loaded in `bootstrap` right after `app.whenReady`, i.e. before the music
+ * window exists, so a `document_start` content script still sees the first
+ * page load. See `extensions.ts`.
+ */
+const LOAD_EXTENSIONS_ENV = "LOUNGE_LOAD_EXTENSIONS";
 const DEBUG_OVERLAY_WIDTH = 400;
 const DEBUG_OVERLAY_HEIGHT = 560;
 /** The settings window is a small, ordinary window: not a panel, not on top. */
@@ -569,6 +577,16 @@ const raiseMainWindow = (window: BrowserWindow): void => {
 const bootstrap = async (): Promise<void> => {
   try {
     await app.whenReady();
+
+    // Extensions load first: a `document_start` content script only reaches the
+    // music window's first navigation if it is registered before that window
+    // exists. They go into the default session — the one holding the user's
+    // YouTube Music login — and are reloaded every launch, since Electron does
+    // not restore extensions across restarts.
+    await loadExtensions(
+      session.defaultSession.extensions,
+      parseExtensionPaths(process.env[LOAD_EXTENSIONS_ENV])
+    );
 
     configStore = await createConfigStore({
       directory: app.getPath("userData"),
