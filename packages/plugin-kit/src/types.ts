@@ -9,9 +9,11 @@
  *   plugin's config. Touching `configStore` directly from plugin code is a
  *   violation; the kit owns validation and persistence.
  * - **DOM**: a plugin renders only into the overlay window it owns through
- *   `ctx.overlay`. Plugins never read or mutate YouTube's DOM; playback state
- *   arrives through `ctx.stateStore`, which the integration layer fills from
- *   network traffic and `<video>` events.
+ *   `ctx.overlay`. Playback state arrives through `ctx.stateStore`, which the
+ *   integration layer fills from network traffic and `<video>` events. A plugin
+ *   that also needs to touch the page declares {@link PluginCapabilities.dom};
+ *   declaring labels it as page-injecting (and warns the user) but gates
+ *   nothing — see `docs/DECISIONS.md` entry 12.
  * - **Cleanup**: whatever a plugin attaches (timers, listeners, subscriptions)
  *   must be released when it is disabled. Return a disposer from `component`
  *   and let the kit close your overlays.
@@ -72,7 +74,47 @@ export interface SettingsDescriptor {
   readonly fields: readonly SettingsField[];
 }
 
+/**
+ * A descriptor as the app's read seam returns it: the fields, plus the honesty a
+ * capability declaration buys.
+ *
+ * The two extra properties are DERIVED by `describeSettings`, never written by a
+ * plugin: a plugin declaring `capabilities.dom` gets `injectsIntoPage` and the
+ * standard warning appended here, so the settings window has one thing to render
+ * and the warning text has one home. A plain plugin's descriptor comes back
+ * unchanged, so nothing about today's plugins changes.
+ */
+export interface SettingsDescription extends SettingsDescriptor {
+  /** True only for a plugin that declares DOM injection into the page. */
+  readonly injectsIntoPage?: boolean;
+  /** The standard injection warning; absent for a plain plugin. */
+  readonly warning?: string;
+}
+
 export type PluginDisposer = () => void;
+
+/**
+ * What a plugin declares about itself beyond its id and name.
+ *
+ * A capability is a promise the user is told about, not a permission the host
+ * enforces: declaring one changes the labelling in the settings window and the
+ * docs, and code review is what keeps the declaration true. Absent means "none".
+ *
+ * One optional key per capability, so a new capability is one key here and one
+ * entry in the kit's known-key list — no restructuring for the plugins that
+ * declare nothing.
+ */
+export interface PluginCapabilities {
+  /**
+   * This plugin injects markup, styles or selectors into the YouTube page.
+   *
+   * The only capability so far, and the only one with a warning attached: an
+   * injected plugin is more likely to break when YouTube changes its DOM. That
+   * is a documented, accepted cost (entry 12), not something the host can
+   * prevent.
+   */
+  readonly dom?: boolean;
+}
 
 /**
  * Main-process component logic.
@@ -129,6 +171,14 @@ export interface PluginDefinition {
    * loudly otherwise) and are enabled automatically by the runtime.
    */
   readonly dependencies?: readonly string[];
+  /**
+   * What this plugin declares it does (extension beyond §3.6); absent = nothing.
+   *
+   * The kit validates the keys — an unknown capability is a registration error,
+   * never a silently ignored one — and derives the settings warning from
+   * {@link PluginCapabilities.dom}.
+   */
+  readonly capabilities?: PluginCapabilities;
 }
 
 /**

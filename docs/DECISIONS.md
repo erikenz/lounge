@@ -189,3 +189,20 @@ Chromium gates `requestPictureInPicture()` behind transient user activation: the
 Decision: the plugin renders a panel button that asks the page to enter PiP, and the actual activation is the user's click in the page context. This is a documented plugin limitation, not a bug to work around — the alternatives (synthetic events, injecting a click, running in the page world) all break the no-page-DOM, no-injection boundary in entry 8.
 
 Consequences: PiP works when the user triggers it, and the plugin advertises that honestly instead of promising a global toggle it cannot deliver.
+
+---
+
+## 12. Revision of entry 8: DOM injection is a declared, per-plugin capability
+
+**Stage 6. Accepted. Revises entry 8, decision 3.**
+
+Context: entry 8 forbade page-DOM coupling outright. That rule is honest but not free — it makes a whole class of features users demonstrably want (visualizers, ambient effects, page-UI tweaks) impossible to ship without pretending the rule is bent. The wider ecosystem's chronic plugin-breakage reports are also evidence that injection is not free, so the choice was never "safe features" versus "risky features": it is whether the risk is labelled or hidden.
+
+Decision: a plugin may declare `capabilities: { dom: true }` in its definition (`@lounge/plugin-kit`). Declaring is allowed and reviewed like any other first-party plugin code. Nothing is gated: no runtime permission check, no new IPC message, no different window policy, no sandbox change. The kit's runtime is untouched. What changes is honesty:
+
+1. **The user decides.** Only they enable a plugin, so only they can accept the risk. The settings window renders the capability declaration as a warning on the plugin's card and requires a second click on the toggle, on every enable — stateless, never remembered, so a later enable is as deliberate as the first.
+2. **The risk is labelled, once, in one place.** The kit owns the standard warning text ("injects into the page — more likely to break when YouTube changes; open an issue if it breaks") and derives it in `describeSettings`, so the UI, the docs and a future plugin list cannot drift into three different promises. The issue link gives breakage a path instead of a shrug.
+3. **A typo cannot hide a capability.** Unknown capability keys are rejected at registration (`unknown-capability`), because an ignored `{ DOM: true }` would mean an injecting plugin labelled plain — the one failure mode a labelling decision must not have.
+4. **First-party in-repo plugins remain the only plugins.** No dynamic loading, no registry, no download-at-runtime path, no new supply chain. The capability model entry 8 named as a prerequisite does not exist and is not implied by this: a declaration nobody can enforce is a label, and labels only work for code that is reviewed.
+
+Consequences: the no-injection rule becomes per-plugin opt-in rather than a global rule, and an injecting plugin is now a documented, accepted cost: it is more likely to break when YouTube changes the page, and breakage is reported as an issue rather than prevented. A plugin that injects without declaring is a review failure, not a runtime error — the app cannot detect it, and this entry does not pretend otherwise. Nothing changes for a user who keeps such plugins off: every plugin in the repo today declares nothing, so their window, their risk surface and their app are exactly as before.

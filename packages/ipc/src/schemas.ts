@@ -265,6 +265,12 @@ export const pluginStateEntrySchema = z.strictObject({
    * nothing is stored there, so the control keeps its own empty state.
    */
   values: z.record(z.string(), z.json()).optional(),
+  /**
+   * The standard warning for a plugin that declares DOM injection into the page.
+   * Absent for a plain plugin, so "present" is the one signal the window needs:
+   * it renders the warning and asks for confirmation before enabling.
+   */
+  warning: z.string().min(1).optional(),
 });
 
 export type PluginStateEntry = z.infer<typeof pluginStateEntrySchema>;
