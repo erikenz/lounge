@@ -8,6 +8,7 @@ import type { PanelSnapshot } from "./panel-runtime";
 import { runPanelScript } from "./test-support/panel-harness";
 
 const translating: SyncedLyricsConfig = {
+  display: "page",
   fontSize: 14,
   knownLanguages: [],
   provider: "lrclib",
@@ -16,6 +17,7 @@ const translating: SyncedLyricsConfig = {
 };
 
 const untranslated: SyncedLyricsConfig = {
+  display: "page",
   fontSize: 14,
   knownLanguages: [],
   provider: "lrclib",
@@ -25,6 +27,7 @@ const untranslated: SyncedLyricsConfig = {
 
 /** Translation into English for a lyric set whose source is English. */
 const knowsEnglish: SyncedLyricsConfig = {
+  display: "page",
   fontSize: 14,
   knownLanguages: ["en"],
   provider: "lrclib",
@@ -109,6 +112,7 @@ describe("renderSyncedLyricsPanelHtml", () => {
 
   it("bakes translation off and English by default", () => {
     const html = renderSyncedLyricsPanelHtml({
+      display: "page",
       fontSize: 14,
       knownLanguages: [],
       provider: "lrclib",

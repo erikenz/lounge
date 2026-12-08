@@ -2,7 +2,10 @@ import type { PluginContextDeps } from "@lounge/plugin-kit";
 import { describe, expect, it, vi } from "vitest";
 
 import { ENTER_PIP_ACTION, handlePanelCommand } from "./commands";
-import plugin from "./index";
+import plugin, {
+  handlePanelCommand as openPanelCommand,
+  OPEN_PANEL_ACTION,
+} from "./index";
 import { createTestContext } from "./test-support";
 
 const playbackSeam = (
@@ -14,11 +17,16 @@ const playbackSeam = (
 });
 
 describe("picture-in-picture definition", () => {
-  it("publishes the contract id, a panel and no component work", () => {
+  it("publishes the contract id, a panel, no component work and the auto-open switch", () => {
     expect(plugin.id).toBe("picture-in-picture");
     expect(plugin.name.length).toBeGreaterThan(0);
     expect(plugin.component).toBeUndefined();
-    expect(plugin.settings).toBeUndefined();
+    expect(plugin.settings?.fields.map((field) => field.key)).toEqual([
+      "autoOpenPanel",
+    ]);
+    expect(plugin.config?.schema?.safeParse({}).data).toEqual({
+      autoOpenPanel: false,
+    });
   });
 });
 
@@ -62,11 +70,24 @@ describe("picture-in-picture panel commands", () => {
 });
 
 describe("picture-in-picture panel", () => {
-  it("renders an enabled button when the seam exists", async () => {
+  it("stays closed at startup by default", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
       playback: playbackSeam(),
     });
 
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    await cleanup();
+  });
+
+  it("renders an enabled button when the seam exists and the panel is armed", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
+      playback: playbackSeam(),
+    });
+
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
@@ -80,11 +101,26 @@ describe("picture-in-picture panel", () => {
   it("disables the button and says why when there is no seam", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
     expect(html).toContain("disabled");
     expect(html).toContain("no playback seam");
+
+    await cleanup();
+  });
+
+  it("opens on demand and ignores a second request", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
+      playback: playbackSeam(),
+    });
+
+    expect(() => {
+      openPanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      openPanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
 
     await cleanup();
   });

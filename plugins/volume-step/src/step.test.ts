@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import plugin from "./index";
+import plugin, { handlePanelCommand, OPEN_PANEL_ACTION } from "./index";
 import {
   clampLevel,
   DEFAULT_STEP,
@@ -80,7 +80,10 @@ describe("stepVolume", () => {
 describe("volume-step plugin", () => {
   it("publishes the contract id and a valid schema", () => {
     expect(plugin.id).toBe("volume-step");
-    expect(plugin.config?.schema?.safeParse({}).data).toEqual({ step: 0.05 });
+    expect(plugin.config?.schema?.safeParse({}).data).toEqual({
+      autoOpenPanel: false,
+      step: 0.05,
+    });
     expect(plugin.config?.schema?.safeParse({ step: 0 }).success).toBe(false);
   });
 
@@ -101,15 +104,38 @@ describe("volume-step plugin", () => {
     await cleanup();
   });
 
-  it("opens a 280x120 panel at the stored level", async () => {
+  it("opens nothing at startup by default", async () => {
     const { cleanup, ctx, overlays } = await setup();
 
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    await cleanup();
+  });
+
+  it("opens a 280x120 panel at the stored level when armed", async () => {
+    const { cleanup, ctx, overlays } = await setup();
+
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     expect(overlays[0]?.options.width).toBe(280);
     expect(overlays[0]?.options.height).toBe(120);
     expect(overlays[0]?.html()).toContain("100%");
     expect(overlays[0]?.html()).toContain(">+<");
+
+    await cleanup();
+  });
+
+  it("opens the panel from the open-panel command, twice without a second window", async () => {
+    const { cleanup, ctx, overlays } = await setup();
+
+    expect(() => {
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
 
     await cleanup();
   });

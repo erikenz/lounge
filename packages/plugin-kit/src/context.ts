@@ -16,6 +16,7 @@ import type { OverlayService } from "./overlay";
 import type {
   ComponentConfig,
   KeyRegistrationSeam,
+  NotifySeam,
   PageInjectSeam,
   PlaybackSeam,
   PluginContext,
@@ -182,6 +183,14 @@ export interface PluginContextDeps {
    * package is allowed to know about.
    */
   readonly inject?: PageInjectSeam;
+  /**
+   * App-provided desktop-notification seam, forwarded to every context
+   * unchanged.
+   *
+   * Optional for the same reason: showing a toast means Electron's main-process
+   * `Notification`, which this package is not allowed to know about.
+   */
+  readonly notify?: NotifySeam;
 }
 
 /**
@@ -206,6 +215,7 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
     configStore,
     inject,
     keys,
+    notify,
     overlays,
     playback,
     requests,
@@ -242,6 +252,7 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
   const seams: {
     inject?: PageInjectSeam;
     keys?: KeyRegistrationSeam;
+    notify?: NotifySeam;
     playback?: PlaybackSeam;
     requests?: RequestBlockSeam;
     transport?: TransportSeam;
@@ -251,6 +262,9 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
   }
   if (keys !== undefined) {
     seams.keys = keys;
+  }
+  if (notify !== undefined) {
+    seams.notify = notify;
   }
   if (playback !== undefined) {
     seams.playback = playback;

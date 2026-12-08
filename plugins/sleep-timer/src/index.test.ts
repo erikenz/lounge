@@ -1,0 +1,172 @@
+import type { PluginContext, PluginContextDeps } from "@lounge/plugin-kit";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { CANCEL_ACTION, handlePanelCommand, START_ACTION } from "./commands";
+import plugin from "./index";
+import { createTestContext } from "./test-support";
+
+const transportSeam = (
+  send: (action: "play" | "pause" | "next" | "previous") => void
+): PluginContextDeps["transport"] => ({ send });
+
+/**
+ * Enables the component under fake timers.
+ *
+ * The component captures `Date.now` and `setInterval` when it is built, so the
+ * fake clock has to be installed first — then advancing it is exactly how the
+ * component experiences a minute passing. Installing it twice would drop the
+ * intervals already scheduled, hence the guard.
+ */
+const enable = (ctx: PluginContext): (() => void) | undefined => {
+  if (!vi.isFakeTimers()) {
+    vi.useFakeTimers();
+  }
+  return plugin.component?.(ctx) ?? undefined;
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("sleep-timer component", () => {
+  it("pauses playback when the timer reaches zero, once", async () => {
+    const send = vi.fn();
+    const { cleanup, ctx } = await createTestContext(plugin, {
+      transport: transportSeam(send),
+    });
+    const dispose = enable(ctx);
+
+    handlePanelCommand(ctx, START_ACTION, 1);
+    vi.advanceTimersByTime(59_000);
+    expect(send).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(2000);
+    expect(send).toHaveBeenCalledExactlyOnceWith("pause");
+
+    // The interval is gone: nothing else is sent as time keeps passing.
+    vi.advanceTimersByTime(600_000);
+    expect(send).toHaveBeenCalledOnce();
+
+    dispose?.();
+    vi.useRealTimers();
+    await cleanup();
+  });
+
+  it("sends nothing when the timer is cancelled", async () => {
+    const send = vi.fn();
+    const { cleanup, ctx } = await createTestContext(plugin, {
+      transport: transportSeam(send),
+    });
+    const dispose = enable(ctx);
+
+    handlePanelCommand(ctx, START_ACTION, 1);
+    vi.advanceTimersByTime(30_000);
+    handlePanelCommand(ctx, CANCEL_ACTION, undefined);
+
+    vi.advanceTimersByTime(600_000);
+    expect(send).not.toHaveBeenCalled();
+
+    dispose?.();
+    vi.useRealTimers();
+    await cleanup();
+  });
+
+  it("restarts from the new length instead of keeping the old deadline", async () => {
+    const send = vi.fn();
+    const { cleanup, ctx } = await createTestContext(plugin, {
+      transport: transportSeam(send),
+    });
+    const dispose = enable(ctx);
+
+    handlePanelCommand(ctx, START_ACTION, 1);
+    vi.advanceTimersByTime(30_000);
+    handlePanelCommand(ctx, START_ACTION, 2);
+
+    // Past the first deadline, well before the second.
+    vi.advanceTimersByTime(61_000);
+    expect(send).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(60_000);
+    expect(send).toHaveBeenCalledExactlyOnceWith("pause");
+
+    dispose?.();
+    vi.useRealTimers();
+    await cleanup();
+  });
+
+  it("releases the interval and the subscription on dispose", async () => {
+    const send = vi.fn();
+    const { cleanup, ctx } = await createTestContext(plugin, {
+      transport: transportSeam(send),
+    });
+    const dispose = enable(ctx);
+
+    handlePanelCommand(ctx, START_ACTION, 1);
+    vi.advanceTimersByTime(30_000);
+    dispose?.();
+
+    // Neither the old deadline nor a fresh command can reach a torn-down timer.
+    vi.advanceTimersByTime(600_000);
+    handlePanelCommand(ctx, START_ACTION, 1);
+    vi.advanceTimersByTime(600_000);
+
+    expect(send).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
+    await cleanup();
+  });
+
+  it("warns once and keeps running when the host has no transport seam", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {
+      // Silenced: this case is the warning itself.
+    });
+    const { cleanup, ctx } = await createTestContext(plugin);
+
+    const dispose = enable(ctx);
+
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("no transport seam")
+    );
+
+    handlePanelCommand(ctx, START_ACTION, 1);
+    vi.advanceTimersByTime(120_000);
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toContain("cannot pause playback");
+
+    dispose?.();
+    vi.useRealTimers();
+    warn.mockRestore();
+    await cleanup();
+  });
+
+  it("keeps separate deadlines for separate enablements", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const one = await createTestContext(plugin, {
+      transport: transportSeam(first),
+    });
+    const two = await createTestContext(plugin, {
+      transport: transportSeam(second),
+    });
+
+    const disposeOne = enable(one.ctx);
+    const disposeTwo = enable(two.ctx);
+
+    handlePanelCommand(one.ctx, START_ACTION, 1);
+    handlePanelCommand(two.ctx, START_ACTION, 3);
+
+    vi.advanceTimersByTime(61_000);
+    expect(first).toHaveBeenCalledExactlyOnceWith("pause");
+    expect(second).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(120_000);
+    expect(second).toHaveBeenCalledExactlyOnceWith("pause");
+
+    disposeOne?.();
+    disposeTwo?.();
+    vi.useRealTimers();
+    await one.cleanup();
+    await two.cleanup();
+  });
+});

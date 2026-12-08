@@ -39,6 +39,8 @@ export default defineConfig({
           "@lounge/plugin-playback-speed",
           "@lounge/plugin-synced-lyrics",
           "@lounge/plugin-vim-mode",
+          "@lounge/plugin-notifications",
+          "@lounge/plugin-sleep-timer",
         ],
       },
       rolldownOptions: {

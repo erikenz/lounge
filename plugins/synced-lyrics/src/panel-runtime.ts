@@ -24,7 +24,6 @@
  * untranslated view changed.
  */
 import type { SyncedLyricsConfig } from "./config";
-
 /** One lyric line as the wire snapshot carries it. */
 export interface PanelLine {
   readonly text: string;
@@ -72,6 +71,18 @@ export interface PanelHooks {
     startTimesMs: readonly number[],
     currentTimeMs: number
   ) => number;
+  /** Shared with the in-page layer, so a row looks the same in both. */
+  readonly fillLyricRow: (
+    row: HTMLElement,
+    original: string,
+    translation: string | null
+  ) => void;
+  /** Shared with the in-page layer: does the listener already read this? */
+  readonly isKnownLanguage: (
+    detected: string | null,
+    knownLanguages: readonly string[],
+    targetLang: string
+  ) => boolean;
   readonly splitTranslatedLines: (
     translated: string,
     expectedLines: number
@@ -165,12 +176,9 @@ export const installPanel = (
   };
 
   /**
-   * Paints one row: the original lyric as the primary text, the translation
-   * beneath it when there is one, and the original alone otherwise.
-   *
-   * The pair is rebuilt rather than patched because both texts change together:
-   * the row is either translated or not, never half of each. Setting a block's
-   * `textContent` also drops its children, so the two paths stay in sync.
+   * Paints one row through the shared painter (`./row-view`): the original lyric
+   * as the primary text, the translation beneath it when there is one, and the
+   * original alone otherwise — the same row the in-page layer renders.
    */
   // oxlint-disable-next-line consistent-function-scoping -- must stay inside the serialised function: the panel document has no module scope.
   const paintRow = (index: number): void => {
@@ -178,22 +186,11 @@ export const installPanel = (
     if (row === undefined) {
       return;
     }
-    const original = sourceLines[index] ?? EMPTY;
-    const translated = translatedLines[index];
-
-    const lead = document.createElement("span");
-    lead.className = "lyrics";
-    lead.textContent = original;
-    row.replaceChildren();
-    row.append(lead);
-
-    if (translated === undefined) {
-      return;
-    }
-    const secondary = document.createElement("span");
-    secondary.className = "translation";
-    secondary.textContent = translated;
-    row.append(secondary);
+    hooks.fillLyricRow(
+      row,
+      sourceLines[index] ?? EMPTY,
+      translatedLines[index] ?? null
+    );
   };
 
   const repaintRows = (): void => {
@@ -206,9 +203,7 @@ export const installPanel = (
    *  translated: one they speak, or the translation target itself (an
    *  en→en "translation" would just duplicate every line). */
   const isKnownLanguage = (detected: string | null): boolean =>
-    detected !== null &&
-    (config.knownLanguages.includes(detected) ||
-      detected === config.targetLang);
+    hooks.isKnownLanguage(detected, config.knownLanguages, config.targetLang);
 
   const applyTranslation = (
     answer: TranslationAnswer,

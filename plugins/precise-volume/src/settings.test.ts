@@ -6,7 +6,7 @@ import { createTestContext } from "./test-support";
 import { MAX_STEP, MIN_STEP } from "./volume";
 
 describe("precise-volume settings", () => {
-  it("describes the slider step to the settings UI", () => {
+  it("describes the slider step and the auto-open switch to the settings UI", () => {
     expect(describeSettings(plugin)).toEqual({
       fields: [
         {
@@ -17,8 +17,19 @@ describe("precise-volume settings", () => {
           step: MIN_STEP,
           type: "number",
         },
+        {
+          key: "autoOpenPanel",
+          label: "Open control panel automatically",
+          type: "boolean",
+        },
       ],
     });
+  });
+
+  it("leaves the panel closed at startup unless the switch is on", () => {
+    const data = plugin.config?.schema?.safeParse({}).data;
+
+    expect(data).toMatchObject({ autoOpenPanel: false });
   });
 
   it("accepts every step the descriptor offers", () => {
@@ -34,6 +45,7 @@ describe("precise-volume settings", () => {
   it("renders the slider at the configured step", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
+    ctx.set("autoOpenPanel", true);
     ctx.set("step", 0.05);
     await plugin.overlay?.(ctx);
 

@@ -16,6 +16,17 @@ const definition = (id: string, name: string): PluginDefinition => ({
   name,
 });
 
+/** A definition that owns a panel, i.e. one the menu can open. */
+const panelDefinition = (
+  id: string,
+  name: string,
+  openPanel: () => void = () => null
+): PluginDefinition => ({
+  id,
+  name,
+  openPanel,
+});
+
 const rejectingDispatch = (): Promise<void> =>
   Promise.reject(new Error("boom"));
 
@@ -27,17 +38,46 @@ const input = (
   definitions: [definition("a", "Alpha"), definition("b", "Beta")],
   dispatch,
   enabledIds: () => enabled,
+  openPanel: vi.fn(),
   openSettings: vi.fn(),
 });
+
+type PanelInput = ReturnType<typeof input>;
+
+const panelInput = (
+  openPanel: PanelInput["openPanel"] = vi.fn()
+): PanelInput => ({
+  ...input([]),
+  definitions: [
+    definition("a", "Alpha"),
+    panelDefinition("p", "Precise"),
+    panelDefinition("q", "Lyrics"),
+  ],
+  openPanel,
+});
+
+const submenuOf = (template: MenuItemConstructorOptions[]): MenuLike[] => {
+  const [, plugins] = template;
+  return (plugins as { submenu: MenuItemConstructorOptions[] })
+    .submenu as MenuLike[];
+};
 
 const pluginItems = (
   enabled: readonly string[],
   dispatch?: (command: SettingsCommand) => Promise<void>
 ): MenuLike[] => {
-  const [, plugins] = buildAppMenuTemplate(input(enabled, dispatch));
-  const submenu = (plugins as { submenu: MenuItemConstructorOptions[] })
-    .submenu as MenuLike[];
+  const submenu = submenuOf(buildAppMenuTemplate(input(enabled, dispatch)));
   return submenu.filter((item) => item.checked !== undefined);
+};
+
+/** The "Open … panel" entries, in menu order. */
+const panelItems = (openPanel?: PanelInput["openPanel"]): MenuLike[] => {
+  const submenu = submenuOf(
+    buildAppMenuTemplate(
+      panelInput(openPanel) as Parameters<typeof buildAppMenuTemplate>[0]
+    )
+  );
+  return submenu.filter((item) => item.label?.startsWith("Open ") === true);
 };
 
 const itemWithLabel = (
@@ -98,5 +138,21 @@ describe("buildAppMenuTemplate", () => {
     await Promise.resolve();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it("lists an Open-panel entry only for plugins that own a panel", () => {
+    expect(panelItems().map((item) => item.label)).toEqual([
+      "Open Precise panel",
+      "Open Lyrics panel",
+    ]);
+  });
+
+  it("asks the runtime to open the panel that was clicked", () => {
+    const openPanel = vi.fn();
+    const entry = itemWithLabel(panelItems(openPanel), "Open Precise panel");
+
+    entry?.click?.();
+
+    expect(openPanel).toHaveBeenCalledWith("p");
   });
 });

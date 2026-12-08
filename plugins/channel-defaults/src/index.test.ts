@@ -7,7 +7,7 @@ import {
   setChannelDefault,
   VOLUME_EPSILON,
 } from "./defaults";
-import plugin from "./index";
+import plugin, { handlePanelCommand, OPEN_PANEL_ACTION } from "./index";
 import { createTestContext } from "./test-support";
 
 const track = (videoId: string, author: string): Track => ({
@@ -38,9 +38,12 @@ const recordVolumeWrites = (stateStore: LoungeStore): number[] => {
 };
 
 describe("channel-defaults definition", () => {
-  it("publishes the contract id and a config schema", () => {
+  it("publishes the contract id and defaults the panel closed", () => {
     expect(plugin.id).toBe("channel-defaults");
     expect(plugin.config?.schema?.safeParse({}).success).toBe(true);
+    expect(plugin.config?.schema?.safeParse({}).data).toMatchObject({
+      autoOpenPanel: false,
+    });
     expect(
       plugin.config?.schema?.safeParse({ defaults: { A: 2 } }).success
     ).toBe(false);
@@ -282,12 +285,23 @@ describe("channel-defaults component", () => {
 });
 
 describe("channel-defaults overlay", () => {
-  it("lists played channels with their stored defaults", async () => {
+  it("stays closed at startup by default", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    await cleanup();
+  });
+
+  it("lists played channels with their stored defaults when armed", async () => {
     const { cleanup, ctx, overlays, stateStore } =
       await createTestContext(plugin);
     setChannelDefault(ctx, "Quiet", 0.25);
     stateStore.update({ track: track("one", "Quiet") });
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
@@ -305,6 +319,7 @@ describe("channel-defaults overlay", () => {
       await createTestContext(plugin);
     stateStore.update({ track: track("one", "<b>evil</b>") });
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
@@ -313,9 +328,22 @@ describe("channel-defaults overlay", () => {
     await cleanup();
 
     const second = await createTestContext(plugin);
+    second.ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(second.ctx);
     expect(second.overlays[0]?.html()).toContain("No channels played yet.");
 
     await second.cleanup();
+  });
+
+  it("opens on demand and ignores a second request", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    expect(() => {
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
+
+    await cleanup();
   });
 });

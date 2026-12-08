@@ -6,13 +6,15 @@
  * factory for overlays, and the real stores (`configStore`, `core.store`) a
  * plugin context is built from.
  *
- * Registration is one list in one place: the nine first-party plugins, in
+ * Registration is one list in one place: the first-party plugins, in
  * registration (dependency) order.
  *
  * The volume forwarder lives here too, because it is the seam the plugin-side
  * volume writes need: a plugin writes `state.playback.volume`, this forwards it to
  * the page's `<video>` element, and the video hook's `volumechange` echo is
- * filtered out by the last-value comparison.
+ * filtered out by the last-value comparison. The app's own restore
+ * (`volume-restore.ts`) writes through the same path, right after the forwarder
+ * is attached.
  *
  * Panels talk back through this module as well: an overlay panel sends
  * `plugin-command` over the bridge, {@link dispatchPanelCommand} resolves the
@@ -54,16 +56,18 @@ import type {
   PluginRuntime,
   TransportSeam,
 } from "@lounge/plugin-kit";
+import notifications from "@lounge/plugin-notifications";
 import pictureInPicture from "@lounge/plugin-picture-in-picture";
 import playbackSpeed from "@lounge/plugin-playback-speed";
 import preciseVolume from "@lounge/plugin-precise-volume";
 import shortcuts from "@lounge/plugin-shortcuts";
 import skipClipboard from "@lounge/plugin-skip-clipboard";
+import sleepTimer from "@lounge/plugin-sleep-timer";
 import syncedLyrics from "@lounge/plugin-synced-lyrics";
 import vimMode from "@lounge/plugin-vim-mode";
 import volumeStep from "@lounge/plugin-volume-step";
 import type { ConfigStore } from "@lounge/store";
-import { BrowserWindow, globalShortcut } from "electron";
+import { BrowserWindow, globalShortcut, Notification } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
@@ -79,13 +83,14 @@ import { createRequestBlocker } from "./request-block";
 import { dispatchSettingsCommand as applySettingsCommand } from "./settings-commands";
 import type { SettingsCommandTargets } from "./settings-commands";
 import { isTransportTarget, sendTransportCommand } from "./transport";
+import { attachVolumeRestore } from "./volume-restore";
 
 /**
  * First-party plugin definitions, in registration (dependency) order.
  *
  * The ids here are the single source of truth; the kit validates them (unique,
  * `/^[a-z0-9][a-z0-9._-]*$/i`) and refuses a dependency that is not registered
- * first. None of the nine depends on another.
+ * first. None of them depends on another.
  */
 export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   preciseVolume,
@@ -98,6 +103,8 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   playbackSpeed,
   syncedLyrics,
   vimMode,
+  notifications,
+  sleepTimer,
 ];
 
 /** A smaller difference is the echo of what was just forwarded. */
@@ -525,6 +532,31 @@ const createPlaybackSeam = (): NonNullable<PluginContext["playback"]> => ({
   },
 });
 
+/** The app half of the `ctx.notify` seam. */
+const createNotifySeam = (): NonNullable<PluginContext["notify"]> => ({
+  show: (title, body) => {
+    // Per call, not once: a desktop can gain or lose a notification service (a
+    // session bus restart) while the app runs, and a plugin cannot retry.
+    if (!Notification.isSupported()) {
+      console.info(
+        "[lounge-music] this desktop cannot show notifications; dropping a track toast"
+      );
+      return;
+    }
+    try {
+      const notification = new Notification({ body, title });
+      // Nothing here holds the object: a refused toast must not become an
+      // unhandled emitter error on the way out.
+      notification.on("failed", (_event, error) => {
+        console.warn("[lounge-music] notification failed", error);
+      });
+      notification.show();
+    } catch (error: unknown) {
+      console.warn("[lounge-music] notification could not be shown", error);
+    }
+  },
+});
+
 /** The slice of Electron's `globalShortcut` the keys seam drives. */
 interface ShortcutRegistry {
   readonly register: (accelerator: string, callback: () => void) => boolean;
@@ -631,7 +663,61 @@ export interface MusicPluginRuntimeOptions {
    * `ctx.requests` seam. Optional for the same reason as {@link bridge}.
    */
   readonly webRequest?: WebRequestLike;
+  /**
+   * `config.volume` as it was before the music window could overwrite it.
+   *
+   * Handed in rather than read here because persisting every `volumechange`
+   * means the config value at runtime-build time is usually YouTube's own
+   * restored level — see `volume-restore.ts`. `undefined` (a test host, a first
+   * launch before anything was stored) restores nothing.
+   */
+  readonly storedVolume?: number;
 }
+
+/**
+ * Opens one plugin's panel because a user asked for it from the Plugins menu.
+ *
+ * The panel normally opens through `plugin-command`, but that command only
+ * arrives FROM a panel — a panel that is not open cannot ask to be opened — so
+ * the menu needs a direct path. This is that path, and it reuses the plugin's
+ * own `openPanel`, which is not gated by the `autoOpenPanel` config: that config
+ * decides what happens at startup, not what a click does.
+ *
+ * A disabled plugin has no context and nothing to open, so it is refused with a
+ * warning rather than left to fail deeper. Opening a panel that is already open
+ * is a no-op inside the plugin (the overlay service answers `duplicate-overlay`).
+ */
+export const openPluginPanel = (
+  targets: Pick<PanelCommandTargets, "context" | "definition" | "isEnabled">,
+  pluginId: string
+): void => {
+  const definition = targets.definition(pluginId);
+
+  if (definition?.openPanel === undefined) {
+    console.warn(`[lounge-music] plugin "${pluginId}" owns no panel`);
+    return;
+  }
+
+  if (!targets.isEnabled(pluginId)) {
+    console.warn(`[lounge-music] plugin "${pluginId}" is not enabled`);
+    return;
+  }
+
+  const ctx = targets.context(pluginId);
+
+  if (ctx === undefined) {
+    console.warn(`[lounge-music] plugin "${pluginId}" has no active context`);
+    return;
+  }
+
+  try {
+    definition.openPanel(ctx);
+  } catch (error: unknown) {
+    // Nothing here may throw at the menu: a click that cannot open a window is
+    // logged, not turned into an unhandled menu callback.
+    console.warn(`[lounge-music] panel open failed: ${pluginId}`, error);
+  }
+};
 
 /** The kit runtime plus the one seam only the app can provide. */
 export interface MusicPluginRuntime extends PluginRuntime {
@@ -639,6 +725,13 @@ export interface MusicPluginRuntime extends PluginRuntime {
   readonly dispatchPanelCommand: (command: PluginCommand) => void;
   /** Handles one `settings-command` sent by the settings window. */
   readonly dispatchSettingsCommand: (command: SettingsCommand) => Promise<void>;
+  /**
+   * Opens one plugin's panel on demand (the Plugins menu entry).
+   *
+   * Absent from {@link dispatchPanelCommand} on purpose: that one carries a panel
+   * command and needs a panel to have sent it.
+   */
+  readonly openPluginPanel: (pluginId: string) => void;
   /** The snapshot the settings window renders; rebuilt on every push. */
   readonly pluginState: () => PluginState;
 }
@@ -651,10 +744,18 @@ export const createMusicPluginRuntime = (
   options: MusicPluginRuntimeOptions
 ): MusicPluginRuntime => {
   const stopVolumeForwarder = attachVolumeForwarder(options.stateStore);
+  // After the forwarder on purpose: the forwarder seeds its "already sent" level
+  // from the store, so a restore write made before it exists would never reach
+  // the page.
+  const stopVolumeRestore = attachVolumeRestore({
+    stateStore: options.stateStore,
+    storedVolume: options.storedVolume,
+  });
   // The seams only the app can implement (stage 5). Built once, handed to every
   // context: a plugin toggling one must not build a second listener or registry.
   const shortcutsHost = createKeyboardShortcutHost(globalShortcut);
   const playback = createPlaybackSeam();
+  const notify = createNotifySeam();
   const inject = createPageInjectSeam();
   const transport = createTransportSeam(options.bridge);
   const requests =
@@ -686,6 +787,7 @@ export const createMusicPluginRuntime = (
         inject,
         // Bound to THIS plugin: the host tracks its accelerators per plugin id.
         keys: shortcutsHost.forPlugin(definition.id),
+        notify,
         playback,
         requests,
         transport,
@@ -724,6 +826,7 @@ export const createMusicPluginRuntime = (
     dispatchPanelCommand: (command) => applyPanelCommand(targets, command),
     dispatchSettingsCommand: (command) =>
       applySettingsCommand(settingsTargets, command),
+    openPluginPanel: (pluginId) => openPluginPanel(targets, pluginId),
     pluginState: () =>
       buildPluginState({
         configStore: options.configStore,
@@ -733,6 +836,7 @@ export const createMusicPluginRuntime = (
     // The forwarder and the two seams outlive individual plugins, so they are
     // stopped with the runtime rather than with a plugin disposer.
     dispose: () => {
+      stopVolumeRestore();
       stopVolumeForwarder();
       try {
         requests?.dispose();

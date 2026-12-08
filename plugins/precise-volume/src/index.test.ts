@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import plugin from "./index";
+import plugin, { handlePanelCommand, OPEN_PANEL_ACTION } from "./index";
 import { createTestContext } from "./test-support";
 import { writeVolume } from "./volume";
 
@@ -22,7 +22,7 @@ describe("precise-volume definition", () => {
   it("defaults the step to 0.01 and rejects out-of-range steps", () => {
     const parsed = plugin.config?.schema?.safeParse({});
     expect(parsed?.success).toBe(true);
-    expect(parsed?.data).toEqual({ step: 0.01 });
+    expect(parsed?.data).toEqual({ autoOpenPanel: false, step: 0.01 });
     expect(plugin.config?.schema?.safeParse({ step: 2 }).success).toBe(false);
   });
 });
@@ -86,11 +86,23 @@ describe("precise-volume component", () => {
 });
 
 describe("precise-volume overlay", () => {
-  it("opens one 280x120 panel rendered at the live level", async () => {
+  it("opens nothing at startup by default", async () => {
+    const { cleanup, ctx, dispose, overlays } = await runComponent();
+
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    dispose?.();
+    await cleanup();
+  });
+
+  it("opens one 280x120 panel rendered at the live level when armed", async () => {
     const { cleanup, ctx, overlays, stateStore } = await runComponent();
     const { playback } = stateStore.get();
     stateStore.update({ playback: { ...playback, volume: 0.5 } });
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     expect(overlays).toHaveLength(1);
@@ -99,6 +111,30 @@ describe("precise-volume overlay", () => {
     expect(overlays[0]?.html()).toContain('step="0.01"');
     expect(overlays[0]?.html()).toContain('value="0.5"');
     expect(overlays[0]?.html()).toContain("Precise volume");
+
+    await cleanup();
+  });
+});
+
+describe("precise-volume panel open", () => {
+  it("opens the panel on demand, with the config off", async () => {
+    const { cleanup, ctx, overlays } = await runComponent();
+
+    plugin.openPanel?.(ctx);
+
+    expect(overlays).toHaveLength(1);
+
+    await cleanup();
+  });
+
+  it("opens from the open-panel command and tolerates a second request", async () => {
+    const { cleanup, ctx, overlays } = await runComponent();
+
+    expect(() => {
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
 
     await cleanup();
   });

@@ -4,7 +4,10 @@ import { describeSettings } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
 import { handlePanelCommand, SET_SPEED_ACTION } from "./commands";
-import plugin from "./index";
+import plugin, {
+  handlePanelCommand as openPanelCommand,
+  OPEN_PANEL_ACTION,
+} from "./index";
 import { DEFAULT_RATE, MAX_RATE, MIN_RATE, RATE_STEP } from "./speed";
 import { createTestContext } from "./test-support";
 
@@ -39,7 +42,7 @@ describe("playback-speed definition", () => {
   it("publishes the contract id and defaults the rate to 1x", () => {
     expect(plugin.id).toBe("playback-speed");
     expect(plugin.config?.schema?.safeParse({})).toEqual({
-      data: { defaultRate: DEFAULT_RATE },
+      data: { autoOpenPanel: false, defaultRate: DEFAULT_RATE },
       success: true,
     });
   });
@@ -53,7 +56,7 @@ describe("playback-speed definition", () => {
     expect(schema?.safeParse({ defaultRate: 4.1 }).success).toBe(false);
   });
 
-  it("describes the default rate to the settings UI", () => {
+  it("describes the default rate and the auto-open switch to the settings UI", () => {
     expect(describeSettings(plugin)).toEqual({
       fields: [
         {
@@ -63,6 +66,11 @@ describe("playback-speed definition", () => {
           min: MIN_RATE,
           step: RATE_STEP,
           type: "number",
+        },
+        {
+          key: "autoOpenPanel",
+          label: "Open control panel automatically",
+          type: "boolean",
         },
       ],
     });
@@ -205,11 +213,24 @@ describe("playback-speed panel commands", () => {
 });
 
 describe("playback-speed panel", () => {
-  it("offers the five presets and names the default", async () => {
+  it("stays closed at startup by default", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
       playback: createPlaybackSeam().seam,
     });
 
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    await cleanup();
+  });
+
+  it("offers the five presets and names the default when armed", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
+      playback: createPlaybackSeam().seam,
+    });
+
+    ctx.set("autoOpenPanel", true);
     ctx.set("defaultRate", 1.25);
     await plugin.overlay?.(ctx);
 
@@ -225,11 +246,29 @@ describe("playback-speed panel", () => {
   it("disables the presets when the host has no playback seam", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
     expect(html).toContain("disabled");
     expect(html).toContain("no playback seam");
+
+    await cleanup();
+  });
+
+  it("opens on demand from the menu path and from the open-panel command", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
+      playback: createPlaybackSeam().seam,
+    });
+
+    plugin.openPanel?.(ctx);
+    expect(overlays).toHaveLength(1);
+
+    // A second request is the panel that is already on screen, not an error.
+    expect(() => {
+      openPanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
 
     await cleanup();
   });

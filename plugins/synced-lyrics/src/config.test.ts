@@ -14,6 +14,7 @@ describe("configSchema", () => {
 
     expect(parsed.success).toBe(true);
     expect(parsed.data).toEqual({
+      display: "tab",
       fontSize: 16,
       knownLanguages: [],
       provider: "lrclib",
@@ -32,6 +33,7 @@ describe("configSchema", () => {
     });
 
     expect(parsed.data).toEqual({
+      display: "tab",
       fontSize: 20,
       knownLanguages: ["en", "es"],
       provider: "lrclib",
@@ -80,6 +82,16 @@ describe("configSchema", () => {
     expect(configSchema.safeParse({ translate: "yes" }).success).toBe(false);
   });
 
+  it("shows the lyrics in YouTube's lyrics tab unless another surface is asked for", () => {
+    expect(configSchema.safeParse({}).data?.display).toBe("tab");
+    for (const display of ["page", "window"]) {
+      expect(configSchema.safeParse({ display }).data?.display).toBe(display);
+    }
+    for (const display of ["panel", "", null, 1]) {
+      expect(configSchema.safeParse({ display }).success).toBe(false);
+    }
+  });
+
   it("accepts a lyric font size inside 10..28 whole pixels only", () => {
     for (const fontSize of [10, 14, 28]) {
       expect(configSchema.safeParse({ fontSize }).success).toBe(true);
@@ -125,6 +137,7 @@ describe("parseKnownLanguages", () => {
 describe("readConfig", () => {
   it("applies the defaults when nothing was ever stored", () => {
     expect(readConfig(readerWith({}))).toEqual({
+      display: "tab",
       fontSize: 16,
       knownLanguages: [],
       provider: "lrclib",
@@ -145,6 +158,7 @@ describe("readConfig", () => {
         })
       )
     ).toEqual({
+      display: "tab",
       fontSize: 18,
       knownLanguages: ["es"],
       provider: "lrclib",
@@ -155,6 +169,7 @@ describe("readConfig", () => {
 
   it("accepts the settings string form of the known languages", () => {
     expect(readConfig(readerWith({ knownLanguages: "en, es" }))).toEqual({
+      display: "tab",
       fontSize: 16,
       knownLanguages: ["en", "es"],
       provider: "lrclib",
@@ -175,6 +190,7 @@ describe("readConfig", () => {
         })
       )
     ).toEqual({
+      display: "tab",
       fontSize: 16,
       knownLanguages: [],
       provider: "lrclib",
@@ -194,6 +210,15 @@ describe("readConfig", () => {
   it("falls back to the default lyric size for a value the panel cannot render", () => {
     for (const stored of [9, 29, 14.5, "20", null, {}]) {
       expect(readConfig(readerWith({ fontSize: stored })).fontSize).toBe(16);
+    }
+  });
+
+  it("falls back to the lyrics tab for a surface that does not exist", () => {
+    for (const display of ["page", "window"]) {
+      expect(readConfig(readerWith({ display })).display).toBe(display);
+    }
+    for (const stored of ["panel", 42, null, {}]) {
+      expect(readConfig(readerWith({ display: stored })).display).toBe("tab");
     }
   });
 

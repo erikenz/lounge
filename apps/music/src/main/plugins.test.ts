@@ -1,4 +1,8 @@
-import type { PluginRuntime } from "@lounge/plugin-kit";
+import type {
+  PluginContext,
+  PluginDefinition,
+  PluginRuntime,
+} from "@lounge/plugin-kit";
 import type { ConfigStore } from "@lounge/store";
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,6 +30,7 @@ const {
   createOverlayGeometryStore,
   createPageInjectSeam,
   disposePluginRuntime,
+  openPluginPanel,
 } = await import("./plugins");
 
 interface RecordingRuntime {
@@ -274,5 +279,83 @@ describe("createOverlayGeometryStore", () => {
     expect(() =>
       geometry.write("synced-lyrics:panel", { x: 1, y: 2 })
     ).not.toThrow();
+  });
+});
+
+/**
+ * The app's on-demand panel path, over stand-in lookups.
+ *
+ * `openPluginPanel` is the Plugins menu's own entry point: a panel cannot ask to
+ * be opened (the `plugin-command` that would open it can only come FROM a panel),
+ * so this is what a menu click calls.
+ */
+const panelTargets = (options: {
+  readonly enabled?: boolean;
+  readonly hasContext?: boolean;
+  readonly openPanel?: () => void;
+  readonly ownsPanel?: boolean;
+}) => {
+  const opening: string[] = [];
+  const context = { overlay: () => null } as unknown as PluginContext;
+  const definition: PluginDefinition = {
+    id: "volume-step",
+    name: "Volume step",
+    ...(options.ownsPanel === false
+      ? {}
+      : {
+          openPanel: options.openPanel ?? (() => opening.push("panel")),
+        }),
+  };
+
+  return {
+    opening,
+    targets: {
+      context: () => (options.hasContext === false ? undefined : context),
+      definition: () => definition,
+      isEnabled: () => options.enabled !== false,
+    },
+  };
+};
+
+describe("openPluginPanel", () => {
+  it("opens the panel of an enabled plugin with its own context", () => {
+    const { opening, targets } = panelTargets({});
+
+    openPluginPanel(targets, "volume-step");
+
+    expect(opening).toEqual(["panel"]);
+  });
+
+  it("refuses a disabled plugin: there is no context to open a panel with", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const { opening, targets } = panelTargets({ enabled: false });
+
+    openPluginPanel(targets, "volume-step");
+
+    expect(opening).toEqual([]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("refuses a plugin that owns no panel", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const { targets } = panelTargets({ ownsPanel: false });
+
+    expect(() => openPluginPanel(targets, "volume-step")).not.toThrow();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("logs a failing open instead of throwing at the menu", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const { targets } = panelTargets({
+      openPanel: () => {
+        throw new Error("Object has been destroyed");
+      },
+    });
+
+    expect(() => openPluginPanel(targets, "volume-step")).not.toThrow();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

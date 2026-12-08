@@ -152,12 +152,26 @@ describe("shortcuts component", () => {
 });
 
 describe("shortcuts panel", () => {
-  it("lists the bindings and says the seams are present", async () => {
+  it("stays closed at startup by default", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
       keys: keysSeam(createKeyRegistry()),
       transport: transportSeam(vi.fn()),
     });
 
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    await cleanup();
+  });
+
+  it("lists the bindings and says the seams are present when armed", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
+      keys: keysSeam(createKeyRegistry()),
+      transport: transportSeam(vi.fn()),
+    });
+
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
@@ -172,11 +186,26 @@ describe("shortcuts panel", () => {
   it("names the missing seam when the host has none", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     expect(overlays[0]?.html()).toContain(
       "This host has no global-shortcut registry"
     );
+
+    await cleanup();
+  });
+
+  it("opens on demand and ignores a second request", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
+      transport: transportSeam(vi.fn()),
+    });
+
+    expect(() => {
+      plugin.openPanel?.(ctx);
+      plugin.openPanel?.(ctx);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
 
     await cleanup();
   });

@@ -1,7 +1,7 @@
 import type { Track } from "@lounge/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import plugin from "./index";
+import plugin, { handlePanelCommand, OPEN_PANEL_ACTION } from "./index";
 import { readSkipList, recordSkip } from "./skip-list";
 import { createTestContext } from "./test-support";
 
@@ -82,12 +82,23 @@ describe("skip-clipboard component", () => {
 });
 
 describe("skip-clipboard overlay", () => {
-  it("renders the current label, the button and the list size", async () => {
+  it("stays closed at startup by default", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    await cleanup();
+  });
+
+  it("renders the current label, the button and the list size when armed", async () => {
     const { cleanup, ctx, overlays, stateStore } =
       await createTestContext(plugin);
     stateStore.update({ track: track("abc", "Nils Frahm") });
     recordSkip(ctx, "abc");
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
@@ -106,11 +117,24 @@ describe("skip-clipboard overlay", () => {
       await createTestContext(plugin);
     stateStore.update({ track: track("abc", "<script>alert(1)</script>") });
 
+    ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;");
+
+    await cleanup();
+  });
+
+  it("opens on demand and ignores a second request", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    expect(() => {
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
 
     await cleanup();
   });

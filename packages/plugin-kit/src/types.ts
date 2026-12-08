@@ -90,12 +90,30 @@ export type PluginComponent = (
 /** Owns one OS overlay window; resolved once the plugin is fully enabled. */
 export type PluginOverlaySetup = (ctx: PluginContext) => Promise<void>;
 
+/**
+ * Opens the plugin's panel because a user asked for it (extension beyond §3.6).
+ *
+ * {@link PluginDefinition.overlay} is the *startup* path and is gated by the
+ * plugin's own config (`autoOpenPanel`, off by default): a panel that appears on
+ * every launch sits on top of the page the app exists to show. This is the same
+ * document opened on demand — from the app's Plugins menu — so it must not
+ * consult that config. Calling it while the panel is already open is a no-op.
+ */
+export type PluginPanelOpener = (ctx: PluginContext) => void;
+
 export interface PluginDefinition {
   readonly id: string;
   readonly name: string;
   readonly description?: string;
   readonly component?: PluginComponent;
   readonly overlay?: PluginOverlaySetup;
+  /**
+   * Opens this plugin's panel on demand; absent when it owns no panel.
+   *
+   * The app lists this presence, not {@link PluginDefinition.overlay}: only a
+   * plugin with an opener can actually be opened from the menu.
+   */
+  readonly openPanel?: PluginPanelOpener;
   readonly config?: ComponentConfig;
   /**
    * Editable settings for the app's settings UI (extension, data only).
@@ -201,6 +219,23 @@ export interface PageInjectSeam {
   page: (script: string) => Promise<void>;
 }
 
+/**
+ * Optional app-provided desktop-notification seam (extension beyond §3.6).
+ *
+ * Electron's `Notification` is main-process only, so the app owns the
+ * implementation and a plugin never imports Electron — nor does it learn whether
+ * the desktop even has a notification daemon to show anything on. `show` is
+ * fire-and-forget, like {@link TransportSeam.send}: an unsupported or failing
+ * notification is reported in the app log, never thrown at the caller, so a
+ * plugin cannot treat a resolved call as proof that a toast appeared.
+ *
+ * Both strings are shown verbatim: a plugin owns its wording, and this seam does
+ * not add an app-level prefix.
+ */
+export interface NotifySeam {
+  show: (title: string, body: string) => void;
+}
+
 /** What every plugin receives. */
 export interface PluginContext {
   /** Read a plugin-scoped config value (`"theme"`, `"editor.fontSize"`). */
@@ -249,4 +284,13 @@ export interface PluginContext {
    * must degrade (install nothing, say so) instead of assuming one.
    */
   readonly inject?: PageInjectSeam;
+  /**
+   * Desktop-notification seam, when the host app provides one.
+   *
+   * Optional for the same reason as {@link PluginContext.transport}: a bare kit
+   * host — and every unit test that does not build one — has no OS notification
+   * service, so a component must feature-detect it and stay quiet instead of
+   * assuming toasts are available.
+   */
+  readonly notify?: NotifySeam;
 }

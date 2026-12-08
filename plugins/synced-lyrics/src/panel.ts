@@ -16,6 +16,7 @@
 import { computeActiveLineIndex } from "./active-line";
 import type { SyncedLyricsConfig } from "./config";
 import { installPanel } from "./panel-runtime";
+import { fillLyricRow, isKnownLanguage } from "./row-view";
 import {
   collectDetectedLanguage,
   collectTranslatedText,
@@ -46,6 +47,8 @@ export const renderPanelScript = (config: SyncedLyricsConfig): string => {
     `collectDetectedLanguage: ${collectDetectedLanguage.toString()}`,
     `collectTranslatedText: ${collectTranslatedText.toString()}`,
     `computeActiveLineIndex: ${computeActiveLineIndex.toString()}`,
+    `fillLyricRow: ${fillLyricRow.toString()}`,
+    `isKnownLanguage: ${isKnownLanguage.toString()}`,
     `splitTranslatedLines: ${splitTranslatedLines.toString()}`,
     `translateUrl: ${translateUrl.toString()}`,
     `translationCacheKey: ${translationCacheKey.toString()}`,
