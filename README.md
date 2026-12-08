@@ -77,10 +77,11 @@ pnpm -F lounge-music dist       # AppImage + deb + pacman into apps/music/releas
 pnpm -F lounge-music dist:dir   # unpacked directory, for smoke-testing
 ```
 
-Artifacts are **unsigned**: no code-signing infrastructure is configured for v1. Verify downloads against the
-published `SHA256SUMS`. Releases are produced by pushing a `v*` tag, which runs the full turbo gate before
-packaging and uploads the artifacts to a GitHub release — see
-[`.github/workflows/release.yml`](.github/workflows/release.yml).
+Artifacts and `SHA256SUMS` ship with detached GPG signatures (`.sig`) added by CI — see
+[Verifying release downloads](#verifying-release-downloads). A release whose assets carry no `.sig` files was
+built without the signing key and is unsigned; nothing in the release body asserts either way. Releases are
+produced by pushing a `v*` tag, which runs the full turbo gate before packaging and uploads the artifacts to a
+GitHub release — see [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 ## Security model
 

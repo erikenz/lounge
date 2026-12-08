@@ -116,31 +116,11 @@ jobs:
           gpg --verify SHA256SUMS.sig SHA256SUMS
           ls -la ./*.sig
 
-      # The body states what was actually done: claiming signatures on an
-      # unsigned release is worse than saying nothing.
-      - name: Compose release body
-        env:
-          SIGNED: ${{ steps.gpg.outputs.signed }}
-        run: |
-          if [ "${SIGNED}" = "true" ]; then
-            printf '%s\n' \
-              'Signed Linux builds.' \
-              > release-body.md
-          else
-            printf '%s\n' \
-              'Linux builds. **Unsigned**: no signing key in CI.' \
-              '' \
-              'Verify the downloads against `SHA256SUMS`:' \
-              '' \
-              '```sh' \
-              'sha256sum -c SHA256SUMS' \
-              '```' \
-              > release-body.md
-          fi
-
-      # softprops/action-gh-release v2.6.2 (the SHA does not fit in 80 cols)
+      # softprops/action-gh-release v2.6.2.
+      # No body_path on purpose: the body is exactly GitHub's generated notes,
+      # with no hand-written preamble to go stale.
       - name: Create GitHub release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
         with:
           name: Lounge Music ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
@@ -148,7 +128,6 @@ jobs:
           draft: false
           prerelease: false
           fail_on_unmatched_files: false
-          body_path: release-body.md
           files: |
             apps/music/release/*.AppImage
             apps/music/release/*.deb
