@@ -33,7 +33,40 @@ export interface AppMenuInput {
    * need a panel to exist first.
    */
   readonly openPanel: (pluginId: string) => void;
+  /**
+   * Whether the View menu carries the development entries (`forceReload`,
+   * `toggleDevTools`).
+   *
+   * Required rather than defaulted: these entries open a debugger on the
+   * signed-in session and bypass the app's own navigation handling, so a caller
+   * has to say out loud that this is a development build. `index.ts` passes
+   * `!app.isPackaged` (or an explicit debug env); a packaged build ships the
+   * clean menu.
+   */
+  readonly debugEntries: boolean;
 }
+
+/**
+ * The View menu.
+ *
+ * `reload` always stays: it is an ordinary browser affordance. `forceReload`
+ * and `toggleDevTools` are development-only, so they and the separators that
+ * frame them are present exactly when {@link AppMenuInput.debugEntries} says so
+ * — a packaged menu has no gap where they used to be.
+ */
+const viewMenu = (input: AppMenuInput): MenuItemConstructorOptions[] => [
+  { role: "reload" },
+  ...(input.debugEntries ? [{ role: "forceReload" as const }] : []),
+  { type: "separator" },
+  { role: "resetZoom" },
+  { role: "zoomIn" },
+  { role: "zoomOut" },
+  { type: "separator" },
+  { role: "togglefullscreen" },
+  ...(input.debugEntries
+    ? [{ type: "separator" as const }, { role: "toggleDevTools" as const }]
+    : []),
+];
 
 const pluginMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] =>
   input.definitions.map((definition) => {
@@ -119,17 +152,7 @@ export const buildAppMenuTemplate = (
   { role: "editMenu" },
   {
     label: "&View",
-    submenu: [
-      { role: "reload" },
-      { role: "forceReload" },
-      { type: "separator" },
-      { role: "resetZoom" },
-      { role: "zoomIn" },
-      { role: "zoomOut" },
-      { type: "separator" },
-      { role: "togglefullscreen" },
-      { role: "toggleDevTools" },
-    ],
+    submenu: viewMenu(input),
   },
   { role: "windowMenu" },
 ];
