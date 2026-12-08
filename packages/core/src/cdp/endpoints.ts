@@ -7,21 +7,10 @@
  */
 
 import { isRecord, readString } from "../json";
+import { ENDPOINT_MARKERS } from "./endpoint-markers";
 import type { NetworkEndpoint } from "./network-events";
 
 export const YOUTUBEI_MARKER = "/youtubei/";
-
-const ENDPOINT_MATCHERS: readonly {
-  readonly endpoint: NetworkEndpoint;
-  readonly marker: string;
-}[] = [
-  { endpoint: "heartbeat", marker: "/youtubei/v1/player/heartbeat" },
-  { endpoint: "player", marker: "/youtubei/v1/player" },
-  { endpoint: "next", marker: "/youtubei/v1/next" },
-  { endpoint: "browse", marker: "/youtubei/v1/browse" },
-  { endpoint: "get_lyrics", marker: "/youtubei/v1/get_lyrics" },
-  { endpoint: "get_transcript", marker: "/youtubei/v1/get_transcript" },
-];
 
 /** Endpoints whose response bodies are fetched at `loadingFinished`. */
 export const BODY_ENDPOINTS: readonly NetworkEndpoint[] = [
@@ -39,7 +28,7 @@ export const classifyEndpoint = (
   url: string,
   requestJson: unknown
 ): NetworkEndpoint => {
-  const matched = ENDPOINT_MATCHERS.find((matcher) =>
+  const matched = ENDPOINT_MARKERS.find((matcher) =>
     url.includes(matcher.marker)
   );
   if (matched) {

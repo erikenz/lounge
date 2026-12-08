@@ -12,7 +12,7 @@ import type {
   PluginDefinition,
   PluginDisposer,
 } from "@lounge/plugin-kit";
-import { PluginKitError } from "@lounge/plugin-kit";
+import { openOrFocus } from "@lounge/plugin-kit";
 import { z } from "zod";
 
 import { handlePanelCommand as applyPanelCommand } from "./commands";
@@ -128,17 +128,9 @@ const overlay = (ctx: PluginContext): Promise<void> => {
   return Promise.resolve();
 };
 
-/** A duplicate-overlay rejection: the panel is already on screen. */
-const isAlreadyOpen = (error: unknown): boolean =>
-  error instanceof PluginKitError && error.code === "duplicate-overlay";
-
 /**
- * Opens the panel window — the one place this plugin creates one.
- *
- * A second request while the panel is already open is not an error: the overlay
- * service refuses a duplicate window for the same name, which is the answer (the
- * panel the caller wanted is on screen), so it is swallowed here rather than
- * turning a menu click into a crash.
+ * Opens the panel window — the one place this plugin creates one. A request
+ * while it is already open is not an error (see `openOrFocus`).
  */
 const openPanel = (ctx: PluginContext): void => {
   const stored = readChannels(ctx).toReversed().slice(0, PANEL_ROWS);
@@ -148,21 +140,15 @@ const openPanel = (ctx: PluginContext): void => {
       ? stored
       : [current, ...stored].slice(0, PANEL_ROWS);
 
-  try {
-    ctx.overlay("panel", {
-      defaultPosition: DEFAULT_POSITION,
-      height: PANEL_HEIGHT,
-      html: renderChannelDefaultsPanelHtml({
-        channels,
-        defaults: readDefaults(ctx),
-      }),
-      width: PANEL_WIDTH,
-    });
-  } catch (error) {
-    if (!isAlreadyOpen(error)) {
-      throw error;
-    }
-  }
+  openOrFocus(ctx, "panel", {
+    defaultPosition: DEFAULT_POSITION,
+    height: PANEL_HEIGHT,
+    html: renderChannelDefaultsPanelHtml({
+      channels,
+      defaults: readDefaults(ctx),
+    }),
+    width: PANEL_WIDTH,
+  });
 };
 
 /**

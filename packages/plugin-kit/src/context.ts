@@ -9,6 +9,12 @@
  * plugin's own schema before they are stored.
  */
 import type { LoungeStore } from "@lounge/core";
+import {
+  readDottedPath,
+  splitDottedPath,
+  toJsonValue,
+  writeDottedPath,
+} from "@lounge/store";
 import type { ConfigStore, JsonValue } from "@lounge/store";
 
 import { PluginKitError } from "./errors";
@@ -25,45 +31,28 @@ import type {
   TransportSeam,
 } from "./types";
 
-const FORBIDDEN_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
-
 const isPlainConfig = (value: unknown): value is Record<string, JsonValue> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Split a plugin-scoped dotted path, rejecting empty and pollution segments. */
 export const splitPluginConfigPath = (path: string): readonly string[] => {
-  if (typeof path !== "string" || path.trim() === "") {
+  const split = splitDottedPath(path);
+  if (!split.ok) {
     throw new PluginKitError(
       "invalid-path",
-      "Plugin config path must be a non-empty string"
+      split.problem === "empty"
+        ? "Plugin config path must be a non-empty string"
+        : `Invalid plugin config path: "${path}"`
     );
   }
-  const segments = path.split(".");
-  for (const segment of segments) {
-    if (segment === "" || FORBIDDEN_SEGMENTS.has(segment)) {
-      throw new PluginKitError(
-        "invalid-path",
-        `Invalid plugin config path: "${path}"`
-      );
-    }
-  }
-  return segments;
+  return split.segments;
 };
 
 /** Read a nested value; returns `undefined` for a missing branch. */
 export const readPluginConfigPath = (
   root: unknown,
   segments: readonly string[]
-): JsonValue | undefined => {
-  let cursor: unknown = root;
-  for (const segment of segments) {
-    if (!isPlainConfig(cursor) || !Object.hasOwn(cursor, segment)) {
-      return undefined;
-    }
-    cursor = cursor[segment];
-  }
-  return cursor as JsonValue | undefined;
-};
+): JsonValue | undefined => readDottedPath(root, segments);
 
 /** Immutably set a nested value, creating intermediate objects. */
 export const writePluginConfigPath = (
@@ -71,25 +60,13 @@ export const writePluginConfigPath = (
   segments: readonly string[],
   value: JsonValue
 ): Record<string, JsonValue> => {
-  const [head, ...rest] = segments;
-  if (head === undefined) {
+  if (segments.length === 0) {
     throw new PluginKitError(
       "invalid-path",
       "Plugin config path must not be empty"
     );
   }
-  if (rest.length === 0) {
-    return { ...root, [head]: value };
-  }
-  const branch = root[head];
-  return {
-    ...root,
-    [head]: writePluginConfigPath(
-      isPlainConfig(branch) ? branch : {},
-      rest,
-      value
-    ),
-  };
+  return writeDottedPath(root, segments, value) as Record<string, JsonValue>;
 };
 
 /**
@@ -99,19 +76,14 @@ export const writePluginConfigPath = (
  * would silently disappear on the next save, so it fails at the call site.
  */
 export const toPluginConfigValue = (value: unknown): JsonValue => {
-  let text: string | undefined;
-  try {
-    text = JSON.stringify(value);
-  } catch {
-    text = undefined;
-  }
-  if (text === undefined) {
+  const json = toJsonValue(value);
+  if (json === undefined) {
     throw new PluginKitError(
       "invalid-value",
       "Plugin config value is not JSON-serializable"
     );
   }
-  return JSON.parse(text) as JsonValue;
+  return json;
 };
 
 /**

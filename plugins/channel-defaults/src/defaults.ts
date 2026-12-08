@@ -5,35 +5,27 @@
  * level, `channels` remembers the authors that were actually played so the panel
  * can list them. Reads are defensive because the config file is user-editable.
  */
+import {
+  clampLevel,
+  isStringArray,
+  readVolume,
+  VOLUME_EPSILON,
+  writeVolume,
+} from "@lounge/plugin-kit";
 import type { PluginContext } from "@lounge/plugin-kit";
+
+// Re-exported so this plugin's own modules and tests keep one import path.
+export {
+  clampLevel,
+  readVolume,
+  VOLUME_EPSILON,
+  writeVolume,
+} from "@lounge/plugin-kit";
 
 export const DEFAULTS_PATH = "defaults";
 export const CHANNELS_PATH = "channels";
 /** Authors remembered for the panel, newest last. */
 export const MAX_CHANNELS = 50;
-/** A smaller difference is not worth a store write. */
-export const VOLUME_EPSILON = 0.001;
-
-export const clampLevel = (value: number): number => {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.min(1, Math.max(0, value));
-};
-
-export const readVolume = (ctx: PluginContext): number =>
-  clampLevel(ctx.stateStore.get().playback.volume);
-
-/** Writes one level through the store's writer seam; returns what was applied. */
-export const writeVolume = (ctx: PluginContext, value: number): number => {
-  const volume = clampLevel(value);
-  const { playback } = ctx.stateStore.get();
-  ctx.stateStore.update({ playback: { ...playback, volume } });
-  return volume;
-};
-
-const isStringArray = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
 /** The stored map, normalised to finite 0..1 levels. */
 export const readDefaults = (

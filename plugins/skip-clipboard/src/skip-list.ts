@@ -5,6 +5,7 @@
  * plugins, and every read and write goes through `ctx.get` / `ctx.set`.
  */
 import type { Track } from "@lounge/core";
+import { isStringArray } from "@lounge/plugin-kit";
 import type { PluginContext } from "@lounge/plugin-kit";
 
 export const SKIPPED_PATH = "skipped";
@@ -15,9 +16,6 @@ export const SKIP_LIST_CAPACITY = 200;
 export const MIN_CAPACITY = 1;
 /** Largest cap the settings UI offers, and the schema ceiling for the array. */
 export const MAX_CAPACITY = 1000;
-
-const isStringArray = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
 /** The configured cap, falling back to {@link SKIP_LIST_CAPACITY}. */
 export const readCapacity = (ctx: PluginContext): number => {

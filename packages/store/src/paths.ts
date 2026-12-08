@@ -6,6 +6,12 @@
  * and plugin ids become file names, so traversal and prototype-pollution shapes
  * are rejected up front.
  */
+import {
+  FORBIDDEN_SEGMENTS,
+  readDottedPath,
+  splitDottedPath,
+  writeDottedPath,
+} from "./dotted-path";
 import { StoreError } from "./errors";
 import type { JsonValue } from "./schema";
 
@@ -16,30 +22,21 @@ export const CONFIG_TOP_LEVEL_KEYS = new Set([
   "window",
 ]);
 
-const FORBIDDEN_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
-
 const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/iu;
 const MAX_PLUGIN_ID_LENGTH = 100;
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** Split a dotted path, rejecting empty, traversal and pollution segments. */
 export const splitConfigPath = (path: string): string[] => {
-  if (typeof path !== "string" || path.trim() === "") {
+  const split = splitDottedPath(path);
+  if (!split.ok) {
     throw new StoreError(
       "invalid-path",
-      "Config path must be a non-empty string"
+      split.problem === "empty"
+        ? "Config path must be a non-empty string"
+        : `Invalid config path: "${path}"`
     );
   }
-
-  const segments = path.split(".");
-  for (const segment of segments) {
-    if (segment === "" || FORBIDDEN_SEGMENTS.has(segment)) {
-      throw new StoreError("invalid-path", `Invalid config path: "${path}"`);
-    }
-  }
-  return segments;
+  return [...split.segments];
 };
 
 /** Assert the path's root is a real config key before mutating. */
@@ -56,41 +53,18 @@ export const assertWritablePath = (segments: readonly string[]): void => {
 export const readConfigPath = (
   root: unknown,
   segments: readonly string[]
-): JsonValue | undefined => {
-  let cursor: unknown = root;
-  for (const segment of segments) {
-    if (!isPlainObject(cursor) || !Object.hasOwn(cursor, segment)) {
-      return undefined;
-    }
-    cursor = cursor[segment];
-  }
-  return cursor as JsonValue | undefined;
-};
+): JsonValue | undefined => readDottedPath(root, segments);
 
-/**
- * Immutably set a value at a dotted path, creating intermediate objects.
- * Throws if an intermediate node already holds a non-object value.
- */
+/** Immutably set a value at a dotted path, creating intermediate objects. */
 export const writeConfigPath = (
   root: Record<string, unknown>,
   segments: readonly string[],
   value: unknown
 ): Record<string, unknown> => {
-  const [head, ...rest] = segments;
-  if (head === undefined) {
+  if (segments.length === 0) {
     throw new StoreError("invalid-path", "Config path must not be empty");
   }
-
-  if (rest.length === 0) {
-    return { ...root, [head]: value };
-  }
-
-  const branch = root[head];
-  const nextBranch = isPlainObject(branch) ? branch : {};
-  return {
-    ...root,
-    [head]: writeConfigPath(nextBranch, rest, value),
-  };
+  return writeDottedPath(root, segments, value);
 };
 
 /** Validate and return a plugin id usable as a file name segment. */

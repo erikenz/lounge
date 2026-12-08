@@ -13,35 +13,22 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { ENDPOINT_MARKERS } from "@lounge/core/cdp/endpoint-markers";
+import type { MarkedEndpoint } from "@lounge/core/cdp/endpoint-markers";
+import { isRecord } from "@lounge/core/json";
+
 import { describeError } from "./errors.ts";
 
-/** InnerTube endpoints the app dumps; keep in sync with apps/music wiring. */
-export const WATCHED_ENDPOINTS = [
-  "player",
-  "heartbeat",
-  "next",
-  "browse",
-  "get_lyrics",
-  "get_transcript",
-] as const;
-
-export type WatchedEndpoint = (typeof WATCHED_ENDPOINTS)[number];
-
 /**
- * Order matters: `/youtubei/v1/player/heartbeat` also contains
- * `/youtubei/v1/player`, so the more specific marker is tested first.
+ * InnerTube endpoints the app dumps.
+ *
+ * The marker table is core's, not a copy: a coverage report that disagreed with
+ * what the app classifies would be worse than none.
  */
-const ENDPOINT_MARKERS: readonly {
-  readonly endpoint: WatchedEndpoint;
-  readonly marker: string;
-}[] = [
-  { endpoint: "heartbeat", marker: "/youtubei/v1/player/heartbeat" },
-  { endpoint: "player", marker: "/youtubei/v1/player" },
-  { endpoint: "next", marker: "/youtubei/v1/next" },
-  { endpoint: "browse", marker: "/youtubei/v1/browse" },
-  { endpoint: "get_lyrics", marker: "/youtubei/v1/get_lyrics" },
-  { endpoint: "get_transcript", marker: "/youtubei/v1/get_transcript" },
-];
+export type WatchedEndpoint = MarkedEndpoint;
+
+export const WATCHED_ENDPOINTS: readonly WatchedEndpoint[] =
+  ENDPOINT_MARKERS.map(({ endpoint }) => endpoint);
 
 /** What the user has to do while recording to capture each endpoint. */
 const ENDPOINT_HINTS: Readonly<Record<WatchedEndpoint, string>> = {
@@ -93,9 +80,6 @@ const createEndpointCounts = (): Record<WatchedEndpoint, number> => ({
   next: 0,
   player: 0,
 });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isSensitiveKey = (key: string): boolean =>
   SENSITIVE_HEADERS.has(key.toLowerCase());

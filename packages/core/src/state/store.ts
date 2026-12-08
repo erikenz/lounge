@@ -81,7 +81,13 @@ export const createLoungeStore = (
     }
     state = { ...state, ...patch };
     for (const listener of new Set(listeners)) {
-      listener(state);
+      try {
+        listener(state);
+      } catch (error) {
+        // The snapshot is already committed, so the loop continues: one broken
+        // subscriber must never starve the others of state.
+        console.error("[core] state listener failed", { error });
+      }
     }
   };
 

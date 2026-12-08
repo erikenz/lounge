@@ -10,6 +10,7 @@ import path from "node:path";
 
 import type { AtomicWriteDeps } from "./atomic";
 import { StoreError } from "./errors";
+import { toJsonValue } from "./json-value";
 import { createConsoleLogger } from "./logger";
 import type { Logger } from "./logger";
 import { assertPluginId, assertStorageKey } from "./paths";
@@ -46,26 +47,15 @@ export interface PluginStorage {
 }
 
 /** Values must survive a JSON round-trip; reject anything else at the door. */
-const toJsonValue = (value: unknown): JsonValue => {
-  let text: string | undefined;
-  try {
-    text = JSON.stringify(value);
-  } catch (error) {
-    throw new StoreError(
-      "invalid-value",
-      "Plugin value is not JSON-serializable",
-      {
-        cause: error,
-      }
-    );
-  }
-  if (text === undefined) {
+const toPluginValue = (value: unknown): JsonValue => {
+  const json = toJsonValue(value);
+  if (json === undefined) {
     throw new StoreError(
       "invalid-value",
       "Plugin value is not JSON-serializable"
     );
   }
-  return JSON.parse(text) as JsonValue;
+  return json;
 };
 
 const isJsonObject = (value: unknown): value is Record<string, JsonValue> =>
@@ -148,7 +138,7 @@ export const createPluginStorage = async (
     set: <T>(key: string, value: T) => {
       assertWritable();
       const safeKey = assertStorageKey(key);
-      entries = { ...entries, [safeKey]: toJsonValue(value) };
+      entries = { ...entries, [safeKey]: toPluginValue(value) };
       writer.markDirty();
     },
     delete: (key: string) => {
