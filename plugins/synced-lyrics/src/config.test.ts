@@ -175,11 +175,11 @@ describe("readConfig", () => {
         })
       )
     ).toEqual({
-    fontSize: 16,
-    knownLanguages: [],
-    provider: "lrclib",
-    targetLang: "en",
-    translate: true,
+      fontSize: 16,
+      knownLanguages: [],
+      provider: "lrclib",
+      targetLang: "en",
+      translate: true,
     });
   });
 
