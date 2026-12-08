@@ -5,11 +5,12 @@ name: Release (signed Linux artifacts)
 # build are green.
 #
 # Artifacts are SIGNED with the Lounge Releases GPG key when the repository
-# secret `GPG_PRIVATE_KEY` is set: every artifact and `SHA256SUMS` gets a
-# detached `<file>.sig` (so the checksums file is `SHA256SUMS.sig`, the file the
-# README's verification instructions name). With the secret unset the signing
-# steps are skipped with a warning and the release is published unsigned — a tag
-# must never fail merely because the key is not configured yet.
+# secret `GPG_PRIVATE_KEY` is set: every artifact, the `latest-linux*.yml`
+# update feed electron-updater reads, and `SHA256SUMS` get a detached
+# `<file>.sig` (so the checksums file is `SHA256SUMS.sig`, the file the README's
+# verification instructions name). With the secret unset the signing steps are
+# skipped with a warning and the release is published unsigned — a tag must
+# never fail merely because the key is not configured yet.
 #
 # The key must be passphrase-free: CI has no way to answer a pinentry prompt.
 # Publish the matching public key (fingerprint
@@ -102,8 +103,11 @@ jobs:
           gpg --list-keys
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      # Same file list as the checksums step, plus SHA256SUMS itself, so every
-      # published asset has a detached signature next to it: `<file>.sig`.
+      # Same file list as the checksums step, plus SHA256SUMS itself and the
+      # update feed `latest-linux*.yml` that electron-updater reads, so every
+      # published asset has a detached signature next to it: `<file>.sig`. The
+      # feed is the trust anchor every update is checked against, so it must not
+      # be the one unsigned asset.
       - name: Sign artifacts
         if: steps.gpg.outputs.signed == 'true'
         run: |
@@ -112,13 +116,20 @@ jobs:
             gpg --batch --yes --detach-sign --output "${file}.sig" "${file}"
           done < <(find . -maxdepth 1 -type f \
             \( -name '*.AppImage' -o -name '*.deb' -o -name '*.pacman' \
-               -o -name 'SHA256SUMS' \) -print0)
+               -o -name 'latest-linux*.yml' -o -name 'SHA256SUMS' \) -print0)
           gpg --verify SHA256SUMS.sig SHA256SUMS
           ls -la ./*.sig
 
       # softprops/action-gh-release v2.6.2.
       # No body_path on purpose: the body is exactly GitHub's generated notes,
       # with no hand-written preamble to go stale.
+      #
+      # fail_on_unmatched_files is on: every pattern below is produced by the
+      # packaging step of this same run, so a miss — above all the update feed
+      # `latest-linux*.yml` — fails the release instead of publishing one whose
+      # update channel silently 404s. `latest-linux*.json` is deliberately not
+      # listed: electron-builder writes only `<channel>-linux[-<arch>].yml`, so
+      # that pattern never matches and would fail every release.
       - name: Create GitHub release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
         with:
@@ -127,12 +138,23 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           files: |
             apps/music/release/*.AppImage
             apps/music/release/*.deb
             apps/music/release/*.pacman
             apps/music/release/latest-linux*.yml
-            apps/music/release/latest-linux*.json
             apps/music/release/SHA256SUMS
-            apps/music/release/*.sig
+
+      # Detached signatures exist only when the key is configured, so they are
+      # attached to the release by their own step: an unsigned release must
+      # still publish (see the header), and a `*.sig` pattern in the step above
+      # would fail it under fail_on_unmatched_files. Reaching that release by
+      # tag adds assets to it; it does not touch the body.
+      - name: Upload signatures
+        if: steps.gpg.outputs.signed == 'true'
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
+        with:
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: apps/music/release/*.sig
