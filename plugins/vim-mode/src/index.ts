@@ -55,27 +55,6 @@ const settings: SettingsDescriptor = {
   ],
 };
 
-/** The extra the app's page seam offers on top of the kit's `page` contract. */
-interface AutoReinjectSeam {
-  readonly setAutoReinject: (enabled: boolean) => void;
-}
-
-/**
- * The host's reload hook, when it has one.
- *
- * `PageInjectSeam` promises only `page`. The app's implementation also remembers
- * the last script per music window and re-runs it after a full page load, which
- * needs an off switch for this plugin's disable path — otherwise the next reload
- * would put the engine back after the user turned it off. Feature-detected rather
- * than required, so a bare kit host or a test seam still gets a working plugin.
- */
-const autoReinjectControl = (
-  inject: NonNullable<PluginContext["inject"]>
-): ((enabled: boolean) => void) => {
-  const candidate = (inject as Partial<AutoReinjectSeam>).setAutoReinject;
-  return typeof candidate === "function" ? candidate.bind(inject) : () => null;
-};
-
 /**
  * Installs the engine, and hands back the disposer that removes it.
  *
@@ -92,17 +71,13 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
     return undefined;
   }
 
-  const setAutoReinject = autoReinjectControl(inject);
   void inject.page(renderVimEngineScript(readConfig(ctx)));
-  // Armed by the install itself: a full page reload re-runs that same script, and
-  // the engine's own install guard makes the re-run a no-op when it survived.
-  setAutoReinject(true);
 
   return () => {
+    // The teardown REPLACES this plugin's remembered script in the app's seam,
+    // which is the whole disable contract: a reload re-runs the uninstaller, so
+    // nothing has to be disarmed and no other plugin's re-inject is touched.
     void inject.page(renderVimEngineTeardownScript());
-    // Disarmed after the teardown is queued: a reload landing in between still
-    // runs the harmless teardown, and one landing after it starts nothing.
-    setAutoReinject(false);
   };
 };
 

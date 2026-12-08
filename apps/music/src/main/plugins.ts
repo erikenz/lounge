@@ -411,26 +411,24 @@ const injectIntoWindow = async (
 
 /** What the seam remembers about one music window. */
 interface RememberedPage {
-  /** The newest script the seam delivered there. */
-  script: string;
+  /** The newest script each plugin delivered there, keyed by plugin id. */
+  readonly scripts: Map<string, string>;
   /** The window it was delivered to, for the re-run after a reload. */
   readonly window: BrowserWindow;
 }
 
 /**
- * The page seam, plus the app's reload behaviour.
+ * The page seam, one instance per plugin.
  *
- * `page` is the kit's contract. `setAutoReinject` is the app's addition: a plugin
- * whose engine must survive a full page load arms it, and its disposer disarms
- * it so a disabled plugin's reload does not put the engine back. Structural
- * typing is enough — the kit's `PageInjectSeam` is a subset of this — and a
- * plugin reaches for it by feature detection, so a bare kit host still works.
+ * `forPlugin` binds the memory to one plugin id, which is what keeps two
+ * injecting plugins independent: what a reload re-runs of one plugin is exactly
+ * what that plugin last delivered, and nothing another plugin does can change it.
  */
-export interface MusicPageInjectSeam extends NonNullable<
-  PluginContext["inject"]
-> {
-  /** Arms (`true`) or disarms (`false`) the re-run on a full page load. */
-  readonly setAutoReinject: (enabled: boolean) => void;
+export interface MusicPageInjectHost {
+  /** A page seam bound to one plugin, so its remembered scripts are its own. */
+  readonly forPlugin: (
+    pluginId: string
+  ) => NonNullable<PluginContext["inject"]>;
 }
 
 /**
@@ -454,9 +452,10 @@ export interface MusicPageInjectSeam extends NonNullable<
  * An injected engine lives in the page's world, so a real navigation (F5, a
  * renderer crash reload, a link that leaves the SPA) takes it with the document.
  * That used to mean "disable and re-enable the plugin", which is not a keyboard
- * feature a user should have to know about. The seam therefore remembers the last
- * script per music window (keyed by `webContents.id`, which a reload keeps) and
- * runs it again when that window finishes loading a new document.
+ * feature a user should have to know about. The seam therefore remembers the
+ * newest script per plugin per music window (keyed by `webContents.id`, which a
+ * reload keeps) and runs them again when that window finishes loading a new
+ * document.
  *
  * `did-finish-load` is the right event for this: it fires once per real document
  * load, after the DOM exists — unlike `did-navigate`, which fires before the page
@@ -465,20 +464,31 @@ export interface MusicPageInjectSeam extends NonNullable<
  * engine guards its own install with a page flag), which is what keeps the seam
  * honest when a plugin is fast and a reload is unlucky.
  *
- * The toggle is seam-wide rather than per window: there is one interaction
- * engine and one answer to "is the user running vim mode".
+ * ## Ownership: one memory per plugin, and no shared switch
+ *
+ * The decision to re-run is the seam's, made from what each plugin last
+ * delivered. A plugin owns its slot in that memory by delivering a script there,
+ * and a newer delivery replaces it. Disposing therefore means delivering the
+ * teardown script — which both injecting plugins do — so a later reload re-runs
+ * the uninstaller rather than the engine, and no plugin can silence another
+ * plugin's re-run. There is deliberately no seam-wide or per-plugin flag: an off
+ * switch two plugins can write is exactly how one disable used to delete the
+ * other's layer.
  */
-export const createPageInjectSeam = (): MusicPageInjectSeam => {
+export const createPageInjectHost = (): MusicPageInjectHost => {
   const pages = new Map<number, RememberedPage>();
   const watched = new Set<number>();
-  let autoReinject = true;
 
   const reinject = (id: number): void => {
     const entry = pages.get(id);
-    if (!autoReinject || entry === undefined) {
+    if (entry === undefined) {
       return;
     }
-    void injectIntoWindow(entry.window, entry.script);
+    // Every plugin's own newest script, in first-delivery order: one plugin's
+    // teardown is not another plugin's answer to "re-run me".
+    for (const script of entry.scripts.values()) {
+      void injectIntoWindow(entry.window, script);
+    }
   };
 
   /**
@@ -507,22 +517,23 @@ export const createPageInjectSeam = (): MusicPageInjectSeam => {
   };
 
   return {
-    page: async (script) => {
-      const targets = BrowserWindow.getAllWindows().filter((window) =>
-        isTransportTarget(window)
-      );
-      await Promise.all(
-        targets.map(async (window) => {
-          const { id } = window.webContents;
-          pages.set(id, { script, window });
-          watch(window, id);
-          await injectIntoWindow(window, script);
-        })
-      );
-    },
-    setAutoReinject: (enabled) => {
-      autoReinject = enabled;
-    },
+    forPlugin: (pluginId) => ({
+      page: async (script) => {
+        const targets = BrowserWindow.getAllWindows().filter((window) =>
+          isTransportTarget(window)
+        );
+        await Promise.all(
+          targets.map(async (window) => {
+            const { id } = window.webContents;
+            const scripts = pages.get(id)?.scripts ?? new Map<string, string>();
+            scripts.set(pluginId, script);
+            pages.set(id, { scripts, window });
+            watch(window, id);
+            await injectIntoWindow(window, script);
+          })
+        );
+      },
+    }),
   };
 };
 
@@ -776,7 +787,7 @@ export const createMusicPluginRuntime = (
   const shortcutsHost = createKeyboardShortcutHost(globalShortcut);
   const playback = createPlaybackSeam();
   const notify = createNotifySeam();
-  const inject = createPageInjectSeam();
+  const injectHost = createPageInjectHost();
   const transport = createTransportSeam(options.bridge);
   const requests =
     options.webRequest === undefined
@@ -804,7 +815,9 @@ export const createMusicPluginRuntime = (
     ctxFactory: (definition, deps) => {
       const ctx = createPluginContext(definition, {
         ...deps,
-        inject,
+        // Bound to THIS plugin: the host keeps each plugin's remembered page
+        // scripts apart, so one plugin's disable cannot disarm another's reload.
+        inject: injectHost.forPlugin(definition.id),
         // Bound to THIS plugin: the host tracks its accelerators per plugin id.
         keys: shortcutsHost.forPlugin(definition.id),
         notify,

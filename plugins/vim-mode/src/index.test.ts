@@ -77,14 +77,14 @@ describe("vim-mode component", () => {
     await cleanup();
   });
 
-  it("arms the reload hook on enable and disarms it on disable", async () => {
-    const { autoReinject, cleanup, ctx } = await createTestContext(plugin);
+  it("hands the seam one script and no reload switch", async () => {
+    const { cleanup, ctx, scripts } = await createTestContext(plugin);
 
-    const dispose = plugin.component?.(ctx);
-    expect(autoReinject).toEqual([true]);
+    plugin.component?.(ctx);
 
-    dispose?.();
-    expect(autoReinject).toEqual([true, false]);
+    // A reload is the app seam's decision, taken from what each plugin last
+    // delivered, so disabling this plugin can never disarm another one.
+    expect(scripts).toHaveLength(1);
 
     await cleanup();
   });
