@@ -70,6 +70,16 @@ the music window the same way the app's own interceptor does.
 
 `pnpm turbo e2e` exists as a task but is not yet wired into CI — see [DECISIONS.md entry 10](docs/DECISIONS.md).
 
+### The app exits instantly, with no window and no error
+
+Your shell exports `ELECTRON_RUN_AS_NODE`, which makes the Electron binary run as plain Node — `app` is
+undefined and the process dies before anything is drawn. Several terminals set it (T3 Code's does). The `dev`
+and `start` scripts unset it for you; a packaged AppImage launched from such a shell needs it removed by hand:
+
+```bash
+env -u ELECTRON_RUN_AS_NODE ./Lounge\ Music.AppImage
+```
+
 ## Packaging
 
 ```bash

@@ -14,8 +14,8 @@
     "typecheck": "tsgo --noEmit",
     "test": "vitest run --passWithNoTests",
     "build": "electron-vite build",
-    "dev": "electron-vite dev",
-    "start": "electron-vite preview",
+    "dev": "env -u ELECTRON_RUN_AS_NODE electron-vite dev",
+    "start": "env -u ELECTRON_RUN_AS_NODE electron-vite preview",
     "dist": "electron-vite build && electron-builder --linux --publish never",
     "dist:dir": "electron-vite build && electron-builder --linux --dir"
   },
