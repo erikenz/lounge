@@ -80,6 +80,16 @@ jobs:
       - name: List packaged artifacts
         run: ls -la apps/music/release
 
+      # The update feed is the one artifact the strict file guard below assumes;
+      # assert it exists HERE, before signing, with a readable message, so a
+      # packaging miss fails early instead of as a glob error after signing.
+      - name: Check update feed exists
+        run: |
+          ls apps/music/release/latest-linux*.yml > /dev/null || {
+            echo "::error::no latest-linux*.yml update feed was packaged"
+            exit 1
+          }
+
       - name: Checksums
         run: |
           cd apps/music/release
@@ -130,13 +140,17 @@ jobs:
       # update channel silently 404s. `latest-linux*.json` is deliberately not
       # listed: electron-builder writes only `<channel>-linux[-<arch>].yml`, so
       # that pattern never matches and would fail every release.
+      # The release is created DRAFT so it cannot be public before its
+      # signatures are attached: the two steps below always run, and only the
+      # last one un-drafts it. A signing failure therefore leaves an unpublished
+      # draft instead of a live release with unsigned assets.
       - name: Create GitHub release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
         with:
           name: Lounge Music ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
-          draft: false
+          draft: true
           prerelease: false
           fail_on_unmatched_files: true
           files: |
@@ -146,15 +160,22 @@ jobs:
             apps/music/release/latest-linux*.yml
             apps/music/release/SHA256SUMS
 
-      # Detached signatures exist only when the key is configured, so they are
-      # attached to the release by their own step: an unsigned release must
-      # still publish (see the header), and a `*.sig` pattern in the step above
-      # would fail it under fail_on_unmatched_files. Reaching that release by
-      # tag adds assets to it; it does not touch the body.
+      # Detached signatures exist only when the key is configured: an unsigned
+      # release must still publish (see the header), so this step runs
+      # unconditionally with a soft file guard, and finds the draft release by
+      # tag. Reaching it by tag adds assets; it does not touch the body.
       - name: Upload signatures
-        if: steps.gpg.outputs.signed == 'true'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
         with:
           tag_name: ${{ github.ref_name }}
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           files: apps/music/release/*.sig
+
+      # Publishes: updating the draft release by tag with no files flips it out
+      # of draft. Runs last, unconditionally, so this is the only place the
+      # release becomes public.
+      - name: Publish release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
+        with:
+          tag_name: ${{ github.ref_name }}
+          draft: false

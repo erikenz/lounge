@@ -20,7 +20,8 @@ describe("isPermissionGranted", () => {
     expect(isPermissionGranted("geolocation", ["notifications"])).toBe(false);
   });
 
-  it("ships an empty allowlist", () => {
-    expect(ALLOWED_PERMISSIONS).toEqual([]);
+  it("ships exactly the documented allowlist", () => {
+    // Write only: the page must never read the clipboard.
+    expect(ALLOWED_PERMISSIONS).toEqual(["clipboard-sanitized-write"]);
   });
 });

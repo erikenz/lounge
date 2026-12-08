@@ -67,7 +67,7 @@ export {
   TRACK_DURATION_TOLERANCE_SECONDS,
   createRecentTracks,
 } from "./resolve/recent-tracks";
-export type { RecentTracks } from "./resolve/recent-tracks";
+export type { RecentTrackFact, RecentTracks } from "./resolve/recent-tracks";
 
 export { createNowPlayingResolver } from "./resolve/resolver";
 export type {

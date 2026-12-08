@@ -417,6 +417,8 @@ const toggle = (entry: PluginStateEntry): HTMLElement => {
       rebuild();
       return;
     }
+    // Disabling — or an enable that arrives while the button was armed —
+    // clears the arm, so the next enable always asks again.
     armed.delete(entry.id);
     sendEnabled(entry.id, entry.enabled);
   });
