@@ -33,6 +33,7 @@ import {
 import { isSnapshotTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
+import { startUpdateChecker } from "./updater";
 import { createVideoEventBus } from "./video-event-bus";
 import { toCoreVideoEvent } from "./video-event-map";
 
@@ -716,6 +717,10 @@ const bootstrap = async (): Promise<void> => {
     await enablePersistedPlugins(runtime, configStore);
     // The menu shows plugin checkboxes; install it once enablement is known.
     refreshAppMenu();
+
+    // Update checking comes up after the plugins: it is the least urgent thing
+    // the app does, and it must never delay or depend on the shell's startup.
+    startUpdateChecker();
 
     // MPRIS is the app's window onto the desktop session: it starts once the
     // core, the music window and the menu exist.

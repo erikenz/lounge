@@ -1,13 +1,23 @@
-name: Release (unsigned Linux artifacts)
+name: Release (signed Linux artifacts)
 
 # Triggered by pushing a version tag (v*). The full turbo gate runs before
 # packaging, so a tag can only produce a release if lint, typecheck, test and
 # build are green.
 #
-# Artifacts are UNSIGNED: no code-signing infrastructure (certificate, HSM,
-# notarization) is configured for v1. Anything the release publishes is the
-# output of `electron-builder --linux` without signing. Users install at their
-# own risk and should verify the SHA-256 sums published next to the assets.
+# Artifacts are SIGNED with the Lounge Releases GPG key when the repository
+# secret `GPG_PRIVATE_KEY` is set: every artifact and `SHA256SUMS` gets a
+# detached `<file>.sig` (so the checksums file is `SHA256SUMS.sig`, the file the
+# README's verification instructions name). With the secret unset the signing
+# steps are skipped with a warning and the release is published unsigned — a tag
+# must never fail merely because the key is not configured yet.
+#
+# The key must be passphrase-free: CI has no way to answer a pinentry prompt.
+# Publish the matching public key (fingerprint
+# D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68) in the repository so users can
+# import it without trusting a keyserver.
+#
+# Actions are pinned to commit SHAs (with the release they belong to in the
+# trailing comment) so a moved tag cannot change what a release runs.
 
 on:
   push:
@@ -23,20 +33,22 @@ permissions:
 
 jobs:
   release:
-    name: Gate, package, publish
+    name: Gate, package, sign, publish
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # pnpm/action-setup v6.1.1
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           version: 12.23.0
 
+      # actions/setup-node v7.2.0
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
           cache: pnpm
@@ -57,7 +69,9 @@ jobs:
           && sudo apt-get install -y -qq libarchive-tools
 
       # electron-builder --linux: AppImage, deb and pacman targets land in
-      # apps/music/release/. Unsigned (see the note at the top of this file).
+      # apps/music/release/. `--publish never` keeps the upload to the release
+      # step below: on a CI tag electron-builder would otherwise publish
+      # implicitly and race it.
       - name: Package Linux artifacts
         run: pnpm -F lounge-music dist
 
@@ -71,8 +85,69 @@ jobs:
             \( -name '*.AppImage' -o -name '*.deb' -o -name '*.pacman' \) \
             -print0 | xargs -0 -r sha256sum > SHA256SUMS
 
+      # Importing the key is what decides whether this release is signed: the
+      # signing and the release body read `steps.gpg.outputs.signed`.
+      - name: Import GPG signing key
+        id: gpg
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "${GPG_PRIVATE_KEY}" ]; then
+            echo "::warning::GPG_PRIVATE_KEY unset — artifacts stay UNSIGNED."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "${GPG_PRIVATE_KEY}" | gpg --batch --import
+          gpg --list-keys
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # Same file list as the checksums step, plus SHA256SUMS itself, so every
+      # published asset has a detached signature next to it: `<file>.sig`.
+      - name: Sign artifacts
+        if: steps.gpg.outputs.signed == 'true'
+        run: |
+          cd apps/music/release
+          while IFS= read -r -d '' file; do
+            gpg --batch --yes --detach-sign --output "${file}.sig" "${file}"
+          done < <(find . -maxdepth 1 -type f \
+            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.pacman' \
+               -o -name 'SHA256SUMS' \) -print0)
+          gpg --verify SHA256SUMS.sig SHA256SUMS
+          ls -la ./*.sig
+
+      # The body states what was actually done: claiming signatures on an
+      # unsigned release is worse than saying nothing.
+      - name: Compose release body
+        env:
+          SIGNED: ${{ steps.gpg.outputs.signed }}
+        run: |
+          if [ "${SIGNED}" = "true" ]; then
+            printf '%s\n' \
+              'Signed Linux builds. Verify the downloads:' \
+              '' \
+              '```sh' \
+              'gpg --import lounge-releases.asc' \
+              'gpg --verify SHA256SUMS.sig SHA256SUMS' \
+              'sha256sum -c SHA256SUMS' \
+              '```' \
+              '' \
+              'Key: D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68' \
+              > release-body.md
+          else
+            printf '%s\n' \
+              'Linux builds. **Unsigned**: no signing key in CI.' \
+              '' \
+              'Verify the downloads against `SHA256SUMS`:' \
+              '' \
+              '```sh' \
+              'sha256sum -c SHA256SUMS' \
+              '```' \
+              > release-body.md
+          fi
+
+      # softprops/action-gh-release v2.6.2 (the SHA does not fit in 80 cols)
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           name: Lounge Music ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
@@ -80,8 +155,7 @@ jobs:
           draft: false
           prerelease: false
           fail_on_unmatched_files: false
-          body: |
-            Unsigned Linux builds — no code-signing configured. Verify downloads against `SHA256SUMS`.
+          body_path: release-body.md
           files: |
             apps/music/release/*.AppImage
             apps/music/release/*.deb
@@ -89,3 +163,4 @@ jobs:
             apps/music/release/latest-linux*.yml
             apps/music/release/latest-linux*.json
             apps/music/release/SHA256SUMS
+            apps/music/release/*.sig
