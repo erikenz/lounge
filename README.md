@@ -111,13 +111,14 @@ packaging and uploads the artifacts to a GitHub release — see
 
 ## Verifying release downloads
 
-Release artifacts and `SHA256SUMS` are GPG-signed by Lounge Releases
-(fingerprint `D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68`). Import the public
-key (from this repository once committed by the owner, or from a keyserver)
-and verify:
+Release artifacts and `SHA256SUMS` are GPG-signed by Lounge Releases.
+The signing key is published on `keyserver.ubuntu.com` — fingerprint
+`D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68` (always check the fingerprint
+matches before trusting the key). Verify:
 
 ```sh
-gpg --import <public-key-file>
+gpg --keyserver hkps://keyserver.ubuntu.com \
+  --recv-keys D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68
 gpg --verify SHA256SUMS.sig
 sha256sum -c SHA256SUMS
 ```
