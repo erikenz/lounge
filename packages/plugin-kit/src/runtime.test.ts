@@ -21,6 +21,7 @@ const stores: TempConfigStore[] = [];
 afterEach(async () => {
   await Promise.all(stores.map((temp) => temp.cleanup()));
   stores.length = 0;
+  vi.restoreAllMocks();
 });
 
 const codeOf = async (
@@ -323,5 +324,99 @@ describe("plugin runtime", () => {
 
     await expect(runtime.enable("clock")).rejects.toThrow(/overlay/u);
     expect(runtime.enabled()).toEqual([]);
+  });
+
+  it("isolates a throwing disposer: disable still returns, overlay closed, error logged", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const { fake, runtime } = await setup([
+      {
+        component: (ctx) => {
+          ctx.overlay("panel", { height: 100, width: 200 });
+          return () => {
+            throw new Error("teardown bomb");
+          };
+        },
+        id: "clock",
+        name: "Clock",
+      },
+    ]);
+    await runtime.enable("clock");
+
+    expect(() => runtime.disable("clock")).not.toThrow();
+
+    // The overlay close is the point: the disposer list is already gone by the
+    // time a disposer throws, so a skipped close is a ghost window forever.
+    expect(fake.windows()[0]?.closeCount()).toBe(1);
+    expect(runtime.enabled()).toEqual([]);
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[plugin-kit] plugin teardown failed",
+      { error: expect.any(Error), pluginId: "clock" }
+    );
+  });
+
+  it("dispose keeps draining the other plugins after a throwing disposer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => null);
+    const tornDown: string[] = [];
+    const { fake, runtime } = await setup([
+      {
+        component: (ctx) => {
+          ctx.overlay("panel", { height: 100, width: 200 });
+          return () => {
+            tornDown.push("clock");
+            throw new Error("teardown bomb");
+          };
+        },
+        id: "clock",
+        name: "Clock",
+      },
+      {
+        component: (ctx) => {
+          ctx.overlay("panel", { height: 100, width: 200 });
+          return () => {
+            tornDown.push("helper");
+          };
+        },
+        id: "helper",
+        name: "Helper",
+      },
+    ]);
+    await runtime.enable("clock");
+    await runtime.enable("helper");
+
+    expect(() => runtime.dispose()).not.toThrow();
+
+    expect(tornDown).toEqual(["helper", "clock"]);
+    expect(fake.windows().map((window) => window.closeCount())).toEqual([1, 1]);
+    expect(runtime.enabled()).toEqual([]);
+  });
+
+  it("rolls a failed enable back even when its disposer throws", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const { fake, runtime, store } = await setup([
+      {
+        component: (ctx) => {
+          ctx.overlay("panel", { height: 100, width: 200 });
+          return () => {
+            throw new Error("teardown bomb");
+          };
+        },
+        id: "broken",
+        name: "Broken",
+        overlay: () => {
+          throw new Error("setup bomb");
+        },
+      },
+    ]);
+
+    // The original failure is what surfaces, not the teardown's.
+    await expect(runtime.enable("broken")).rejects.toThrow("setup bomb");
+
+    expect(runtime.enabled()).toEqual([]);
+    expect(fake.windows()[0]?.closeCount()).toBe(1);
+    expect(readEnabledPluginIds(store)).toEqual([]);
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[plugin-kit] plugin teardown failed",
+      { error: expect.any(Error), pluginId: "broken" }
+    );
   });
 });

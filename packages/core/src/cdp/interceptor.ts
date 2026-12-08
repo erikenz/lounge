@@ -81,6 +81,25 @@ const parseJson = (value: unknown): JsonValue | undefined => {
   }
 };
 
+/**
+ * A throwing handler is logged and the loop continues.
+ *
+ * Handlers are plugin code, so one bad subscriber must not drop the CDP event for
+ * every other plugin: the failure is attributed to the channel and endpoint it
+ * happened on instead of escaping into Electron's debugger dispatch.
+ */
+const reportHandlerError = (
+  channel: "request" | "response",
+  event: NetworkRequestEvent,
+  error: unknown
+): void => {
+  console.error("[core] network handler failed", {
+    channel,
+    endpoint: event.endpoint,
+    error,
+  });
+};
+
 const readRequestId = (params: unknown): string | null => {
   const record = readRecord(params);
   return record ? readString(record, "requestId") : null;
@@ -126,13 +145,21 @@ export const createNetworkInterceptor = (
 
   const emitRequest = (event: NetworkRequestEvent): void => {
     for (const handler of new Set(requestHandlers)) {
-      handler(event);
+      try {
+        handler(event);
+      } catch (error) {
+        reportHandlerError("request", event, error);
+      }
     }
   };
 
   const emitResponse = (event: NetworkResponseEvent): void => {
     for (const handler of new Set(responseHandlers)) {
-      handler(event);
+      try {
+        handler(event);
+      } catch (error) {
+        reportHandlerError("response", event, error);
+      }
     }
   };
 
