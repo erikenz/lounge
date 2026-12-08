@@ -16,7 +16,7 @@
     "build": "electron-vite build",
     "dev": "electron-vite dev",
     "start": "electron-vite preview",
-    "dist": "electron-vite build && electron-builder --linux",
+    "dist": "electron-vite build && electron-builder --linux --publish never",
     "dist:dir": "electron-vite build && electron-builder --linux --dir"
   },
   "dependencies": {
@@ -36,7 +36,8 @@
     "@lounge/plugin-vim-mode": "workspace:*",
     "@lounge/plugin-volume-step": "workspace:*",
     "@lounge/store": "workspace:*",
-    "dbus-next": "^0.10.2"
+    "dbus-next": "^0.10.2",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
@@ -58,7 +59,7 @@
       "package.json"
     ],
     "linux": {
-      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "artifactName": "lounge-music-${version}-${arch}.${ext}",
       "category": "Audio;AudioVideo",
       "description": "YouTube Music as a desktop app",
       "desktop": {
@@ -75,6 +76,11 @@
         "deb",
         "pacman"
       ]
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "erikenz",
+      "repo": "lounge"
     }
   },
   "desktopName": "com.loungemusic.app"

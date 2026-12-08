@@ -108,3 +108,16 @@ packaging and uploads the artifacts to a GitHub release — see
 ## Licence
 
 [MIT](LICENSE).
+
+## Verifying release downloads
+
+Release artifacts and `SHA256SUMS` are GPG-signed by Lounge Releases
+(fingerprint `D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68`). Import the public
+key (from this repository once committed by the owner, or from a keyserver)
+and verify:
+
+```sh
+gpg --import <public-key-file>
+gpg --verify SHA256SUMS.sig
+sha256sum -c SHA256SUMS
+```
