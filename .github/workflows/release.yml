@@ -124,15 +124,7 @@ jobs:
         run: |
           if [ "${SIGNED}" = "true" ]; then
             printf '%s\n' \
-              'Signed Linux builds. Verify the downloads:' \
-              '' \
-              '```sh' \
-              'gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68' \
-              'gpg --verify SHA256SUMS.sig SHA256SUMS' \
-              'sha256sum -c SHA256SUMS' \
-              '```' \
-              '' \
-              'Key: D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68' \
+              'Signed Linux builds.' \
               > release-body.md
           else
             printf '%s\n' \
