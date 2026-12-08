@@ -4,16 +4,24 @@ This is the authoring guide for the plugin contract implemented in `@lounge/plug
 
 Plugins are **first-party**: they live in this repository under `plugins/<id>`, they are reviewed like application code, and they ship with the app. There is no dynamic plugin loading, no remote registry and no download-at-runtime path in v1.0.0 (see `docs/RESEARCH-2.md` for why).
 
-## Stage 3 plugin set
+## The plugin set
 
-Four plugins ship in stage 3. They exist to prove the contract, not to be a catalogue:
+Twelve plugins ship with the app, in registration order. Together they exercise every surface the contract has: `component`, `overlay`, `config`, `settings`, the panel-command path and each optional seam. The list lives in `firstPartyPluginDefinitions` (`apps/music/src/main/plugins.ts`); this table is the map from that list to what each plugin proves, and the plugin count follows the directories under `plugins/`.
 
-| Plugin id          | Contract surface it exercises                      |
-| ------------------ | -------------------------------------------------- |
-| `precise-volume`   | `component` + `overlay` (video-controlled overlay) |
-| `skip-clipboard`   | `component` only                                   |
-| `channel-defaults` | `component` + `config`                             |
-| `volume-step`      | `component` + `config`                             |
+| Plugin id | Contract surface it exercises |
+| --- | --- |
+| `precise-volume` | `component` + `overlay` (video-controlled overlays) + panel commands |
+| `skip-clipboard` | `component` + `config` |
+| `channel-defaults` | `component` + `overlay` + `config` |
+| `volume-step` | `component` + `overlay` + `config` |
+| `shortcuts` | `component` + `overlay` + `keys` and `transport` seams |
+| `adblocker` | `component` + `overlay` + `requests` seam |
+| `picture-in-picture` | `overlay` only + `playback` seam |
+| `playback-speed` | `component` + `overlay` + `playback` seam |
+| `synced-lyrics` | `component` + `overlay` + `settings` + `inject` seam |
+| `vim-mode` | `component` + `settings` + `inject` seam (page-world key engine) |
+| `notifications` | `component` + `notify` seam, no overlay |
+| `sleep-timer` | `component` + `overlay` + `transport` seam |
 
 A plugin's own `plugins/<id>/README.md` and its `config` schema are the authority on its specific behaviour. This document is the authority on the contract every plugin obeys.
 
@@ -70,7 +78,7 @@ Main-process logic that lives alongside the integration core. This is where a pl
 
 - It reads the reactive store (`ctx.stateStore`, the `@lounge/core` snapshot: track, playability, playback, queue, lyrics, video hook health).
 - It writes shared state **only** through the store's writer seam. Snapshots are immutable: replace a slice, never mutate an object you received.
-- It subscribes reactively; it does not poll.
+- It subscribes reactively: state arrives as a store notification, not as something to re-read on a timer. A config read is the one exception — `@lounge/store`'s config store has no change event, so a value that must apply while the plugin is running has to be re-read. `synced-lyrics` does exactly that once a second for its `display` setting, and clears the interval in its disposer like any other resource.
 - It returns a disposer (`PluginDisposer`) or nothing. The disposer runs when the plugin is disabled and on app shutdown. Every subscription, timer, IPC handler and listener the component creates must be released there. The kit closes the plugin's overlays itself; the component owns everything else.
 - `component` is synchronous by contract. Start-up work is synchronous; long asynchronous work belongs in a task the disposer can cancel.
 
@@ -103,7 +111,7 @@ The overlay document comes from `options.html`, rendered as a `data:` URL. It is
 - Overlay names are namespaced per plugin: two plugins may both own an overlay called `"editor"`, but one plugin owning the same name twice is a bug and throws `duplicate-overlay`.
 - Overlays are closed by the kit when the plugin is disabled. A handle's `close` is for a plugin that wants to close one earlier.
 
-There is no scenario in which a plugin injects markup or selectors into `music.youtube.com`.
+There is no scenario in which a plugin injects markup or selectors into YouTube's own DOM. The one sanctioned way to touch the page is the optional `inject` seam (`ctx.inject.page`): a plugin may run its own interaction engine in the music page's world — `vim-mode` does, and draws a HUD and hint markers it creates itself — and only for user-facing interaction, never for reading state. Everything the app knows about playback still arrives through CDP and standard `<video>` events, and such an engine reports nothing back.
 
 ## Reading and writing plugin config
 

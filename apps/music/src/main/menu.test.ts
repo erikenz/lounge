@@ -35,6 +35,9 @@ const input = (
   dispatch: (command: SettingsCommand) => Promise<void> = () =>
     Promise.resolve()
 ) => ({
+  // Development default: the View menu's debug entries are on unless a test
+  // says otherwise, so every other expectation below reads as in dev.
+  debugEntries: true,
   definitions: [definition("a", "Alpha"), definition("b", "Beta")],
   dispatch,
   enabledIds: () => enabled,
@@ -84,6 +87,18 @@ const itemWithLabel = (
   items: readonly MenuLike[],
   label: string
 ): MenuLike | undefined => items.find((item) => item.label === label);
+
+/** The View submenu, as plain data, for a packaged (`false`) or dev menu. */
+const viewSubmenu = (debugEntries: boolean): MenuItemConstructorOptions[] => {
+  const view = buildAppMenuTemplate({ ...input([]), debugEntries }).find(
+    (item) => item.label === "&View"
+  );
+  return (view as { submenu: MenuItemConstructorOptions[] }).submenu;
+};
+
+/** The roles a View submenu carries, separators omitted. */
+const viewRoles = (debugEntries: boolean): (string | undefined)[] =>
+  viewSubmenu(debugEntries).map((item) => item.role);
 
 describe("buildAppMenuTemplate", () => {
   it("has the Lounge, Plugins, Edit, View and Window menus", () => {
@@ -154,5 +169,39 @@ describe("buildAppMenuTemplate", () => {
     entry?.click?.();
 
     expect(openPanel).toHaveBeenCalledWith("p");
+  });
+
+  it("keeps DevTools and force-reload out of a packaged menu", () => {
+    expect(viewRoles(false)).toEqual([
+      "reload",
+      undefined,
+      "resetZoom",
+      "zoomIn",
+      "zoomOut",
+      undefined,
+      "togglefullscreen",
+    ]);
+  });
+
+  it("leaves no separator gap where the debug entries were", () => {
+    const submenu = viewSubmenu(false);
+    expect(submenu.at(0)?.type).not.toBe("separator");
+    expect(submenu.at(-1)?.type).not.toBe("separator");
+    expect(submenu.filter((item) => item.type === "separator")).toHaveLength(2);
+  });
+
+  it("includes DevTools and force-reload when the debug entries are on", () => {
+    expect(viewRoles(true)).toEqual([
+      "reload",
+      "forceReload",
+      undefined,
+      "resetZoom",
+      "zoomIn",
+      "zoomOut",
+      undefined,
+      "togglefullscreen",
+      undefined,
+      "toggleDevTools",
+    ]);
   });
 });

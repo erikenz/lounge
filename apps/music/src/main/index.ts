@@ -92,6 +92,13 @@ const FORCE_EXIT_TIMEOUT_MS = 4000;
 /** Env flags (documented in the README section of the task, not user facing). */
 const RECORD_FIXTURES_ENV = "LOUNGE_RECORD_FIXTURES";
 const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
+/**
+ * Force the development entries (DevTools, force-reload) into the View menu.
+ *
+ * Unpackaged builds get them anyway; this is for a packaged build that has to
+ * be inspected on purpose.
+ */
+const DEBUG_MENU_ENV = "LOUNGE_DEBUG_MENU";
 const SETTINGS_ENV = "LOUNGE_SETTINGS";
 /**
  * Comma-separated unpacked Chrome extension directories (opt-in, none bundled).
@@ -409,6 +416,9 @@ const refreshAppMenu = (): void => {
     buildAppMenuTemplate({
       definitions: firstPartyPluginDefinitions,
       enabledIds: () => runtime?.enabled() ?? [],
+      // A packaged build ships the menu the README describes: no debugger on the
+      // signed-in session and no force-reload that skips the app's own handling.
+      debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
       dispatch: async (command) => {
         const active = pluginRuntime;
         if (active === undefined) {
