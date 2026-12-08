@@ -247,6 +247,22 @@ describe("pluginStateSchema", () => {
     }
   });
 
+  it("accepts the injection warning a capability plugin carries", () => {
+    const parsed = pluginStateSchema.safeParse({
+      plugins: [
+        {
+          enabled: false,
+          id: "ambient-glow",
+          name: "Ambient glow",
+          warning:
+            "Injects into the page — more likely to break when YouTube changes.",
+        },
+      ],
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
   it("rejects an unknown key on a plugin entry", () => {
     expect(
       pluginStateSchema.safeParse({

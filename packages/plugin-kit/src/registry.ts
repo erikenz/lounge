@@ -8,6 +8,7 @@
  */
 import { assertPluginId } from "@lounge/store";
 
+import { assertKnownCapabilities } from "./capabilities";
 import { PluginKitError } from "./errors";
 import type { PluginDefinition } from "./types";
 
@@ -70,6 +71,9 @@ export const createPluginRegistry = (): PluginRegistry => {
 
   const register = (definition: PluginDefinition): void => {
     const id = toPluginId(definition.id);
+    // A capability key the contract does not know is a typo, not a new feature:
+    // ignore it and an injecting plugin would be labelled plain.
+    assertKnownCapabilities(definition);
     if (definitions.has(id)) {
       throw new PluginKitError(
         "duplicate-id",

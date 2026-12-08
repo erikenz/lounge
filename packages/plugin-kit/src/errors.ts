@@ -17,6 +17,7 @@ export type PluginKitErrorCode =
   | "invalid-path"
   | "invalid-value"
   | "overlay-unavailable"
+  | "unknown-capability"
   | "unknown-dependency"
   | "unknown-plugin";
 

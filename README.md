@@ -108,6 +108,13 @@ GitHub release — see [`.github/workflows/release.yml`](.github/workflows/relea
 - Dependencies are installed through the workspace lockfile with a supply-chain policy (minimum release age,
   exotic-subdep blocking, no downgrades).
 
+One narrow exception exists and is always labelled: a plugin may declare `capabilities: { dom: true }`, which means
+it injects into the YouTube Music page. Declaring gates nothing — it changes what the user is told. Such a plugin
+carries a warning in the settings window, needs a confirmation on every enable, and is marked as injecting in
+[plugins/README.md](plugins/README.md). It is the most fragile kind of plugin here: the page's DOM is not a contract,
+so an injected plugin is more likely to break when YouTube changes. That cost is accepted and documented in
+[docs/DECISIONS.md](docs/DECISIONS.md) (entry 12); first-party in-repo plugins remain the only plugins.
+
 ## Documentation
 
 - [docs/RESEARCH-1.md](docs/RESEARCH-1.md) — the core integration layer and the exact wire facts it relies on.

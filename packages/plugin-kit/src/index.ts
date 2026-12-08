@@ -17,6 +17,7 @@ export type {
   ConfigSchemaLike,
   NotifySeam,
   PageInjectSeam,
+  PluginCapabilities,
   PluginComponent,
   PluginContext,
   PluginDefinition,
@@ -24,12 +25,18 @@ export type {
   PluginOverlaySetup,
   PluginPanelOpener,
   RequestBlockSeam,
+  SettingsDescription,
   SettingsDescriptor,
   SettingsField,
   TransportAction,
   TransportSeam,
 } from "./types";
 
+export {
+  assertKnownCapabilities,
+  INJECTION_WARNING,
+  injectsIntoPage,
+} from "./capabilities";
 export { describeSettings } from "./settings";
 
 export {
