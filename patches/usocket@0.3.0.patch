@@ -1,0 +1,13 @@
+diff --git a/index.js b/index.js
+index 6c0c71f0294ebbfe6979efb55717a7646fb5eb9a..ad57ac0ba382bb51aa05cd7f1d4ec15ddace4f1b 100644
+--- a/index.js
++++ b/index.js
+@@ -61,7 +61,7 @@ USocket.prototype._write = function(chunk, encoding, callback) {
+ 
+ 	debug("USocket._write", data && data.length, fds);
+ 	var r = this._wrap.write(data, fds);
+-	if (util.isError(r)) {
++	if (r instanceof Error) {
+ 		debug("USocket._write error", r);
+ 		return callback(r);
+ 	}

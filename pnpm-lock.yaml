@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  usocket@0.3.0: e1a1f4a7d464354ca4e9829ab3f1e0d61a4d93f9974471aa6f0d561372c31b7a
+
 importers:
 
   .:
@@ -4193,7 +4196,7 @@ snapshots:
       safe-buffer: 5.1.2
       xml2js: 0.4.23
     optionalDependencies:
-      usocket: 0.3.0
+      usocket: 0.3.0(patch_hash=e1a1f4a7d464354ca4e9829ab3f1e0d61a4d93f9974471aa6f0d561372c31b7a)
 
   debug@4.4.3(supports-color@7.2.0):
     dependencies:
@@ -5684,7 +5687,7 @@ snapshots:
       punycode: 2.3.1
     optional: true
 
-  usocket@0.3.0:
+  usocket@0.3.0(patch_hash=e1a1f4a7d464354ca4e9829ab3f1e0d61a4d93f9974471aa6f0d561372c31b7a):
     dependencies:
       bindings: 1.5.0
       nan: 2.30.0
