@@ -4,65 +4,76 @@
  * Player responses are FACTS, not playback. Keeping the last N facts lets the
  * resolver map a video element's duration (the only trustworthy in-page signal)
  * back to a track, even when prefetches for other videos arrived in between.
+ *
+ * Each fact keeps its own `playabilityStatus` beside the track it describes, so
+ * a prefetch for another queue entry cannot be read as the current track's
+ * status.
  */
 
-import type { Track } from "../types";
+import type { PlayabilityStatus, Track } from "../types";
 
 export const RECENT_TRACKS_CAPACITY = 10;
 /** Duration matches within one second resolve a fresh start. */
 export const TRACK_DURATION_TOLERANCE_SECONDS = 1;
 
+/** One observed player response: the track and the status that came with it. */
+export interface RecentTrackFact {
+  readonly track: Track;
+  readonly playability: PlayabilityStatus | null;
+}
+
 export interface RecentTracks {
   /** Records/refreshes a fact. Oldest entries beyond capacity are evicted. */
-  record: (track: Track) => void;
-  get: (videoId: string) => Track | undefined;
+  record: (fact: RecentTrackFact) => void;
+  get: (videoId: string) => RecentTrackFact | undefined;
   /** Oldest first; the last entry is the most recently observed. */
-  all: () => readonly Track[];
+  all: () => readonly RecentTrackFact[];
   /** Facts whose duration is within `toleranceSeconds` of `duration`. */
   matchDuration: (
     duration: number,
     toleranceSeconds?: number
-  ) => readonly Track[];
+  ) => readonly RecentTrackFact[];
   size: () => number;
 }
 
 export const createRecentTracks = (
   capacity: number = RECENT_TRACKS_CAPACITY
 ): RecentTracks => {
-  const tracks = new Map<string, Track>();
+  const facts = new Map<string, RecentTrackFact>();
 
-  const record = (track: Track): void => {
+  const record = (fact: RecentTrackFact): void => {
     // Re-insert so the map's insertion order stays "oldest observed first".
-    tracks.delete(track.videoId);
-    tracks.set(track.videoId, track);
-    while (tracks.size > capacity) {
-      const oldest = tracks.keys().next();
+    facts.delete(fact.track.videoId);
+    facts.set(fact.track.videoId, fact);
+    while (facts.size > capacity) {
+      const oldest = facts.keys().next();
       if (oldest.done) {
         break;
       }
-      tracks.delete(oldest.value);
+      facts.delete(oldest.value);
     }
   };
 
-  const get = (videoId: string): Track | undefined => tracks.get(videoId);
+  const get = (videoId: string): RecentTrackFact | undefined =>
+    facts.get(videoId);
 
-  const all = (): readonly Track[] => [...tracks.values()];
+  const all = (): readonly RecentTrackFact[] => [...facts.values()];
 
   const matchDuration = (
     duration: number,
     toleranceSeconds: number = TRACK_DURATION_TOLERANCE_SECONDS
-  ): readonly Track[] => {
+  ): readonly RecentTrackFact[] => {
     if (!Number.isFinite(duration) || duration <= 0) {
       return [];
     }
     return all().filter(
-      (track) =>
-        track.lengthSeconds > 0 &&
-        Math.abs(track.lengthSeconds - duration) <= toleranceSeconds
+      (fact) =>
+        fact.track.lengthSeconds > 0 &&
+        Math.abs(fact.track.lengthSeconds - duration) <= toleranceSeconds
     );
   };
 
-  const size = (): number => tracks.size;
+  const size = (): number => facts.size;
 
   return { record, get, all, matchDuration, size };
 };
