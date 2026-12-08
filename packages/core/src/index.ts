@@ -51,6 +51,8 @@ export {
   isYouTubeiUrl,
   urlPath,
 } from "./cdp/endpoints";
+export { ENDPOINT_MARKERS } from "./cdp/endpoint-markers";
+export type { EndpointMarker, MarkedEndpoint } from "./cdp/endpoint-markers";
 
 export { NO_LYRICS, parseBrowseLyrics } from "./parse/parse-lyrics";
 export type { ParsedLyrics } from "./parse/parse-lyrics";

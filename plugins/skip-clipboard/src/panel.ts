@@ -6,6 +6,7 @@
  * one `plugin-command` through the shared preload bridge, so the copy and the skip
  * record travel together: main routes it to this plugin's own `recordSkip`.
  */
+import { escapeHtml } from "@lounge/plugin-kit";
 
 export interface SkipPanelOptions {
   /** Current `title — author`, already formatted; empty when nothing plays. */
@@ -19,14 +20,6 @@ export interface SkipPanelOptions {
 /** A JS string literal that cannot close the surrounding `<script>` element. */
 const toScriptLiteral = (value: string): string =>
   JSON.stringify(value).replaceAll("<", "\\u003c");
-
-/** Minimal escaping: the label comes from YouTube metadata, not from us. */
-export const escapeHtml = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 
 const statusLine = (skipped: number, hasTrack: boolean): string =>
   hasTrack

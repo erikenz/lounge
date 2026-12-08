@@ -5,7 +5,15 @@
  * its userData directory and tests run against temp directories.
  */
 export { writeFileAtomic, type AtomicWriteDeps } from "./atomic";
+export {
+  readDottedPath,
+  splitDottedPath,
+  writeDottedPath,
+  type DottedPathProblem,
+  type DottedPathSplit,
+} from "./dotted-path";
 export { StoreError, type StoreErrorCode } from "./errors";
+export { toJsonValue } from "./json-value";
 export {
   createConsoleLogger,
   createSilentLogger,

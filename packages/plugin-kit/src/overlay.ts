@@ -7,6 +7,7 @@
  * plain fake window object.
  */
 import { PluginKitError } from "./errors";
+import type { PluginContext } from "./types";
 
 /**
  * Structural stand-in for the slice of Electron's `WebContents` the kit needs.
@@ -369,4 +370,32 @@ export const createOverlayService = (
   };
 
   return { create, closeAllFor, openWindows };
+};
+
+/**
+ * Open a plugin's overlay, or leave the one that is already open alone.
+ *
+ * Every panel plugin wrapped `ctx.overlay` in the same try/catch: the service
+ * refuses a second window under one name, and that refusal IS the answer — the
+ * window the caller asked for is already on screen — so it is swallowed instead
+ * of turning a menu click into a crash. Any other failure still throws.
+ *
+ * Returns the handle when a window was opened, `undefined` when one was already
+ * up. Bringing an existing window to the front needs a handle to it, which the
+ * caller of this helper does not hold (only `synced-lyrics`, which tracks its
+ * panel itself, does that).
+ */
+export const openOrFocus = (
+  ctx: PluginContext,
+  name: string,
+  options: OverlayOptions
+): OverlayHandle | undefined => {
+  try {
+    return ctx.overlay(name, options);
+  } catch (error) {
+    if (error instanceof PluginKitError && error.code === "duplicate-overlay") {
+      return undefined;
+    }
+    throw error;
+  }
 };

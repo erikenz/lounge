@@ -18,6 +18,9 @@
     "build": "echo '@lounge/fixture-recorder runs TypeScript sources through Node type stripping; no build output.'",
     "record": "node src/cli.ts"
   },
+  "dependencies": {
+    "@lounge/core": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^24.19.4"
   },

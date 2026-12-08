@@ -232,7 +232,11 @@ describe("exported API drift", () => {
       "createSilentLogger",
       "migrateConfig",
       "pluginStorageFilePath",
+      "readDottedPath",
+      "splitDottedPath",
+      "toJsonValue",
       "windowStateSchema",
+      "writeDottedPath",
       "writeFileAtomic",
     ]);
   });

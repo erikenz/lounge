@@ -8,14 +8,7 @@
  * Each row sends one `plugin-command` through the shared preload bridge when its
  * value is committed; main routes it to this plugin's own `setChannelDefault`.
  */
-
-/** Minimal escaping: the names are not ours. */
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+import { escapeHtml } from "@lounge/plugin-kit";
 
 export interface ChannelDefaultsPanelOptions {
   /** Authors that were played, newest first. */
