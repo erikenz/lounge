@@ -87,7 +87,7 @@ jobs:
             -print0 | xargs -0 -r sha256sum > SHA256SUMS
 
       # Importing the key is what decides whether this release is signed: the
-      # signing and the release body read `steps.gpg.outputs.signed`.
+      # artifact sign step reads `steps.gpg.outputs.signed`.
       - name: Import GPG signing key
         id: gpg
         env:
