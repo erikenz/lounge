@@ -26,9 +26,11 @@ import type {
   PluginDisposer,
   SettingsDescriptor,
 } from "@lounge/plugin-kit";
+import { PluginKitError } from "@lounge/plugin-kit";
 
 import { createComponent } from "./component";
 import { configSchema, readConfig } from "./config";
+import type { SyncedLyricsConfig } from "./config";
 import { createPageLyrics } from "./page";
 import { renderSyncedLyricsPanelHtml } from "./panel";
 import {
@@ -127,10 +129,29 @@ const panelOptions = (ctx: PluginContext): OverlayOptions => ({
  */
 interface PanelController {
   readonly close: () => void;
-  readonly ensure: (ctx: PluginContext) => void;
+  readonly dispose: () => void;
+  /**
+   * Opens the panel, or focuses it when it is already up, and reports the window
+   * going away — the user's own close button included — to `onClosed`.
+   */
+  readonly ensure: (ctx: PluginContext, onClosed?: () => void) => void;
 }
 
 const panels = new WeakMap<PluginContext, PanelController>();
+
+const isDuplicateOverlay = (error: unknown): boolean =>
+  error instanceof PluginKitError && error.code === "duplicate-overlay";
+
+/**
+ * Puts the display back on the lyrics tab, unless the user already chose another
+ * surface: a window closed *after* the setting moved to `page` must not undo it
+ * with a `tab` write of its own.
+ */
+const returnToTab = (ctx: PluginContext): void => {
+  if (readConfig(ctx).display === "window") {
+    ctx.set(DISPLAY_PATH, "tab");
+  }
+};
 
 const panelFor = (ctx: PluginContext): PanelController => {
   const existing = panels.get(ctx);
@@ -138,16 +159,52 @@ const panelFor = (ctx: PluginContext): PanelController => {
     return existing;
   }
   let handle: OverlayHandle | undefined;
+  /** Set by the component's disposer: a window that closes after the plugin was
+   *  disabled must not write config for a plugin that is no longer running. */
+  let disposed = false;
   const controller: PanelController = {
     close: () => {
-      handle?.close();
+      // Cleared first: closing notifies this controller, and the notification
+      // reads a stale handle as "somebody else's window".
+      const open = handle;
       handle = undefined;
+      open?.close();
     },
-    ensure: (target) => {
-      if (handle !== undefined) {
+    dispose: () => {
+      disposed = true;
+    },
+    ensure: (target, onClosed) => {
+      if (disposed) {
         return;
       }
-      handle = target.overlay("panel", panelOptions(target));
+      const open = handle;
+      if (open !== undefined) {
+        // A second pop-out request with a panel already up is a focus request:
+        // the window is showing exactly what was asked for.
+        open.focus();
+        return;
+      }
+      let opened: OverlayHandle;
+      try {
+        opened = target.overlay("panel", panelOptions(target));
+      } catch (error: unknown) {
+        // A window this plugin does not track already owns the name. Nothing can
+        // be focused and nothing can be opened, so the request is dropped rather
+        // than thrown out of the poll that made it.
+        if (!isDuplicateOverlay(error)) {
+          throw error;
+        }
+        return;
+      }
+      handle = opened;
+      opened.onClosed(() => {
+        if (handle === opened) {
+          handle = undefined;
+        }
+        if (!disposed) {
+          (onClosed ?? (() => returnToTab(target)))();
+        }
+      });
     },
   };
   panels.set(ctx, controller);
@@ -169,6 +226,11 @@ const panelFor = (ctx: PluginContext): PanelController => {
  * pop-out button (`⧉`, which writes `display=window` from the page) a single
  * click, and what lets the settings select take effect without disabling and
  * re-enabling the plugin.
+ *
+ * Closing the floating window is the one transition that is not a poll: the
+ * window's own `closed` event returns `display` to the tab, so the lyrics come
+ * back to the pane instead of leaving a config that asks for a window nobody can
+ * see (and a ⧉ that can never open another one).
  */
 const component = (ctx: PluginContext): PluginDisposer | undefined => {
   const disposeFetch = createComponent()(ctx);
@@ -177,37 +239,67 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
   let disposePage =
     display === "window" ? undefined : createPageLyricsLayer(ctx);
 
-  const timer = setInterval(() => {
-    const next = readConfig(ctx).display;
-    if (next === display) {
+  /** The in-pane layer takes over again; the panel is already gone. */
+  const showPage = (): void => {
+    panel.close();
+    if (disposePage === undefined) {
+      disposePage = createPageLyricsLayer(ctx);
+    }
+  };
+
+  /**
+   * The user dismissed the floating window.
+   *
+   * Handled here rather than on the next poll: the config write and the layer
+   * install have to land together, or a click on a stale ⧉ in between would see
+   * `display=window` with no window and nothing tracking one.
+   */
+  const onPanelClosed = (): void => {
+    if (disposed) {
       return;
     }
+    returnToTab(ctx);
+    ({ display } = readConfig(ctx));
+    if (display !== "window") {
+      showPage();
+    }
+  };
+
+  const moveTo = (next: SyncedLyricsConfig["display"]): void => {
     display = next;
     if (next === "window") {
       // The layer becomes the seam's remembered script, so it is torn down
       // before the panel opens rather than left behind under the window.
       disposePage?.();
       disposePage = undefined;
-      panel.ensure(ctx);
+      panel.ensure(ctx, onPanelClosed);
       return;
     }
-    panel.close();
-    // Rebuilt, not re-pointed: the layer reads its surface out of the config it
-    // was installed with, and `tab` and `page` are two different payloads.
-    disposePage?.();
-    disposePage = createPageLyricsLayer(ctx);
+    showPage();
+  };
+
+  let disposed = false;
+  const timer = setInterval(() => {
+    const next = readConfig(ctx).display;
+    if (next !== display) {
+      moveTo(next);
+    }
   }, DISPLAY_POLL_MS);
   // Electron's main process has nothing to keep alive, but a timer nobody clears
   // is the kind of leak tests notice.
   timer.unref?.();
 
   return () => {
+    disposed = true;
     clearInterval(timer);
     disposePage?.();
+    // Before the runtime closes the window: the close that follows must not
+    // write config for a plugin that is being torn down.
+    panel.dispose();
+    panels.delete(ctx);
     if (typeof disposeFetch === "function") {
       disposeFetch();
     }
-    panels.delete(ctx);
   };
 };
 

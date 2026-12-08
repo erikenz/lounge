@@ -37,6 +37,16 @@ export type OverlayGeometryListener = (
   callback: (geometry: Required<OverlayGeometry>) => void
 ) => () => void;
 
+/**
+ * The subscriber an overlay window offers for its own destruction.
+ *
+ * The app implements it on top of Electron's `"closed"` event; the kit calls the
+ * returned function when it stops caring. It is the single truth about a window
+ * being gone: the user clicking the window's close button and a plugin calling
+ * `handle.close()` both end there, because closing a window destroys it.
+ */
+export type OverlayClosedListener = (listener: () => void) => () => void;
+
 /** Structural stand-in for Electron's `BrowserWindow` (overlay subset). */
 export interface OverlayWindowLike {
   readonly webContents: OverlayWebContentsLike;
@@ -51,6 +61,10 @@ export interface OverlayWindowLike {
   /** Reports user moves/resizes (already debounced by the app adapter).
    *  Optional: a window that cannot report geometry simply is not persisted. */
   onGeometryChange?: OverlayGeometryListener;
+  /** Reports the window's destruction. Optional: without it the kit still frees
+   *  the name on its own close path, but a window the *user* closed stays booked
+   *  until the plugin tears down. */
+  onClosed?: OverlayClosedListener;
 }
 
 /**
@@ -118,6 +132,13 @@ export interface OverlayHandle {
   readonly name: string;
   close: () => void;
   focus: () => void;
+  /**
+   * Called once the window is gone, whoever closed it, so a plugin can react to
+   * the user dismissing its window (see `synced-lyrics`, which returns its
+   * lyrics to the page). Subscribing to an already closed overlay notifies on the
+   * spot; the returned function unsubscribes.
+   */
+  onClosed: (listener: () => void) => () => void;
 }
 
 export interface OverlayServiceOptions {
@@ -172,6 +193,9 @@ const reportLoadError = (error: unknown, name: string): void => {
   console.error("[plugin-kit] overlay failed to load", { error, name });
 };
 
+/** Unsubscriber for a listener on an overlay that was closed before it asked. */
+const noop = (): void => undefined;
+
 /**
  * Overlay bookkeeping: one window per `(pluginId, name)` pair.
  *
@@ -205,17 +229,41 @@ export const createOverlayService = (
       );
     }
 
-    // The single close path: the handle and the plugin teardown share it, so a
-    // stale handle can never close an already closed window. Declared before
-    // the callbacks below because they all consult it.
+    // The single close path: the handle, the plugin teardown and the window
+    // being destroyed all land here, so a stale handle can never close an
+    // already closed window and the name is freed exactly once. Declared
+    // before the callbacks below because they all consult it.
     let closed = false;
-    const close = (): void => {
+    let stopWatching: (() => void) | undefined;
+    let stopListeningForClose: (() => void) | undefined;
+    const closedListeners = new Set<() => void>();
+
+    const markClosed = (): void => {
       if (closed) {
         return;
       }
       closed = true;
+      // The name goes back into the pool first: a closed window that is not
+      // forgotten is a `duplicate-overlay` the plugin can never get out of.
       closes.delete(name);
       stopWatching?.();
+      stopWatching = undefined;
+      stopListeningForClose?.();
+      stopListeningForClose = undefined;
+      // Copy first: a listener may subscribe again, which must not grow the set
+      // this loop is walking.
+      const listeners = [...closedListeners];
+      closedListeners.clear();
+      for (const listener of listeners) {
+        listener();
+      }
+    };
+
+    const close = (): void => {
+      if (closed) {
+        return;
+      }
+      markClosed();
       window.close();
     };
 
@@ -245,7 +293,7 @@ export const createOverlayService = (
 
     // Observe moves/resizes only when there is somewhere to write them: an
     // overlay with no store must not pay for a listener it never reads.
-    const stopWatching =
+    stopWatching =
       geometryStore === undefined
         ? undefined
         : window.onGeometryChange?.((geometry) => {
@@ -253,6 +301,17 @@ export const createOverlayService = (
               geometryStore.write(geometryKey, geometry);
             }
           });
+
+    // The window is the single truth about being gone: this fires for the user's
+    // close button as much as for `close` above, so the service never has to
+    // guess which one happened.
+    stopListeningForClose = window.onClosed?.(markClosed);
+    if (closed) {
+      // Already destroyed when we subscribed, so the window told us on the spot:
+      // the subscription it just handed back has nothing left to report.
+      stopListeningForClose?.();
+      stopListeningForClose = undefined;
+    }
 
     const loadOverlay = async (): Promise<void> => {
       try {
@@ -271,7 +330,11 @@ export const createOverlayService = (
     // contract: the plugin gets a window it can position and close right away.
     void loadOverlay();
 
-    closes.set(name, close);
+    // A window that was gone before this call returns must not be booked as
+    // open: the name it just gave back would be taken again.
+    if (!closed) {
+      closes.set(name, close);
+    }
 
     return {
       name,
@@ -280,6 +343,16 @@ export const createOverlayService = (
         if (!closed) {
           window.focus();
         }
+      },
+      onClosed: (listener) => {
+        if (closed) {
+          listener();
+          return noop;
+        }
+        closedListeners.add(listener);
+        return () => {
+          closedListeners.delete(listener);
+        };
       },
     };
   };
