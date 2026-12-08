@@ -6,6 +6,8 @@
  * plainly whether the host supplied the seams the plugin needs, because that is
  * the one thing a user cannot otherwise tell from a dead key.
  */
+import { escapeHtml } from "@lounge/plugin-kit";
+
 import type { Bindings } from "./bindings";
 
 export interface ShortcutsPanelOptions {
@@ -16,14 +18,6 @@ export interface ShortcutsPanelOptions {
   /** Whether the host has a transport seam (`ctx.transport`). */
   readonly transportAvailable: boolean;
 }
-
-/** Minimal escaping: accelerator strings come from user-editable config. */
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 
 const row = (label: string, accelerator: string): string =>
   [

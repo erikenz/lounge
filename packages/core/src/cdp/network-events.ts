@@ -1,4 +1,5 @@
 import type { JsonValue } from "../json";
+import type { MarkedEndpoint } from "./endpoint-markers";
 
 /**
  * The plugin-facing hook API seam.
@@ -8,14 +9,7 @@ import type { JsonValue } from "../json";
  * touching the page.
  */
 
-export type NetworkEndpoint =
-  | "player"
-  | "next"
-  | "browse"
-  | "get_lyrics"
-  | "get_transcript"
-  | "heartbeat"
-  | "other";
+export type NetworkEndpoint = MarkedEndpoint | "other";
 
 export interface NetworkRequestEvent {
   readonly endpoint: NetworkEndpoint;

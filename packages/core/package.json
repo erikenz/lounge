@@ -10,7 +10,9 @@
   "type": "module",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./cdp/endpoint-markers": "./src/cdp/endpoint-markers.ts",
+    "./json": "./src/json.ts"
   },
   "scripts": {
     "lint": "ultracite check",

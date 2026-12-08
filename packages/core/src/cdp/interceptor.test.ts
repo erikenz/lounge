@@ -267,4 +267,56 @@ describe("network interceptor", () => {
 
     expect(onRequest).not.toHaveBeenCalled();
   });
+
+  it("isolates a throwing request handler: the rest run and the message is not dropped", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const seen: string[] = [];
+    interceptor.onRequest(() => {
+      throw new Error("handler bomb");
+    });
+    interceptor.onRequest((event) => seen.push(event.endpoint));
+    interceptor.start();
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent(
+        "hb-1",
+        HEARTBEAT_URL,
+        JSON.stringify({ videoId: "abc", sequenceNumber: 1 })
+      )
+    );
+
+    expect(seen).toEqual(["heartbeat"]);
+    expect(errorSpy).toHaveBeenCalledWith("[core] network handler failed", {
+      channel: "request",
+      endpoint: "heartbeat",
+      error: expect.any(Error),
+    });
+    // The pending request was still recorded, so its response can arrive.
+    expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
+  });
+
+  it("isolates a throwing response handler: the rest still see the response", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    vi.spyOn(console, "error").mockImplementation(() => null);
+    const onResponse = vi.fn<(event: NetworkResponseEvent) => void>();
+    interceptor.onResponse(() => {
+      throw new Error("handler bomb");
+    });
+    interceptor.onResponse(onResponse);
+    interceptor.start();
+    fake.setResponseBody(JSON.stringify({ videoDetails: { videoId: "abc" } }));
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", PLAYER_URL, JSON.stringify({ videoId: "abc" }))
+    );
+    fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
+
+    expect(onResponse).toHaveBeenCalledTimes(1);
+    expect(onResponse.mock.calls[0]?.[0].endpoint).toBe("player");
+  });
 });

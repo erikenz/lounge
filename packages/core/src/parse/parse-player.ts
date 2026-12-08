@@ -6,7 +6,13 @@
  */
 
 import { deepFindAll, deepFindRecord } from "../deep-find";
-import { isRecord, readArray, readNumber, readString } from "../json";
+import {
+  isRecord,
+  normalizeUrl,
+  readArray,
+  readNumber,
+  readString,
+} from "../json";
 import type { JsonValue } from "../json";
 import type { PlayabilityStatus, Thumbnail, Track } from "../types";
 
@@ -34,7 +40,7 @@ const toThumbnails = (details: Record<string, unknown>): Thumbnail[] => {
       continue;
     }
     thumbnails.push({
-      url,
+      url: normalizeUrl(url),
       width: readNumber(entry, "width") ?? 0,
       height: readNumber(entry, "height") ?? 0,
     });

@@ -13,7 +13,7 @@ import type {
   PluginContext,
   PluginDefinition,
 } from "@lounge/plugin-kit";
-import { PluginKitError } from "@lounge/plugin-kit";
+import { openOrFocus } from "@lounge/plugin-kit";
 import { z } from "zod";
 
 import { handlePanelCommand as applyPanelCommand } from "./commands";
@@ -31,33 +31,19 @@ const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
 /** Panel command that opens this plugin's own panel. */
 export const OPEN_PANEL_ACTION = "open-panel";
 
-/** A duplicate-overlay rejection: the panel is already on screen. */
-const isAlreadyOpen = (error: unknown): boolean =>
-  error instanceof PluginKitError && error.code === "duplicate-overlay";
-
 /**
- * Opens the panel window — the one place this plugin creates one.
- *
- * A second request while the panel is already open is not an error: the overlay
- * service refuses a duplicate window for the same name, which is the answer (the
- * panel the caller wanted is on screen), so it is swallowed here rather than
- * turning a menu click into a crash.
+ * Opens the panel window — the one place this plugin creates one. A request
+ * while it is already open is not an error (see `openOrFocus`).
  */
 const openPanel = (ctx: PluginContext): void => {
-  try {
-    ctx.overlay("panel", {
-      defaultPosition: DEFAULT_POSITION,
-      height: PANEL_HEIGHT,
-      html: renderPipPanelHtml({
-        playbackAvailable: ctx.playback !== undefined,
-      }),
-      width: PANEL_WIDTH,
-    });
-  } catch (error) {
-    if (!isAlreadyOpen(error)) {
-      throw error;
-    }
-  }
+  openOrFocus(ctx, "panel", {
+    defaultPosition: DEFAULT_POSITION,
+    height: PANEL_HEIGHT,
+    html: renderPipPanelHtml({
+      playbackAvailable: ctx.playback !== undefined,
+    }),
+    width: PANEL_WIDTH,
+  });
 };
 
 /** Startup: only a user who asked for the panel gets it. */

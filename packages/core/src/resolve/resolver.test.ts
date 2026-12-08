@@ -101,9 +101,9 @@ describe("now-playing resolver: identity", () => {
 
     expect(ofType(effects, "track")).toEqual([]);
     expect(resolver.getCurrentVideoId()).toBeNull();
-    expect(resolver.getRecentTracks().get("dQw4w9WgXcQ")?.lengthSeconds).toBe(
-      213
-    );
+    expect(
+      resolver.getRecentTracks().get("dQw4w9WgXcQ")?.track.lengthSeconds
+    ).toBe(213);
   });
 
   it("does not re-anchor from later next responses once a track is known", () => {
@@ -500,26 +500,100 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
 });
 
 describe("now-playing resolver: playability and playback", () => {
-  it("reports playability only when it changes", () => {
+  it("never reports playability before a track is known", () => {
     const resolver = createNowPlayingResolver();
 
-    expect(
-      ofType(
-        resolver.handleResponse(response("player", URLs.player, basicPlayer)),
-        "playability"
-      )[0]?.playability
-    ).toEqual({ status: "OK", reason: null });
+    // Facts describe videos, not playback: with no current track there is no
+    // app-level status to report yet.
     expect(
       resolver.handleResponse(response("player", URLs.player, basicPlayer))
     ).toEqual([]);
+    expect(
+      resolver.handleResponse(response("next", URLs.next, initialNext))
+    ).toContainEqual({
+      playability: { status: "OK", reason: null },
+      type: "playability",
+    });
+  });
+
+  it("stores a prefetch for another track without reporting its status", () => {
+    const resolver = createAnchored();
+
+    // The framework-updates fixture is the SECOND queue entry, marked
+    // UNPLAYABLE: it must not describe the track that is playing.
     expect(
       ofType(
         resolver.handleResponse(
           response("player", URLs.player, frameworkUpdatesPlayer)
         ),
         "playability"
-      )[0]?.playability
-    ).toEqual({ status: "UNPLAYABLE", reason: "This video is not available" });
+      )
+    ).toEqual([]);
+
+    // It is still that track's fact, so switching to it reports its own status.
+    const effects = resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "hb-1",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "kXYiU_JCYtU", sequenceNumber: 1 },
+    });
+    expect(ofType(effects, "track")[0]?.track.videoId).toBe("kXYiU_JCYtU");
+    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+      status: "UNPLAYABLE",
+      reason: "This video is not available",
+    });
+  });
+
+  it("reports a later response for the current track, not the prefetch", () => {
+    const resolver = createNowPlayingResolver();
+    // Anchor only: no player facts, so the app-level status is unknown.
+    resolver.handleResponse(response("next", URLs.next, initialNext));
+
+    expect(
+      resolver.handleResponse(
+        response("player", URLs.player, frameworkUpdatesPlayer)
+      )
+    ).toEqual([]);
+
+    const effects = resolver.handleResponse(
+      response("player", URLs.player, basicPlayer)
+    );
+    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+      status: "OK",
+      reason: null,
+    });
+  });
+
+  it("reports playability only when the current track's status changes", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, frameworkUpdatesPlayer)
+    );
+    resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "hb-1",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "kXYiU_JCYtU", sequenceNumber: 1 },
+    });
+
+    // Same status for the current track: nothing new to say.
+    expect(
+      resolver.handleResponse(
+        response("player", URLs.player, frameworkUpdatesPlayer)
+      )
+    ).toEqual([]);
+
+    // Switching back promotes the first track's own status again.
+    const effects = resolver.handleRequest({
+      endpoint: "heartbeat",
+      requestId: "hb-2",
+      url: URLs.heartbeat,
+      requestJson: { videoId: "dQw4w9WgXcQ", sequenceNumber: 2 },
+    });
+    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+      status: "OK",
+      reason: null,
+    });
   });
 
   it("mirrors playback state and marks hook health", () => {

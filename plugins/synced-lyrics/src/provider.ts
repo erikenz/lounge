@@ -95,7 +95,9 @@ export const fetchTimedLyrics = async (
   const attempt = async (url: string): Promise<readonly TimedLine[]> => {
     try {
       const payload = await readJson(url, options, controller.signal);
-      return payload === undefined ? [] : parseLrc(pickFor(url, payload));
+      return payload === undefined
+        ? []
+        : parseLrc(pickFor(url, payload, query.durationSeconds));
     } catch (error: unknown) {
       failure ??= error;
       return [];
@@ -138,8 +140,17 @@ export const fetchTimedLyrics = async (
  *
  * A `/api/get` answer is one object, a `/api/search` answer an array; the
  * pickers are told apart here rather than guessed at inside the parsers.
+ *
+ * The track's own duration is what the search pick's tolerance gate compares
+ * against, so it is threaded through rather than left at 0 — a `0` there would
+ * disable the gate and caption the wrong recording silently. `0` from the query
+ * ("duration unknown") still means "first timed hit", as it does everywhere.
  */
-const pickFor = (url: string, payload: unknown): string =>
+const pickFor = (
+  url: string,
+  payload: unknown,
+  durationSeconds: number
+): string =>
   url.includes("/api/get")
     ? (pickFromGet(payload) ?? "")
-    : (pickFromSearch(payload, 0) ?? "");
+    : (pickFromSearch(payload, durationSeconds) ?? "");

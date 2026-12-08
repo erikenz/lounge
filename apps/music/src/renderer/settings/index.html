@@ -96,6 +96,17 @@
         flex: 0 0 auto;
       }
 
+      .warning {
+        border-left: 2px solid var(--warn);
+        margin: 8px 0 0;
+        padding-left: 8px;
+        color: var(--warn);
+      }
+
+      .warning::before {
+        content: "⚠ ";
+      }
+
       button {
         background: #22222b;
         border: 1px solid var(--line);
@@ -113,6 +124,11 @@
       button.on {
         border-color: var(--accent);
         color: var(--accent);
+      }
+
+      .toggle.armed {
+        border-color: var(--warn);
+        color: var(--warn);
       }
 
       .fields {

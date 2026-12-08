@@ -21,8 +21,7 @@ import type {
   TransportAction,
 } from "@lounge/ipc";
 
-/** Origin the music window loads; every other window is not a transport target. */
-const MUSIC_ORIGIN = "https://music.youtube.com";
+import { isMusicUrl } from "../shared/music-origin";
 
 /** The slice of a `BrowserWindow` a transport command needs. */
 export interface TransportWindowLike {
@@ -40,10 +39,14 @@ export interface TransportWindowLike {
  * which still shows the music page. Exported because anything that offers a
  * transport command to the outside world (this module, MPRIS) must claim a
  * capability only while a command would actually land somewhere.
+ *
+ * The page is compared by parsed origin ({@link isMusicUrl}), exactly like the
+ * snapshot rule: a URL prefix would accept `music.youtube.com.evil.test`, and a
+ * media key press would then drive somebody else's page.
  */
 export const isTransportTarget = (window: TransportWindowLike): boolean =>
   !(window.isDestroyed() || window.webContents.isDestroyed()) &&
-  window.webContents.getURL().startsWith(MUSIC_ORIGIN);
+  isMusicUrl(window.webContents.getURL());
 
 /**
  * Sends one transport command to every live music window.

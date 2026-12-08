@@ -3,7 +3,7 @@ import { createFailure } from "@lounge/ipc";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TransportWindowLike } from "./transport";
-import { sendTransportCommand } from "./transport";
+import { isTransportTarget, sendTransportCommand } from "./transport";
 
 /** A window stand-in: only the guard inputs and `send` are observable. */
 const fakeWindow = (
@@ -51,6 +51,43 @@ const accepted: ReturnType<MainBridge<LoungeChannels>["send"]> = {
   ok: true,
   value: undefined,
 };
+
+describe("isTransportTarget", () => {
+  it("targets a live window showing the music page", () => {
+    expect(isTransportTarget(fakeWindow())).toBe(true);
+    expect(
+      isTransportTarget(fakeWindow({ url: "https://music.youtube.com/" }))
+    ).toBe(true);
+  });
+
+  it("refuses a lookalike origin that merely starts with the music origin", () => {
+    expect(
+      isTransportTarget(
+        fakeWindow({ url: "https://music.youtube.com.evil.test/watch?v=1" })
+      )
+    ).toBe(false);
+  });
+
+  it("refuses another origin, our local pages and an unparseable URL", () => {
+    for (const url of [
+      "https://example.com/",
+      "https://www.youtube.com/watch?v=1",
+      "file:///app/out/renderer/settings/index.html",
+      "data:text/html,panel",
+      "about:blank",
+      "",
+    ]) {
+      expect(isTransportTarget(fakeWindow({ url }))).toBe(false);
+    }
+  });
+
+  it("refuses a destroyed window or a destroyed renderer", () => {
+    expect(isTransportTarget(fakeWindow({ destroyed: true }))).toBe(false);
+    expect(isTransportTarget(fakeWindow({ rendererDestroyed: true }))).toBe(
+      false
+    );
+  });
+});
 
 describe("sendTransportCommand", () => {
   it("sends one typed transport command to the music window", () => {

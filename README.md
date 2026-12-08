@@ -1,13 +1,14 @@
 # Lounge
 
 A privacy-first Electron shell for [YouTube Music](https://music.youtube.com). Lounge adds what a browser tab
-cannot — precise volume, global media keys, a now-playing panel, per-channel defaults — without touching the
-page's DOM, without a server, and without telemetry.
+cannot — precise volume, global media keys, a now-playing panel, per-channel defaults — without rewriting the
+page, without a server, and without telemetry.
 
 - **No accounts, no backend, no analytics.** Everything Lounge stores lives on your machine and is yours to
   delete. See [docs/PRIVACY.md](docs/PRIVACY.md).
-- **The page stays the page.** YouTube Music loads as it does in a browser; Lounge never injects markup, CSS or
-  selectors into it. Data comes from the page's own network traffic instead (see below).
+- **The page stays the page.** YouTube Music loads as it does in a browser; Lounge reads none of its markup,
+  CSS or selectors. Data comes from the page's own network traffic instead (see below); the page objects
+  Lounge does reach for are standard browser APIs, listed in the [security model](#security-model).
 - **First-party plugins only.** The plugins under [`plugins/`](plugins) ship with the app and are reviewed like
   app code. Nothing is fetched or executed at runtime.
 
@@ -22,7 +23,7 @@ responsibility-ordered resolver turns the streams into one authoritative now-pla
 **Reactive store.** The integration core is the only writer of `@lounge/store`; plugins and UI subscribe to
 immutable snapshots and receive broadcasts over IPC. No component reaches behind the store's writer seam.
 
-**Eight first-party plugins**, each one small enough to read in a sitting:
+**Twelve first-party plugins**, each one small enough to read in a sitting:
 
 | Plugin | What it does |
 | --- | --- |
@@ -34,6 +35,10 @@ immutable snapshots and receive broadcasts over IPC. No component reaches behind
 | [`adblocker`](plugins/adblocker) | Blocks a short, conservative list of ad and tracker request patterns — never a media request. |
 | [`picture-in-picture`](plugins/picture-in-picture) | One panel button that asks the page's `<video>` element for picture-in-picture. |
 | [`playback-speed`](plugins/playback-speed) | Five speed presets, plus a default rate applied to every track. |
+| [`synced-lyrics`](plugins/synced-lyrics) | Lyrics that follow playback with the current line highlighted, in an in-page layer or its own window. |
+| [`vim-mode`](plugins/vim-mode) | Vim-style keyboard navigation — scroll, jump, hint-focus links and inputs — through a key layer it installs in the page. |
+| [`notifications`](plugins/notifications) | One desktop toast per track change. |
+| [`sleep-timer`](plugins/sleep-timer) | A countdown in its own panel that pauses playback when it reaches zero. |
 
 **Settings UI** (`Ctrl+,`, or `Cmd+,` on macOS) for app and per-plugin configuration. Plugin config lives under
 `plugins.<id>`, is validated against the plugin's schema on write, and is the only supported configuration path
@@ -63,10 +68,12 @@ Useful flags and run modes:
 | --- | --- |
 | `LOUNGE_DEBUG_STATE=1` | Opens the debug overlay next to the music window. |
 | `LOUNGE_SETTINGS=1` | Opens the settings window on launch (same as `Ctrl+,`). |
+| `LOUNGE_DEBUG_MENU=1` | Keeps the DevTools and force-reload entries in the View menu of a packaged build; unpackaged builds always have them. |
 | `LOUNGE_RECORD_FIXTURES=<dir>` | Records InnerTube traffic into `<dir>`. Set by `lounge-record`, not usually by hand. |
 
-For tooling, the app exposes a remote debugging port on **9223**, so external tools can attach a CDP session to
-the music window the same way the app's own interceptor does.
+There is no remote debugging port: the interceptor attaches the DevTools Protocol in-process
+(`webContents.debugger`), so no external CDP client can reach the signed-in session. Traffic is captured instead
+with `lounge-record`, which launches the app with `LOUNGE_RECORD_FIXTURES`.
 
 `pnpm turbo e2e` exists as a task but is not yet wired into CI — see [DECISIONS.md entry 10](docs/DECISIONS.md).
 
@@ -97,8 +104,20 @@ GitHub release — see [`.github/workflows/release.yml`](.github/workflows/relea
 
 - The music window is a sandboxed renderer with `contextIsolation` on and `nodeIntegration` off; no Node API is
   reachable from the loaded page.
-- Lounge does not inject scripts, styles or markup into the page, and does not read or write its DOM. The only
-  privileged channel is the preload script's narrow, typed message surface.
+- **What touches the page.** Lounge reads no YouTube markup, CSS or selectors and depends on nothing internal
+  to the page; what it uses are web standards. *Transport:* the preload serializes one self-contained function
+  into the page's main world (`webFrame.executeJavaScript`) before the page's own scripts run, wrapping
+  `navigator.mediaSession.setActionHandler` so play/pause/next/previous call the handlers the page itself
+  registered — every call is still forwarded to the real API, so the page keeps its own media-key behaviour,
+  and the request/answer round trip is one `data-` attribute plus one custom event on `documentElement`
+  carrying plain JSON. *Playback:* from the isolated world the video hook finds the page's `<video>` element
+  (`document.querySelector("video")`) and listens to its standard media events (`play`, `pause`, `timeupdate`,
+  `volumechange`, `durationchange`, `seeked`), writing back only the element's standard `volume`, `currentTime`,
+  `playbackRate` and `requestPictureInPicture()`. *Keys:* the optional `vim-mode` layer runs its own engine in
+  the page and draws its own HUD and hint markers, reading focus and scroll position and rewriting nothing.
+  `MediaSession` and `HTMLMediaElement` are standards, not YouTube APIs, and no mechanism here depends on a
+  `ytmusic-*` selector, so a YouTube redesign cannot turn any of them into scraping. In the other direction the
+  only privileged channel stays narrow: the preload's typed, channel-whitelisted message surface.
 - YouTube data is read with CDP network interception, in-process and local-only. Nothing observed is forwarded,
   replayed or uploaded.
 - Plugins are first-party, in-repo and bundled at build time. There is no dynamic loading, no registry and no
@@ -107,6 +126,13 @@ GitHub release — see [`.github/workflows/release.yml`](.github/workflows/relea
   store or file access from a plugin is a contract violation.
 - Dependencies are installed through the workspace lockfile with a supply-chain policy (minimum release age,
   exotic-subdep blocking, no downgrades).
+
+One narrow exception exists and is always labelled: a plugin may declare `capabilities: { dom: true }`, which means
+it injects into the YouTube Music page. Declaring gates nothing — it changes what the user is told. Such a plugin
+carries a warning in the settings window, needs a confirmation on every enable, and is marked as injecting in
+[plugins/README.md](plugins/README.md). It is the most fragile kind of plugin here: the page's DOM is not a contract,
+so an injected plugin is more likely to break when YouTube changes. That cost is accepted and documented in
+[docs/DECISIONS.md](docs/DECISIONS.md) (entry 12); first-party in-repo plugins remain the only plugins.
 
 ## Documentation
 

@@ -109,6 +109,13 @@ const toEntry = (
     entry.description = definition.description;
   }
 
+  // The kit owns the wording and the "declared means injecting" rule; this only
+  // carries the result across the wire.
+  const warning = describeSettings(definition)?.warning;
+  if (warning !== undefined) {
+    entry.warning = warning;
+  }
+
   const fields = wireFields(definition);
   if (fields.length > 0) {
     entry.settings = { fields: [...fields] };

@@ -5,9 +5,10 @@
  * anchor; the resolver only uses it when nothing stronger is known.
  */
 
-import { deepFind, deepFindAll } from "../deep-find";
+import { deepFindAll } from "../deep-find";
 import {
   isRecord,
+  normalizeUrl,
   parseClockDuration,
   readNumber,
   readString,
@@ -29,9 +30,11 @@ const toThumbnails = (record: Record<string, unknown>): Thumbnail[] => {
     if (!isRecord(entry)) {
       continue;
     }
-    for (const candidate of Array.isArray(entry["thumbnails"])
+    const candidates = Array.isArray(entry["thumbnails"])
       ? entry["thumbnails"]
-      : []) {
+      : [];
+    const before = thumbnails.length;
+    for (const candidate of candidates) {
       if (!isRecord(candidate)) {
         continue;
       }
@@ -40,12 +43,18 @@ const toThumbnails = (record: Record<string, unknown>): Thumbnail[] => {
         continue;
       }
       thumbnails.push({
-        url,
+        url: normalizeUrl(url),
         width: readNumber(candidate, "width") ?? 0,
         height: readNumber(candidate, "height") ?? 0,
       });
     }
-    break;
+    if (thumbnails.length > before) {
+      // The first record with usable thumbnails is the video's own; anything
+      // deeper belongs to another element. A placeholder record
+      // (`thumbnails: []`) is not one, so it is skipped instead of ending the
+      // search.
+      break;
+    }
   }
   return thumbnails;
 };
@@ -102,31 +111,27 @@ const collectCounterpartRenderers = (responseJson: JsonValue): Set<unknown> => {
   return excluded;
 };
 
+/**
+ * Every renderer in one pass: `deepFindAll` already reaches the
+ * `primaryRenderer` inside a wrapper, so no second pass is needed.
+ *
+ * Repeated video ids are kept verbatim: a queue may legitimately hold the same
+ * song twice. Deduplication belongs to the continuation merge in the resolver,
+ * where repeated ids come from overlapping windows of the same queue.
+ */
 const collectQueueItems = (responseJson: JsonValue): Track[] => {
   const items: Track[] = [];
-  const seen = new Set<string>();
   const excluded = collectCounterpartRenderers(responseJson);
-  const add = (renderer: unknown): void => {
+  for (const renderer of deepFindAll(
+    responseJson,
+    "playlistPanelVideoRenderer"
+  )) {
     if (excluded.has(renderer)) {
-      return;
+      continue;
     }
     const track = toTrack(renderer);
-    if (!track || seen.has(track.videoId)) {
-      return;
-    }
-    seen.add(track.videoId);
-    items.push(track);
-  };
-  for (const panel of deepFindAll(responseJson, "playlistPanelVideoRenderer")) {
-    add(panel);
-  }
-  for (const wrapper of deepFindAll(
-    responseJson,
-    "playlistPanelVideoWrapperRenderer"
-  )) {
-    const primary = deepFind(wrapper, "primaryRenderer");
-    for (const inner of deepFindAll(primary, "playlistPanelVideoRenderer")) {
-      add(inner);
+    if (track) {
+      items.push(track);
     }
   }
   return items;

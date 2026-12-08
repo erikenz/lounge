@@ -232,12 +232,29 @@ export const createNowPlayingResolver = (
   let lyrics: Lyrics = null;
   /** Video id per in-flight `get_transcript` request id, oldest first. */
   const transcriptOwners = new Map<string, string>();
+  /**
+   * The app-level status, i.e. the status of the CURRENT track. It is always
+   * read from that track's fact, never from whichever response arrived last.
+   */
   let playability: PlayabilityStatus | null = null;
   let hooked = false;
   let lastEventAt: number | null = null;
 
   const findTrack = (videoId: string): Track | undefined =>
-    recentTracks.get(videoId) ?? queue.find((item) => item.videoId === videoId);
+    recentTracks.get(videoId)?.track ??
+    queue.find((item) => item.videoId === videoId);
+
+  /** Records or clears the app-level status; emits only when it changed. */
+  const applyPlayability = (
+    next: PlayabilityStatus | null,
+    effects: ResolverEffect[]
+  ): void => {
+    if (playabilityEquals(next, playability)) {
+      return;
+    }
+    playability = next;
+    effects.push({ type: "playability", playability: next });
+  };
 
   const switchTo = (
     track: Track,
@@ -252,6 +269,12 @@ export const createNowPlayingResolver = (
     // the resolver forgets them too and a later payload re-emits.
     lyrics = null;
     effects.push({ type: "track", track, reason });
+    // Playability is a property of the track that just became current: promote
+    // its own recorded status (or clear the previous track's).
+    applyPlayability(
+      recentTracks.get(track.videoId)?.playability ?? null,
+      effects
+    );
   };
 
   const applyLyrics = (next: Lyrics, effects: ResolverEffect[]): void => {
@@ -284,7 +307,7 @@ export const createNowPlayingResolver = (
     }
     awaitingDurationMatch = false;
     const isCurrent = candidates.some(
-      (track) => track.videoId === currentVideoId
+      (fact) => fact.track.videoId === currentVideoId
     );
     if (isCurrent) {
       // Repeat-restart: same track restarted, no switch.
@@ -292,7 +315,7 @@ export const createNowPlayingResolver = (
     }
     const chosen = candidates.at(-1);
     if (chosen) {
-      switchTo(chosen, "duration-match", effects);
+      switchTo(chosen.track, "duration-match", effects);
     }
   };
 
@@ -372,13 +395,20 @@ export const createNowPlayingResolver = (
     if (!info) {
       return [];
     }
-    // A player response is a FACT, never "now playing".
-    recentTracks.record(info.track);
-    if (playabilityEquals(info.playabilityStatus, playability)) {
+    // A player response is a FACT about one video, never "now playing": both the
+    // track and its status are recorded together, keyed by video id.
+    recentTracks.record({
+      playability: info.playabilityStatus,
+      track: info.track,
+    });
+    // A prefetch for another queue entry is stored silently; only a response for
+    // the track actually playing may describe the current state.
+    if (info.videoId !== currentVideoId) {
       return [];
     }
-    playability = info.playabilityStatus;
-    return [{ type: "playability", playability }];
+    const effects: ResolverEffect[] = [];
+    applyPlayability(info.playabilityStatus, effects);
+    return effects;
   };
 
   const handleNextResponse = (

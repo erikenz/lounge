@@ -120,4 +120,31 @@ describe("lounge store", () => {
 
     expect(second).toHaveBeenCalledTimes(1);
   });
+
+  it("continues notifying when a listener throws", () => {
+    const store = createLoungeStore();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const later = vi.fn();
+    store.subscribe(() => {
+      throw new Error("listener bomb");
+    });
+    store.subscribe(later);
+
+    expect(() =>
+      store.update({ playability: { status: "OK", reason: null } })
+    ).not.toThrow();
+
+    expect(later).toHaveBeenCalledTimes(1);
+    // The snapshot is committed before anyone is called, so the throw changes
+    // nothing about what the surviving listener sees.
+    expect(later.mock.calls[0]?.[0].playability).toEqual({
+      reason: null,
+      status: "OK",
+    });
+    expect(errorSpy).toHaveBeenCalledWith("[core] state listener failed", {
+      error: expect.any(Error),
+    });
+
+    errorSpy.mockRestore();
+  });
 });

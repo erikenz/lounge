@@ -10,6 +10,14 @@ const INITIAL_URL =
 const CONTINUATION_URL =
   "https://music.youtube.com/youtubei/v1/next?prettyPrint=false&continuation=SYNTHETIC_TEST_CONTINUATION_TOKEN";
 
+/** Minimal queue entry, for payloads built inline instead of from a fixture. */
+const queueEntry = (videoId: string) => ({
+  playlistPanelVideoRenderer: {
+    videoId,
+    title: { runs: [{ text: "Sample Song 7" }] },
+  },
+});
+
 describe("parseNext", () => {
   it("reads queue items from playlistPanelVideoRenderer entries", () => {
     const parsed = parseNext(initialFixture, INITIAL_URL);
@@ -37,16 +45,23 @@ describe("parseNext", () => {
     expect(parsed.queueItems[2]?.lengthSeconds).toBe(281);
   });
 
-  it("flags continuations by URL and unwraps wrapper renderers", () => {
+  it("flags continuations by URL and reads wrapper primary renderers", () => {
     const parsed = parseNext(continuationFixture, CONTINUATION_URL);
 
     expect(parsed.isContinuation).toBe(true);
+    // The repeated id is kept verbatim: deduplication is the continuation
+    // merge's job, so a queue that intentionally holds a song twice survives.
     expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
       "fJ9rUzIMcZQ",
       "9bZkp7q19f0",
+      "fJ9rUzIMcZQ",
     ]);
     expect(parsed.queueItems[1]?.title).toBe("Sample Song 6");
     expect(parsed.queueItems[1]?.lengthSeconds).toBe(253);
+    // The wrapper's counterpart renderer is not a queue item.
+    expect(parsed.queueItems.map((item) => item.videoId)).not.toContain(
+      "unused-counterpart"
+    );
   });
 
   it("finds renderers nested behind arbitrary shapes and parses clock text", () => {
@@ -71,5 +86,54 @@ describe("parseNext", () => {
     expect(
       parseNext({ contents: "not a renderer" }, INITIAL_URL).queueItems
     ).toEqual([]);
+  });
+
+  it("keeps the same song twice when the queue really holds it twice", () => {
+    const parsed = parseNext(
+      { contents: [queueEntry("repeatMe"), queueEntry("repeatMe")] },
+      INITIAL_URL
+    );
+
+    // Deduplication belongs to the continuation merge, not to a replacement.
+    expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+      "repeatMe",
+      "repeatMe",
+    ]);
+  });
+
+  it("continues past an empty thumbnail record and normalises URLs", () => {
+    const parsed = parseNext(
+      {
+        contents: [
+          {
+            playlistPanelVideoRenderer: {
+              videoId: "protocolRelative",
+              title: { runs: [{ text: "Sample Song 8" }] },
+              thumbnail: { thumbnails: [] },
+              musicThumbnailRenderer: {
+                thumbnail: {
+                  thumbnails: [
+                    {
+                      url: "//i.ytimg.com/vi/protocolRelative/default.jpg",
+                      width: 120,
+                      height: 90,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+      INITIAL_URL
+    );
+
+    expect(parsed.queueItems[0]?.thumbnails).toEqual([
+      {
+        url: "https://i.ytimg.com/vi/protocolRelative/default.jpg",
+        width: 120,
+        height: 90,
+      },
+    ]);
   });
 });

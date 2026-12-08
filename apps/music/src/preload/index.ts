@@ -2,6 +2,7 @@ import { createPreloadApi, loungeChannels } from "@lounge/ipc";
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 import type { LoungeMusicApi } from "../shared/api";
+import { MUSIC_ORIGIN } from "../shared/music-origin";
 import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
 import { installPageTransport, requestTransportAction } from "./media-session";
 import { startVideoHook } from "./video-hook";
@@ -21,8 +22,6 @@ import { startVideoHook } from "./video-hook";
  * explicit gate — an overlay is a `data:` document, so the origin check alone
  * would already exclude it, but a hook that must never poll there deserves both.
  */
-
-const MUSIC_ORIGIN = "https://music.youtube.com";
 
 const api: LoungeMusicApi = createPreloadApi(ipcRenderer, loungeChannels);
 

@@ -28,7 +28,7 @@ vi.mock("electron", () => {
 
 const {
   createOverlayGeometryStore,
-  createPageInjectSeam,
+  createPageInjectHost,
   disposePluginRuntime,
   openPluginPanel,
 } = await import("./plugins");
@@ -133,14 +133,14 @@ const MUSIC_URL = "https://music.youtube.com/watch?v=1";
 
 const withWindows = (windows: readonly { window: unknown }[]) => {
   electron.windows = windows.map((entry) => entry.window);
-  return createPageInjectSeam();
+  return createPageInjectHost();
 };
 
-describe("createPageInjectSeam", () => {
+describe("createPageInjectHost", () => {
   it("runs the script in the music window only", async () => {
     const music = fakeWindow(1, MUSIC_URL);
     const overlay = fakeWindow(2, "data:text/html,panel");
-    const seam = withWindows([music, overlay]);
+    const seam = withWindows([music, overlay]).forPlugin("vim-mode");
 
     await seam.page("engine");
 
@@ -151,7 +151,7 @@ describe("createPageInjectSeam", () => {
 
   it("runs the last script again when the window loads a new document", async () => {
     const music = fakeWindow(7, MUSIC_URL);
-    const seam = withWindows([music]);
+    const seam = withWindows([music]).forPlugin("vim-mode");
 
     await seam.page("engine");
     music.emit("did-finish-load");
@@ -159,34 +159,41 @@ describe("createPageInjectSeam", () => {
     expect(music.scripts).toEqual(["engine", "engine"]);
   });
 
-  it("remembers the newest script, so a disable is what a reload re-runs", async () => {
+  it("remembers each plugin's newest script, so a disable is what a reload re-runs", async () => {
     const music = fakeWindow(8, MUSIC_URL);
-    const seam = withWindows([music]);
+    const host = withWindows([music]);
 
-    await seam.page("engine");
-    await seam.page("teardown");
+    await host.forPlugin("vim-mode").page("engine");
+    await host.forPlugin("vim-mode").page("teardown");
     music.emit("did-finish-load");
 
     expect(music.scripts).toEqual(["engine", "teardown", "teardown"]);
   });
 
-  it("stays quiet after the toggle is cleared, and re-arms when it is set", async () => {
+  it("keeps the other plugin's re-inject when one plugin is disabled", async () => {
     const music = fakeWindow(9, MUSIC_URL);
-    const seam = withWindows([music]);
+    const host = withWindows([music]);
+    const vimMode = host.forPlugin("vim-mode");
+    const lyrics = host.forPlugin("synced-lyrics");
 
-    await seam.page("engine");
-    seam.setAutoReinject(false);
+    await vimMode.page("vim engine");
+    await lyrics.page("lyrics payload");
+    // What a disable looks like: the plugin replaces its own slot with teardown.
+    await vimMode.page("vim teardown");
     music.emit("did-finish-load");
-    expect(music.scripts).toEqual(["engine"]);
 
-    seam.setAutoReinject(true);
-    music.emit("did-finish-load");
-    expect(music.scripts).toEqual(["engine", "engine"]);
+    expect(music.scripts).toEqual([
+      "vim engine",
+      "lyrics payload",
+      "vim teardown",
+      "vim teardown",
+      "lyrics payload",
+    ]);
   });
 
   it("drops a window's memory when it is destroyed", async () => {
     const music = fakeWindow(10, MUSIC_URL);
-    const seam = withWindows([music]);
+    const seam = withWindows([music]).forPlugin("vim-mode");
 
     await seam.page("engine");
     music.emit("destroyed");

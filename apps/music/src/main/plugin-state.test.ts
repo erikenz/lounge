@@ -1,4 +1,5 @@
 import type { PluginDefinition } from "@lounge/plugin-kit";
+import { INJECTION_WARNING } from "@lounge/plugin-kit";
 import preciseVolume from "@lounge/plugin-precise-volume";
 import type { JsonValue } from "@lounge/store";
 import { describe, expect, it, vi } from "vitest";
@@ -146,6 +147,36 @@ describe("buildPluginState", () => {
     expect(Object.hasOwn(state.plugins[0] ?? {}, "description")).toBe(false);
     expect(Object.hasOwn(state.plugins[0] ?? {}, "settings")).toBe(false);
     expect(Object.hasOwn(state.plugins[0] ?? {}, "values")).toBe(false);
+  });
+
+  it("carries the injection warning for a plugin that declares it", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({
+          capabilities: { dom: true },
+          description: "Ambient glow behind the play bar",
+          id: "ambient-glow",
+          settings: { fields: [] },
+        }),
+      ],
+      enabled: [],
+    });
+
+    expect(state.plugins[0]?.warning).toBe(INJECTION_WARNING);
+    // A declared capability adds no settings: the warning is an honest label,
+    // not an editor.
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "settings")).toBe(false);
+  });
+
+  it("omits the warning for a plain plugin", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [definition({ id: "plain" })],
+      enabled: [],
+    });
+
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "warning")).toBe(false);
   });
 
   it("omits settings for a descriptor that declares no fields", () => {

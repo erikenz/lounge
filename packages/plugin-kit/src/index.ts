@@ -17,6 +17,7 @@ export type {
   ConfigSchemaLike,
   NotifySeam,
   PageInjectSeam,
+  PluginCapabilities,
   PluginComponent,
   PluginContext,
   PluginDefinition,
@@ -24,17 +25,36 @@ export type {
   PluginOverlaySetup,
   PluginPanelOpener,
   RequestBlockSeam,
+  SettingsDescription,
   SettingsDescriptor,
   SettingsField,
   TransportAction,
   TransportSeam,
 } from "./types";
 
+export {
+  assertKnownCapabilities,
+  INJECTION_WARNING,
+  injectsIntoPage,
+} from "./capabilities";
 export { describeSettings } from "./settings";
+
+export { isStringArray } from "./guards";
+export { escapeHtml } from "./html";
+
+export {
+  clampLevel,
+  readStep,
+  readVolume,
+  roundLevel,
+  VOLUME_EPSILON,
+  writeVolume,
+} from "./volume";
 
 export {
   createOverlayService,
   createOverlayWindowFactory,
+  openOrFocus,
   toOverlayDataUrl,
 } from "./overlay";
 export type {

@@ -27,6 +27,8 @@ import type {
 import type { JsonValue } from "@lounge/store";
 
 import type { LoungeMusicApi } from "../../shared/api";
+import { toggleOutcome } from "./enabling";
+import type { ToggleOutcome } from "./enabling";
 
 /** How long a text/number edit waits before it is sent. */
 const DEBOUNCE_MS = 250;
@@ -65,8 +67,39 @@ const showStatus = (message: string, failed = false): void => {
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-const toggleButtonLabel = (enabled: boolean): string =>
-  enabled ? "Enabled" : "Disabled";
+/**
+ * Capability plugins whose first click has been spent arming the second one.
+ *
+ * Renderer-local and dropped the moment the command goes out: nothing here is
+ * persisted, so every enable of an injecting plugin costs the same two clicks.
+ */
+const armed = new Set<string>();
+
+const toggleButtonLabel = (entry: PluginStateEntry): string => {
+  if (entry.enabled) {
+    return "Enabled";
+  }
+  return armed.has(entry.id) ? "Confirm enable" : "Disabled";
+};
+
+const toggleClassName = (
+  entry: PluginStateEntry,
+  outcome: ToggleOutcome
+): string => {
+  if (entry.enabled) {
+    return "toggle on";
+  }
+  return outcome === "arm" ? "toggle armed" : "toggle";
+};
+
+const toggleButtonTitle = (entry: PluginStateEntry): string => {
+  if (entry.enabled) {
+    return "Disable plugin";
+  }
+  return armed.has(entry.id)
+    ? "This plugin injects into the page — click again to enable it"
+    : "Enable plugin";
+};
 
 // --- sending -------------------------------------------------------------
 
@@ -371,11 +404,22 @@ const fieldRow = (
 
 const toggle = (entry: PluginStateEntry): HTMLElement => {
   const button = markFocus(document.createElement("button"), entry.id);
-  button.className = entry.enabled ? "toggle on" : "toggle";
+  const outcome = toggleOutcome(entry, armed.has(entry.id));
+  button.className = toggleClassName(entry, outcome);
   button.type = "button";
-  button.textContent = toggleButtonLabel(entry.enabled);
-  button.title = entry.enabled ? "Disable plugin" : "Enable plugin";
+  button.textContent = toggleButtonLabel(entry);
+  button.title = toggleButtonTitle(entry);
   button.addEventListener("click", () => {
+    // A page-injecting plugin costs a second click, every time it is enabled:
+    // the first one only turns the button into "Confirm enable".
+    if (outcome === "arm") {
+      armed.add(entry.id);
+      rebuild();
+      return;
+    }
+    // Disabling — or an enable that arrives while the button was armed —
+    // clears the arm, so the next enable always asks again.
+    armed.delete(entry.id);
     sendEnabled(entry.id, entry.enabled);
   });
   return button;
@@ -399,6 +443,15 @@ const card = (entry: PluginStateEntry): HTMLElement => {
     description.className = "description";
     description.textContent = entry.description;
     container.append(description);
+  }
+
+  if (entry.warning !== undefined) {
+    // The badge and the warning are one element: a marker without the reason,
+    // or a reason buried in the description, would either nag or get skimmed.
+    const warning = document.createElement("p");
+    warning.className = "warning";
+    warning.textContent = entry.warning;
+    container.append(warning);
   }
 
   const fields = entry.settings?.fields ?? [];

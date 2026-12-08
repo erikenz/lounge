@@ -74,6 +74,11 @@ const unavailableOverlayFactory: OverlayWindowFactory = () => {
   );
 };
 
+/** One throwing teardown is logged with its plugin; it never escapes. */
+const reportTeardownError = (pluginId: string, error: unknown): void => {
+  console.error("[plugin-kit] plugin teardown failed", { error, pluginId });
+};
+
 /** Read the persisted enable list (empty when nothing was ever enabled). */
 export const readEnabledPluginIds = (
   configStore: ConfigStore
@@ -122,14 +127,35 @@ export const createPluginRuntime = (
     }
   };
 
+  /**
+   * Run a plugin's disposers in reverse and close its overlays.
+   *
+   * Each disposer is isolated: a broken teardown must not starve the ones after
+   * it, and the overlay close runs in a `finally` so a misbehaving plugin can
+   * never leave a ghost window behind. Never throws, which is what makes `disable`
+   * and `dispose` total.
+   */
   const runDisposers = (id: string): void => {
     const pending = disposers.get(id) ?? [];
     disposers.delete(id);
-    // Reverse order: teardown mirrors setup.
-    for (const dispose of pending.toReversed()) {
-      dispose();
+    try {
+      // Reverse order: teardown mirrors setup.
+      for (const dispose of pending.toReversed()) {
+        try {
+          dispose();
+        } catch (error) {
+          reportTeardownError(id, error);
+        }
+      }
+    } finally {
+      // Always, even when a disposer above threw: the list is already gone, so
+      // nothing would ever retry this, and the window would stay up forever.
+      try {
+        overlays.closeAllFor(id);
+      } catch (error) {
+        reportTeardownError(id, error);
+      }
     }
-    overlays.closeAllFor(id);
   };
 
   const activate = async (definition: PluginDefinition): Promise<void> => {
@@ -140,6 +166,9 @@ export const createPluginRuntime = (
 
     const ctx = ctxFactory(definition, { configStore, overlays, stateStore });
     const disposables: PluginDisposer[] = [];
+    // Booked before setup so a throw below rolls back through the same isolated
+    // path; the array is filled through the reference kept here.
+    disposers.set(definition.id, disposables);
 
     try {
       const disposer = definition.component?.(ctx);
@@ -148,14 +177,10 @@ export const createPluginRuntime = (
       }
       await definition.overlay?.(ctx);
     } catch (error) {
-      for (const dispose of disposables.toReversed()) {
-        dispose();
-      }
-      overlays.closeAllFor(definition.id);
+      runDisposers(definition.id);
       throw error;
     }
 
-    disposers.set(definition.id, disposables);
     order = [...order, definition.id];
     persist();
   };

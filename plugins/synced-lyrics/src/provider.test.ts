@@ -106,6 +106,43 @@ describe("fetchTimedLyrics", () => {
     expect(lrclib.calls[1]?.url).toContain("artist_name=Rick+Astley");
   });
 
+  it("picks the search hit whose duration is within tolerance", async () => {
+    const lrclib = createLrclib({
+      "/api/get": { status: 404 },
+      // Relevance order, not duration order: the live cut ranks first.
+      "/api/search": {
+        body: [
+          record("[00:01.00]live", 600),
+          record("[00:02.00]studio", 212),
+          record("[00:03.00]cover", 205),
+        ],
+      },
+    });
+
+    const lines = await fetchTimedLyrics(
+      { ...query, durationSeconds: 214 },
+      { fetch: lrclib.fetch }
+    );
+
+    expect(lines).toEqual([{ startTimeMs: 2000, text: "studio" }]);
+  });
+
+  it("takes the first timed hit when the track duration is unknown", async () => {
+    const lrclib = createLrclib({
+      "/api/get": { status: 404 },
+      "/api/search": {
+        body: [record("[00:01.00]live", 600), record("[00:02.00]studio", 212)],
+      },
+    });
+
+    const lines = await fetchTimedLyrics(
+      { ...query, durationSeconds: 0 },
+      { fetch: lrclib.fetch }
+    );
+
+    expect(lines).toEqual([{ startTimeMs: 1000, text: "live" }]);
+  });
+
   it("falls back to the free-text search when the structured one is empty", async () => {
     const searched: string[] = [];
     const fetch: LyricsFetch = (url) => {

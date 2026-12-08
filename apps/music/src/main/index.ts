@@ -16,13 +16,16 @@ import type { ConfigStore, WindowState } from "@lounge/store";
 import { app, BrowserWindow, ipcMain, Menu, session } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
+import { isMusicUrl, MUSIC_ORIGIN } from "../shared/music-origin";
 import { toWebContentsLike } from "./cdp-adapter";
 import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
+import { withSenderPolicy } from "./ipc-senders";
 import { buildAppMenuTemplate } from "./menu";
 import { startMpris } from "./mpris";
 import type { MprisService } from "./mpris";
 import { PRELOAD_PATH } from "./paths";
+import { isPermissionGranted } from "./permissions";
 import {
   createMusicPluginRuntime,
   disposePluginRuntime,
@@ -74,7 +77,6 @@ app.setName("lounge-music");
  */
 
 const APP_ID = "com.loungemusic.app";
-const MUSIC_URL = "https://music.youtube.com";
 const CONFIG_FILE_NAME = "config.json";
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 800;
@@ -90,6 +92,13 @@ const FORCE_EXIT_TIMEOUT_MS = 4000;
 /** Env flags (documented in the README section of the task, not user facing). */
 const RECORD_FIXTURES_ENV = "LOUNGE_RECORD_FIXTURES";
 const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
+/**
+ * Force the development entries (DevTools, force-reload) into the View menu.
+ *
+ * Unpackaged builds get them anyway; this is for a packaged build that has to
+ * be inspected on purpose.
+ */
+const DEBUG_MENU_ENV = "LOUNGE_DEBUG_MENU";
 const SETTINGS_ENV = "LOUNGE_SETTINGS";
 /**
  * Comma-separated unpacked Chrome extension directories (opt-in, none bundled).
@@ -131,7 +140,7 @@ let flushGeometry: (() => void) | undefined;
 const toMusicUrl = (candidate: string): string | undefined => {
   try {
     const url = new URL(candidate);
-    return url.origin === MUSIC_URL ? url.toString() : undefined;
+    return url.origin === MUSIC_ORIGIN ? url.toString() : undefined;
   } catch {
     return undefined;
   }
@@ -224,6 +233,19 @@ const createMainWindow = (geometry: WindowState): BrowserWindow => {
       void loadInWindow(window, target);
     }
     return { action: "deny" };
+  });
+
+  // A page-initiated top-level navigation may only stay on the music origin:
+  // the same rule the popup handler applies. In-page (SPA) route changes never
+  // emit this event, so the player's own routing is untouched; anything else —
+  // a redirect to a login wall, an ad frame's `target="_top"` — would leave the
+  // window showing a document the app cannot track, so it is blocked and logged.
+  window.webContents.on("will-navigate", (event) => {
+    if (isMusicUrl(event.url)) {
+      return;
+    }
+    event.preventDefault();
+    console.warn("[lounge-music] blocked navigation to", event.url);
   });
 
   // The page installs a `beforeunload` guard once the player is live, and that
@@ -394,6 +416,9 @@ const refreshAppMenu = (): void => {
     buildAppMenuTemplate({
       definitions: firstPartyPluginDefinitions,
       enabledIds: () => runtime?.enabled() ?? [],
+      // A packaged build ships the menu the README describes: no debugger on the
+      // signed-in session and no force-reload that skips the app's own handling.
+      debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
       dispatch: async (command) => {
         const active = pluginRuntime;
         if (active === undefined) {
@@ -614,6 +639,18 @@ const bootstrap = async (): Promise<void> => {
       parseExtensionPaths(process.env[LOAD_EXTENSIONS_ENV])
     );
 
+    // Pages are granted nothing by default. Electron's built-in handler grants
+    // every permission request, so this is the only place the app's privacy
+    // promise is enforced for pages; see `permissions.ts` for the allowlist.
+    session.defaultSession.setPermissionRequestHandler(
+      // Electron answers through a callback; there is no promise to await.
+      // oxlint-disable-next-line prefer-await-to-callbacks
+      (_contents, permission, callback) => {
+        // oxlint-disable-next-line prefer-await-to-callbacks
+        callback(isPermissionGranted(permission));
+      }
+    );
+
     configStore = await createConfigStore({
       directory: app.getPath("userData"),
       fileName: CONFIG_FILE_NAME,
@@ -635,48 +672,56 @@ const bootstrap = async (): Promise<void> => {
     });
     activeCore = core;
 
-    const bridge = createMainBridge(ipcMain, loungeChannels, {
-      "video-event": (payload: VideoEvent) => {
-        videoEvents.publish(toCoreVideoEvent(payload));
-        if (payload.type === "volumechange" && payload.volume !== undefined) {
-          persistVolume(payload.volume);
-        }
-      },
-      "video-health": (payload: VideoHealth) => {
-        // The core exposes no hook-health setter; the store's `update` seam is
-        // the documented writer path.
-        core.store.update({
-          videoHookHealth: {
-            hooked: payload.hooked,
-            lastEventAt: payload.hooked
-              ? Date.now()
-              : core.store.get().videoHookHealth.lastEventAt,
-          },
-        });
-      },
-      "plugin-command": (payload: PluginCommand) => {
-        // Panels only exist while their plugin is enabled, so a command with no
-        // runtime is a bug worth rejecting rather than swallowing.
-        const runtime = pluginRuntime;
-        if (runtime === undefined) {
-          throw new Error("the plugin runtime is not running");
-        }
-        runtime.dispatchPanelCommand(payload);
-      },
-      "settings-command": async (payload: SettingsCommand) => {
-        const runtime = pluginRuntime;
-        if (runtime === undefined) {
-          throw new Error("the plugin runtime is not running");
-        }
-        await runtime.dispatchSettingsCommand(payload);
-        // Every accepted command changes what the window shows: the plugin's
-        // enabled flag, a setting, or both. A rejected one throws above and
-        // pushes nothing.
-        pushPluginState();
-        // Keep the Plugins checkboxes in sync with the settings window.
-        refreshAppMenu();
-      },
-    });
+    // The bridge is wired through the sender policy: every invoke listener
+    // consults its channel's trust rule before the payload is even validated, so
+    // a cross-origin frame the music page embeds cannot reach a handler. See
+    // `ipc-senders.ts`.
+    const bridge = createMainBridge(
+      withSenderPolicy(ipcMain, { rendererRoot: RENDERER_ROOT }),
+      loungeChannels,
+      {
+        "video-event": (payload: VideoEvent) => {
+          videoEvents.publish(toCoreVideoEvent(payload));
+          if (payload.type === "volumechange" && payload.volume !== undefined) {
+            persistVolume(payload.volume);
+          }
+        },
+        "video-health": (payload: VideoHealth) => {
+          // The core exposes no hook-health setter; the store's `update` seam is
+          // the documented writer path.
+          core.store.update({
+            videoHookHealth: {
+              hooked: payload.hooked,
+              lastEventAt: payload.hooked
+                ? Date.now()
+                : core.store.get().videoHookHealth.lastEventAt,
+            },
+          });
+        },
+        "plugin-command": (payload: PluginCommand) => {
+          // Panels only exist while their plugin is enabled, so a command with no
+          // runtime is a bug worth rejecting rather than swallowing.
+          const runtime = pluginRuntime;
+          if (runtime === undefined) {
+            throw new Error("the plugin runtime is not running");
+          }
+          runtime.dispatchPanelCommand(payload);
+        },
+        "settings-command": async (payload: SettingsCommand) => {
+          const runtime = pluginRuntime;
+          if (runtime === undefined) {
+            throw new Error("the plugin runtime is not running");
+          }
+          await runtime.dispatchSettingsCommand(payload);
+          // Every accepted command changes what the window shows: the plugin's
+          // enabled flag, a setting, or both. A rejected one throws above and
+          // pushes nothing.
+          pushPluginState();
+          // Keep the Plugins checkboxes in sync with the settings window.
+          refreshAppMenu();
+        },
+      }
+    );
 
     activeBridge = bridge;
     attachSettingsShortcut(mainWindow);
@@ -712,7 +757,7 @@ const bootstrap = async (): Promise<void> => {
 
     startFixtureRecording(core, process.env[RECORD_FIXTURES_ENV]);
 
-    await loadInWindow(mainWindow, MUSIC_URL);
+    await loadInWindow(mainWindow, MUSIC_ORIGIN);
 
     // Plugins come up last: an enabled component reads live state and may open
     // an overlay, so the core and the page must already exist. The bridge and the
@@ -760,7 +805,7 @@ const bootstrap = async (): Promise<void> => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
         void loadInWindow(
           createMainWindow(configStore?.get("window") ?? {}),
-          MUSIC_URL
+          MUSIC_ORIGIN
         );
       }
     });

@@ -351,6 +351,66 @@ describe("heartbeat correction (strongest authority)", () => {
   });
 });
 
+describe("playability attribution", () => {
+  it("never promotes a prefetch for the next track", () => {
+    const harness = open();
+    startSession(harness);
+    expect(harness.state().playability).toEqual({ reason: null, status: "OK" });
+
+    // `framework-updates` describes the SECOND queue entry and is UNPLAYABLE:
+    // it must not be read as the current track's status.
+    harness.deliver(PLAYER_URL, loadFixtureJson("player/framework-updates"));
+
+    expect(harness.state().playability).toEqual({ reason: null, status: "OK" });
+    expect(harness.state().track?.videoId).toBe(CANONICAL_ID);
+  });
+
+  it("promotes that fact once the track it describes is current", () => {
+    const harness = open();
+    startSession(harness);
+    harness.deliver(PLAYER_URL, loadFixtureJson("player/framework-updates"));
+
+    // A heartbeat is the authoritative switch; the stored status now describes
+    // the track that is actually playing.
+    harness.request(HEARTBEAT_URL, { sequenceNumber: 1, videoId: SECOND_ID });
+
+    expect(harness.state().track?.videoId).toBe(SECOND_ID);
+    expect(harness.state().playability).toEqual({
+      reason: "This video is not available in your country",
+      status: "UNPLAYABLE",
+    });
+  });
+
+  it("reports a later real response for the current track", () => {
+    const harness = open();
+    // Anchored with no player facts: nothing is known about playability yet.
+    harness.deliver(NEXT_URL, loadFixtureJson("next/initial-queue"));
+    expect(harness.state().playability).toBeNull();
+
+    // A prefetch for the next track changes nothing...
+    harness.deliver(PLAYER_URL, loadFixtureJson("player/framework-updates"));
+    expect(harness.state().playability).toBeNull();
+
+    // ...and the response for the track that is playing does.
+    harness.deliver(PLAYER_URL, loadFixtureJson("player/canonical"));
+    expect(harness.state().playability).toEqual({ reason: null, status: "OK" });
+  });
+
+  it("never takes playability from a next response", () => {
+    const harness = open();
+    startSession(harness);
+
+    harness.deliver(NEXT_URL, loadFixtureJson("next/restricted-item"));
+
+    // The ad-ified videoDetails inside `next` is not a fact about the track.
+    expect(harness.state().playability).toEqual({ reason: null, status: "OK" });
+    expect(harness.state().queue.map((item) => item.videoId)).toEqual([
+      CANONICAL_ID,
+      CANONICAL_ID,
+    ]);
+  });
+});
+
 describe("queue updates", () => {
   it("appends continuation items and drops duplicates", () => {
     const harness = open();
@@ -540,19 +600,6 @@ describe("lyrics", () => {
 });
 
 describe("state propagation", () => {
-  it("propagates a playability change", () => {
-    const harness = open();
-    startSession(harness);
-    expect(harness.state().playability).toEqual({ reason: null, status: "OK" });
-
-    harness.deliver(PLAYER_URL, loadFixtureJson("player/framework-updates"));
-
-    expect(harness.state().playability).toEqual({
-      reason: "This video is not available in your country",
-      status: "UNPLAYABLE",
-    });
-  });
-
   it("propagates hook health on every video event", () => {
     const harness = open();
     expect(harness.state().videoHookHealth).toEqual({
@@ -620,7 +667,7 @@ describe("state propagation", () => {
         loadFixtureJson("heartbeat/playing")
       )
     );
-    expect(corrected).toEqual([
+    expect(corrected.filter((effect) => effect.type === "track")).toEqual([
       expect.objectContaining({
         reason: "heartbeat",
         track: expect.objectContaining({ videoId: CANONICAL_ID }),

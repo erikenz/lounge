@@ -4,16 +4,26 @@ This is the authoring guide for the plugin contract implemented in `@lounge/plug
 
 Plugins are **first-party**: they live in this repository under `plugins/<id>`, they are reviewed like application code, and they ship with the app. There is no dynamic plugin loading, no remote registry and no download-at-runtime path in v1.0.0 (see `docs/RESEARCH-2.md` for why).
 
-## Stage 3 plugin set
+## The plugin set
 
-Four plugins ship in stage 3. They exist to prove the contract, not to be a catalogue:
+Twelve plugins ship with the app, in registration order. Together they exercise every surface the contract has: `component`, `overlay`, `config`, `settings`, the panel-command path and each optional seam. The list lives in `firstPartyPluginDefinitions` (`apps/music/src/main/plugins.ts`); this table is the map from that list to what each plugin proves, and the plugin count follows the directories under `plugins/`.
 
-| Plugin id          | Contract surface it exercises                      |
-| ------------------ | -------------------------------------------------- |
-| `precise-volume`   | `component` + `overlay` (video-controlled overlay) |
-| `skip-clipboard`   | `component` only                                   |
-| `channel-defaults` | `component` + `config`                             |
-| `volume-step`      | `component` + `config`                             |
+| Plugin id | Contract surface it exercises | Injects into page |
+| --- | --- | --- |
+| `precise-volume` | `component` + `overlay` (video-controlled overlays) + panel commands | no |
+| `skip-clipboard` | `component` + `config` | no |
+| `channel-defaults` | `component` + `overlay` + `config` | no |
+| `volume-step` | `component` + `overlay` + `config` | no |
+| `shortcuts` | `component` + `overlay` + `keys` and `transport` seams | no |
+| `adblocker` | `component` + `overlay` + `requests` seam | no |
+| `picture-in-picture` | `overlay` only + `playback` seam | no |
+| `playback-speed` | `component` + `overlay` + `playback` seam | no |
+| `synced-lyrics` | `component` + `overlay` + `settings` + `inject` seam | no |
+| `vim-mode` | `component` + `settings` + `inject` seam (page-world key engine) | no |
+| `notifications` | `component` + `notify` seam, no overlay | no |
+| `sleep-timer` | `component` + `overlay` + `transport` seam | no |
+
+The `Injects into page` column is the convention, not decoration: a plugin that declares `capabilities: { dom: true }` is marked `yes` in the table and gets the standard warning in the settings UI. No plugin declares it today, so every row says `no`.
 
 A plugin's own `plugins/<id>/README.md` and its `config` schema are the authority on its specific behaviour. This document is the authority on the contract every plugin obeys.
 
@@ -49,6 +59,7 @@ interface PluginDefinition {
   readonly config?: ComponentConfig; // editor-tab config schema
   readonly settings?: SettingsDescriptor; // what a settings UI renders (data only)
   readonly dependencies?: readonly string[]; // plugin ids that must be enabled first
+  readonly capabilities?: { readonly dom?: boolean }; // what the plugin declares it does
 }
 
 type PluginComponent = (
@@ -62,6 +73,8 @@ type PluginDisposer = () => void;
 
 `dependencies` are plugin ids that must already be registered, and are enabled before the dependent. The registry validates the graph and fails loudly on a cycle or an unknown id rather than starting half a plugin.
 
+`capabilities` is what a plugin says about itself beyond its id and name. It is a label, not a permission: nothing is gated, refused or sandboxed differently. The one capability today is `dom` — see [Declaring DOM injection](#declaring-dom-injection).
+
 `component` and `overlay` are both optional, but a plugin with neither does nothing and should not ship.
 
 ### `component(ctx)`
@@ -70,7 +83,7 @@ Main-process logic that lives alongside the integration core. This is where a pl
 
 - It reads the reactive store (`ctx.stateStore`, the `@lounge/core` snapshot: track, playability, playback, queue, lyrics, video hook health).
 - It writes shared state **only** through the store's writer seam. Snapshots are immutable: replace a slice, never mutate an object you received.
-- It subscribes reactively; it does not poll.
+- It subscribes reactively: state arrives as a store notification, not as something to re-read on a timer. A config read is the one exception — `@lounge/store`'s config store has no change event, so a value that must apply while the plugin is running has to be re-read. `synced-lyrics` does exactly that once a second for its `display` setting, and clears the interval in its disposer like any other resource.
 - It returns a disposer (`PluginDisposer`) or nothing. The disposer runs when the plugin is disabled and on app shutdown. Every subscription, timer, IPC handler and listener the component creates must be released there. The kit closes the plugin's overlays itself; the component owns everything else.
 - `component` is synchronous by contract. Start-up work is synchronous; long asynchronous work belongs in a task the disposer can cancel.
 
@@ -103,7 +116,7 @@ The overlay document comes from `options.html`, rendered as a `data:` URL. It is
 - Overlay names are namespaced per plugin: two plugins may both own an overlay called `"editor"`, but one plugin owning the same name twice is a bug and throws `duplicate-overlay`.
 - Overlays are closed by the kit when the plugin is disabled. A handle's `close` is for a plugin that wants to close one earlier.
 
-There is no scenario in which a plugin injects markup or selectors into `music.youtube.com`.
+Markup or selectors reach YouTube's own DOM only through a plugin that declares `capabilities: { dom: true }` — see [Declaring DOM injection](#declaring-dom-injection); none exists today. The other sanctioned way to touch the page is the optional `inject` seam (`ctx.inject.page`): a plugin may run its own interaction engine in the music page's world — `vim-mode` does, and draws a HUD and hint markers it creates itself — and only for user-facing interaction, never for reading state. Everything the app knows about playback still arrives through CDP and standard `<video>` events, and such an engine reports nothing back.
 
 ## Reading and writing plugin config
 
@@ -161,6 +174,24 @@ settings: {
 - Omit `settings` when the plugin has nothing to edit (state that lives in its own panel).
 - The app reads it through `describeSettings(definition)` from `@lounge/plugin-kit`.
 
+### Declaring DOM injection
+
+A plugin that has to touch the page — a visualizer, an ambient effect, a page-UI tweak — declares it:
+
+```ts
+capabilities: { dom: true },
+```
+
+Declaring is allowed and reviewed like any other first-party plugin code. It buys **honesty, not permission**:
+
+- The settings window shows the standard warning ("injects into the page — more likely to break when YouTube changes; open an issue if it breaks") on that plugin's card, and enabling it takes a second click on the toggle, every time.
+- The plugin is marked `yes` in the table above.
+- Nothing else changes: no gate, no new IPC message, no different window policy, no sandbox change. A plugin that injects **without** declaring `dom` is a review failure — a typo such as `{ DOM: true }` is rejected at registration (`unknown-capability`), so it cannot be silently labelled plain.
+- An injected plugin is the most fragile thing in the app: YouTube's DOM is not a contract and changes without notice. That is the documented, accepted cost of running one (see `docs/DECISIONS.md` entry 12).
+- Do not read playback state through the injected code. State still arrives through `ctx.stateStore`; injection is for the user-facing effect only.
+
+No plugin in this repository declares it yet; the first one ships with its own spec.
+
 ### Panels read config at open time
 
 A panel document is built inside `overlay(ctx)` and loaded as a `data:` URL, so config values baked into it (`step`, …) are captured when the panel opens. Changing such a setting later applies to the next open; a re-render would need a new window, since one plugin owning the same overlay name twice throws `duplicate-overlay`.
@@ -172,7 +203,7 @@ A panel document is built inside `overlay(ctx)` and loaded as a `data:` URL, so 
 - Disabling runs the recorded disposers in reverse order (teardown mirrors setup) and then closes every overlay the plugin owned. Anything left behind is a leak.
 - The enable list persists through the kit's own config slot (`plugins.plugin-kit.enabled`), so the user's selection survives a restart. `dispose()` tears everything down but leaves that list untouched.
 - **Editing a plugin requires a reload.** Changed source is picked up on app restart. Hot-reloading plugin changes is explicitly out of scope for v1.0.0.
-- Failures are loud, not silent: `PluginKitError` carries a machine-readable code (`invalid-id`, `duplicate-id`, `unknown-dependency`, `dependency-cycle`, `duplicate-overlay`, `invalid-config`, `invalid-path`, `overlay-unavailable`, `unknown-plugin`, `disposed`), so a broken plugin is a logged startup error the app can skip, never a half-started plugin.
+- Failures are loud, not silent: `PluginKitError` carries a machine-readable code (`invalid-id`, `duplicate-id`, `unknown-dependency`, `dependency-cycle`, `duplicate-overlay`, `invalid-config`, `invalid-path`, `overlay-unavailable`, `unknown-plugin`, `unknown-capability`, `disposed`), so a broken plugin is a logged startup error the app can skip, never a half-started plugin.
 - `ctx.overlay` throws `overlay-unavailable` when the app did not inject an overlay window factory. That is a wiring bug, not a plugin bug.
 
 ## Ownership rules
@@ -268,7 +299,7 @@ The authority is always the type exported by `@lounge/plugin-kit`, not this exce
 | --- | --- |
 | Read state from `ctx.stateStore` / `ctx.get` | Import the config store, read `config.json`, or construct your own store |
 | Write through the store's writer | Mutate a snapshot object, or keep state in module scope that nobody cleans up |
-| Render the overlay's video and controls in your own overlay HTML | Render into YouTube's DOM, inject CSS into the page, or use `ytmusic-*` selectors |
+| Render the overlay's video and controls in your own overlay HTML | Inject into the page without declaring `capabilities: { dom: true }` |
 | Own your overlay windows by name via `ctx.overlay` | Reuse a window name twice, share a window with another plugin, or attach to the music window |
 | Return a disposer from `component` and close your handles | Leave listeners, timers or IPC handlers behind when disabled |
 | Validate config through `config.schema` | Accept any JSON and hope; store non-JSON-serialisable values |
@@ -284,5 +315,5 @@ The authority is always the type exported by `@lounge/plugin-kit`, not this exce
 - [ ] Every `ctx.get`/`ctx.set` path is inside this plugin's namespace.
 - [ ] `component` returns a disposer that releases everything it created.
 - [ ] `dependencies`, if any, are registered and acyclic.
-- [ ] No DOM coupling to the YouTube page and no second CDP attach.
+- [ ] No DOM coupling to the YouTube page and no second CDP attach — or, if the plugin really injects, `capabilities: { dom: true }` declared and the table above marked `yes`.
 - [ ] `pnpm -F @lounge/plugin-<id> lint typecheck test` passes.
