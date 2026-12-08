@@ -178,13 +178,7 @@ const signatureOf = (state: StoreState, config: SyncedLyricsConfig): string =>
     state.lyrics,
   ]);
 
-/** The app's reload hook, when the seam offers one (see `vim-mode`). */
-interface AutoReinjectSeam {
-  readonly setAutoReinject: (enabled: boolean) => void;
-}
-
-/**
- * Installs the in-page renderer and keeps it in step with the store.
+/** Installs the in-page renderer and keeps it in step with the store.
  *
  * Returns `undefined` when this host cannot show the layer: `display=window`
  * (the overlay panel is the surface), no page seam, or no store. A missing seam
@@ -274,15 +268,10 @@ export const createPageLyrics = (
     return () => {
       disposed = true;
       unsubscribe();
-      // The teardown becomes the seam's remembered script, so a reload of a
-      // disabled plugin cannot put the layer back.
+      // The teardown REPLACES this plugin's remembered script in the app's seam,
+      // so a reload of a disabled plugin re-runs the uninstaller instead of the
+      // layer. Nothing to disarm: another plugin's re-inject is its own.
       void inject.page(renderLyricsPageTeardownScript());
-      const { setAutoReinject } = inject as Partial<AutoReinjectSeam>;
-      // Only disarmed when this seam agrees with the shared, seam-wide toggle;
-      // see the app's `createPageInjectSeam` note in `vim-mode`.
-      if (typeof setAutoReinject === "function") {
-        setAutoReinject.call(inject, true);
-      }
     };
   };
 };
