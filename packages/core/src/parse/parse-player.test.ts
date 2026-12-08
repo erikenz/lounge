@@ -62,4 +62,30 @@ describe("parsePlayer", () => {
     expect(info?.lengthSeconds).toBe(0);
     expect(info?.playabilityStatus).toBeNull();
   });
+
+  it("normalises protocol-relative thumbnail URLs", () => {
+    const info = parsePlayer({
+      videoDetails: {
+        videoId: "abc",
+        title: "T",
+        thumbnail: {
+          thumbnails: [
+            {
+              url: "//i.ytimg.com/vi/abc/default.jpg",
+              width: "120",
+              height: "90",
+            },
+          ],
+        },
+      },
+    });
+
+    expect(info?.thumbnails).toEqual([
+      {
+        url: "https://i.ytimg.com/vi/abc/default.jpg",
+        width: 120,
+        height: 90,
+      },
+    ]);
+  });
 });

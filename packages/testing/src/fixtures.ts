@@ -41,6 +41,7 @@ export const FIXTURE_NAMES = [
   "next/deep-nested",
   "next/initial-queue",
   "next/refresh-queue",
+  "next/restricted-item",
   "player/canonical",
   "player/framework-updates",
   "player/prefetch-mismatch",
@@ -92,6 +93,8 @@ export interface NextFixture {
   readonly continuationContents?: JsonValue;
   readonly contents?: JsonValue;
   readonly payload?: JsonValue;
+  /** An ad-ified video can carry player-shaped details inside `next`. */
+  readonly playerResponse?: JsonValue;
   readonly responseContext?: JsonValue;
 }
 
@@ -136,6 +139,7 @@ export interface FixturesByName {
   readonly "next/deep-nested": NextFixture;
   readonly "next/initial-queue": NextFixture;
   readonly "next/refresh-queue": NextFixture;
+  readonly "next/restricted-item": NextFixture;
   readonly "player/canonical": PlayerFixture;
   readonly "player/framework-updates": PlayerFixture;
   readonly "player/prefetch-mismatch": PlayerFixture;

@@ -40,7 +40,12 @@ export const readNumber = (
     return Number.isFinite(value) ? value : null;
   }
   if (typeof value === "string") {
-    const parsed = Number(value);
+    // `Number("")` is `0`: a blank string is a missing value, not a zero.
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
+    const parsed = Number(trimmed);
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
@@ -81,7 +86,15 @@ export const readText = (value: unknown): string => {
     .join("");
 };
 
-/** Parses `"3:21"` / `"1:02:03"` clock text into seconds. */
+/** One clock part: digits only, so `"1:"` and `"1: 2"` are junk. */
+const CLOCK_PART = /^\d+$/u;
+
+/**
+ * Parses `"3:21"` / `"1:02:03"` clock text into seconds.
+ *
+ * Every part must be digits: `Number("")` is `0`, so accepting loosely parsed
+ * parts would turn `"1:"` into 60.
+ */
 export const parseClockDuration = (value: string | null): number | null => {
   if (!value) {
     return null;
@@ -92,11 +105,20 @@ export const parseClockDuration = (value: string | null): number | null => {
   }
   let seconds = 0;
   for (const part of parts) {
-    const parsed = Number(part);
-    if (!Number.isInteger(parsed) || parsed < 0) {
+    if (!CLOCK_PART.test(part)) {
       return null;
     }
-    seconds = seconds * 60 + parsed;
+    seconds = seconds * 60 + Number(part);
   }
   return seconds;
 };
+
+/**
+ * Absolute URL for an asset URL YouTube sends protocol-relative.
+ *
+ * `//i.ytimg.com/...` loads in a page but is not an absolute URL, so the wire
+ * contract rejects it and the snapshot carrying it is never delivered.
+ * Normalising at parse time keeps the failure out of the boundary adapter.
+ */
+export const normalizeUrl = (value: string): string =>
+  value.startsWith("//") ? `https:${value}` : value;

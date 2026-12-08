@@ -1,0 +1,95 @@
+{
+  "responseContext": {
+    "serviceTrackingParams": [
+      {
+        "service": "GFEEDBACK",
+        "params": [{ "key": "is_sonic", "value": "false" }]
+      }
+    ]
+  },
+  "contents": {
+    "singleColumnMusicWatchNextResultsRenderer": {
+      "tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": {
+          "tabs": [
+            {
+              "tabRenderer": {
+                "content": {
+                  "musicQueueRenderer": {
+                    "content": {
+                      "playlistPanelRenderer": {
+                        "contents": [
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "videoId": "dQw4w9WgXcQ",
+                              "title": {
+                                "runs": [{ "text": "Sample Song 1" }]
+                              },
+                              "longBylineText": {
+                                "runs": [{ "text": "Example Artist 1" }]
+                              },
+                              "lengthText": { "runs": [{ "text": "1:" }] },
+                              "thumbnail": { "thumbnails": [] },
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "url": "//i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+                                      "width": 120,
+                                      "height": 90
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "videoId": "dQw4w9WgXcQ",
+                              "title": {
+                                "runs": [{ "text": "Sample Song 1" }]
+                              },
+                              "longBylineText": {
+                                "runs": [{ "text": "Example Artist 1" }]
+                              },
+                              "lengthText": { "runs": [{ "text": "1:" }] },
+                              "thumbnail": { "thumbnails": [] },
+                              "musicThumbnailRenderer": {
+                                "thumbnail": {
+                                  "thumbnails": [
+                                    {
+                                      "url": "//i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+                                      "width": 120,
+                                      "height": 90
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "playerResponse": {
+    "playabilityStatus": {
+      "status": "UNPLAYABLE",
+      "reason": "This video is not available"
+    },
+    "videoDetails": {
+      "videoId": "adVideoExample",
+      "title": "",
+      "author": "",
+      "lengthSeconds": "",
+      "thumbnail": { "thumbnails": [] }
+    }
+  }
+}

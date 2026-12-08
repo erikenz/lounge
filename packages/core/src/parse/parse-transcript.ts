@@ -27,16 +27,12 @@ const CUE_RENDERER_KEYS = [
 ] as const;
 
 /**
- * Start offset in milliseconds. YouTube sends string milliseconds (`"3120"`),
- * and `Number("")` is `0`, so a blank string is junk rather than a cue at the
- * start of the track.
+ * Start offset in milliseconds. YouTube sends string milliseconds (`"3120"`);
+ * `readNumber` returns `null` for a blank string, so a junk offset drops the
+ * line instead of placing it at the start of the track.
  */
 const readStartMs = (record: Record<string, unknown>): number | null => {
   for (const key of ["startMs", "startTimeMs"]) {
-    const value = record[key];
-    if (typeof value === "string" && value.trim().length === 0) {
-      continue;
-    }
     const parsed = readNumber(record, key);
     if (parsed !== null) {
       return parsed;

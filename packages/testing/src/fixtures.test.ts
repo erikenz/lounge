@@ -114,6 +114,49 @@ describe("fixture library", () => {
       ]);
     });
 
+    it("restricted variant keeps a repeated item and ignores the ad's details", () => {
+      const parsed = parseNext(
+        loadFixtureJson("next/restricted-item"),
+        NEXT_URL
+      );
+
+      // The same song twice is a real queue shape, not a parser artefact.
+      expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+        "dQw4w9WgXcQ",
+        "dQw4w9WgXcQ",
+      ]);
+      // The embedded videoDetails describes the ad, so it is not a queue entry.
+      expect(
+        parsed.queueItems.some((item) => item.videoId === "adVideoExample")
+      ).toBe(false);
+    });
+
+    it("restricted variant skips the empty thumbnail record and normalises URLs", () => {
+      const [first, second] = parseNext(
+        loadFixtureJson("next/restricted-item"),
+        NEXT_URL
+      ).queueItems;
+      const thumbnail = {
+        height: 90,
+        url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+        width: 120,
+      };
+
+      expect(first?.thumbnails).toEqual([thumbnail]);
+      expect(second?.thumbnails).toEqual([thumbnail]);
+    });
+
+    it("restricted variant's junk clock text yields zero, not a fake duration", () => {
+      const parsed = parseNext(
+        loadFixtureJson("next/restricted-item"),
+        NEXT_URL
+      );
+
+      expect(parsed.queueItems.map((item) => item.lengthSeconds)).toEqual([
+        0, 0,
+      ]);
+    });
+
     it("refresh variant shares no video with the initial queue", () => {
       const initial = parseNext(
         loadFixtureJson("next/initial-queue"),
