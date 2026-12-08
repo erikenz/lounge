@@ -81,13 +81,7 @@ jobs:
           prerelease: false
           fail_on_unmatched_files: false
           body: |
-            Linux artifacts, **unsigned** — no code-signing configured.
-
-            - AppImage: portable, `chmod +x` and run.
-            - deb: `sudo apt install ./<file>.deb`
-            - pacman: `sudo pacman -U <file>.pacman`
-
-            Verify downloads against `SHA256SUMS`.
+            Unsigned Linux builds — no code-signing configured. Verify downloads against `SHA256SUMS`.
           files: |
             apps/music/release/*.AppImage
             apps/music/release/*.deb
