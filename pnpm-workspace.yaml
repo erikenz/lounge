@@ -29,11 +29,5 @@ permissions:
 onlyBuiltDependencies:
   - electron
 
-# `usocket@0.3.0` (dbus-next's transport, reached from the MPRIS player) calls
-# `util.isError`, which Node removed in v23. Under Electron 45 (Node 24) every
-# D-Bus write threw `TypeError: util.isError is not a function` and Electron
-# popped its "A JavaScript error occurred in the main process" dialog. The
-# patch swaps it for `instanceof Error`; delete it if usocket or dbus-next is
-# ever replaced by a maintained D-Bus client.
 patchedDependencies:
-  usocket@0.3.0: patches/usocket@0.3.0.patch
+  dbus-next@0.10.2: patches/dbus-next@0.10.2.patch

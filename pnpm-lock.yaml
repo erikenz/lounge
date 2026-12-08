@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  usocket@0.3.0: e1a1f4a7d464354ca4e9829ab3f1e0d61a4d93f9974471aa6f0d561372c31b7a
+  dbus-next@0.10.2: 2d572fd9a8dbe4fdf257657c0a98c0f7001ebd9c7488a9ddedfceb99026ce5f2
 
 importers:
 
@@ -259,7 +259,7 @@ importers:
         version: link:../../packages/store
       dbus-next:
         specifier: ^0.10.2
-        version: 0.10.2
+        version: 0.10.2(patch_hash=2d572fd9a8dbe4fdf257657c0a98c0f7001ebd9c7488a9ddedfceb99026ce5f2)
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11(supports-color@7.2.0)
@@ -4186,7 +4186,7 @@ snapshots:
       assert-plus: 1.0.0
     optional: true
 
-  dbus-next@0.10.2:
+  dbus-next@0.10.2(patch_hash=2d572fd9a8dbe4fdf257657c0a98c0f7001ebd9c7488a9ddedfceb99026ce5f2):
     dependencies:
       '@nornagon/put': 0.0.8
       event-stream: 3.3.4
@@ -4196,7 +4196,7 @@ snapshots:
       safe-buffer: 5.1.2
       xml2js: 0.4.23
     optionalDependencies:
-      usocket: 0.3.0(patch_hash=e1a1f4a7d464354ca4e9829ab3f1e0d61a4d93f9974471aa6f0d561372c31b7a)
+      usocket: 0.3.0
 
   debug@4.4.3(supports-color@7.2.0):
     dependencies:
@@ -5687,7 +5687,7 @@ snapshots:
       punycode: 2.3.1
     optional: true
 
-  usocket@0.3.0(patch_hash=e1a1f4a7d464354ca4e9829ab3f1e0d61a4d93f9974471aa6f0d561372c31b7a):
+  usocket@0.3.0:
     dependencies:
       bindings: 1.5.0
       nan: 2.30.0
