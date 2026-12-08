@@ -48,6 +48,18 @@ import { toCoreVideoEvent } from "./video-event-map";
 // App identity on Linux: the XDG app_id (Wayland) / WM_CLASS (X11) that
 // desktop window rules (e.g. Hyprland workspace 8) key on. Must run before
 // `app` is ready and match the installed .desktop file.
+//
+// `ELECTRON_RUN_AS_NODE=1` makes the Electron binary run as plain Node: the
+// `electron` module resolves to a path string, `app` is undefined, and the
+// process dies with a TypeError that names neither the cause nor the fix. Some
+// terminals export it (T3 Code's does), so say what actually happened.
+if (!app) {
+  console.error(
+    "Lounge must start under Electron, but ELECTRON_RUN_AS_NODE is set in this shell.\n" +
+      "Unset it and retry: env -u ELECTRON_RUN_AS_NODE pnpm -F lounge-music dev"
+  );
+  process.exit(1);
+}
 app.setDesktopName("com.loungemusic.app");
 // userData resolves to ~/.config/lounge-music (not the dev default "Electron").
 app.setName("lounge-music");
