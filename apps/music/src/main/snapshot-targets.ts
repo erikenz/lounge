@@ -12,9 +12,7 @@
  * Electron-free on purpose, like `./transport`: the caller passes the windows,
  * which keeps the targeting rule unit-testable without a browser process.
  */
-
-/** Origin of the music page; the only remote document the app ever snapshots. */
-const MUSIC_ORIGIN = "https://music.youtube.com";
+import { isMusicUrl } from "../shared/music-origin";
 
 /** Our own renderer pages (`file:`) and overlay panels (`data:`). */
 const OWN_PAGE_PREFIXES = ["file://", "data:"] as const;
@@ -35,9 +33,10 @@ export interface SnapshotWindowLike {
  * alive, and the document it shows is one of ours — the music page, a local
  * `file:` page from our bundle, or a `data:` overlay document.
  *
- * The music page is compared by origin, not by prefix: a prefix check would
- * accept `https://music.youtube.com.evil.test/`, which is precisely the case a
- * targeting rule exists to refuse. A URL that does not parse is not a target.
+ * The music page is compared by origin, not by prefix ({@link isMusicUrl}): a
+ * prefix check would accept `https://music.youtube.com.evil.test/`, which is
+ * precisely the case a targeting rule exists to refuse. A URL that does not parse
+ * is not a target.
  */
 export const isSnapshotTarget = (window: SnapshotWindowLike): boolean => {
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
@@ -49,11 +48,7 @@ export const isSnapshotTarget = (window: SnapshotWindowLike): boolean => {
     return true;
   }
 
-  try {
-    return new URL(url).origin === MUSIC_ORIGIN;
-  } catch {
-    return false;
-  }
+  return isMusicUrl(url);
 };
 
 /**

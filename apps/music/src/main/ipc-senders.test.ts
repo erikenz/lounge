@@ -1,0 +1,252 @@
+import {
+  createMainBridge,
+  defineChannels,
+  videoEventSchema,
+} from "@lounge/ipc";
+import type { IpcInvokeListener } from "@lounge/ipc";
+import { describe, expect, it, vi } from "vitest";
+
+import type { SenderFrame } from "./ipc-senders";
+import {
+  CHANNEL_SENDER_TRUST,
+  isAllowedSender,
+  withSenderPolicy,
+} from "./ipc-senders";
+
+/** The renderer output directory the app ships (`out/renderer`). */
+const RENDERER_ROOT = "/app/out/renderer";
+const options = { rendererRoot: RENDERER_ROOT };
+
+const MUSIC = "https://music.youtube.com/watch?v=1";
+const SETTINGS = "file:///app/out/renderer/settings/index.html";
+const PANEL = "data:text/html;charset=utf-8,%3Cp%3Epanel%3C%2Fp%3E";
+const FOREIGN = "https://example.com/";
+/** Starts with the music origin; a different origin all the same. */
+const LOOKALIKE = "https://music.youtube.com.evil.test/watch?v=1";
+
+const mainFrame = (url: string): SenderFrame => ({ isMainFrame: true, url });
+const subFrame = (url: string): SenderFrame => ({ isMainFrame: false, url });
+
+/** An invoke event as Electron shapes it: the frame is the top document. */
+const event = (frame: SenderFrame) => ({
+  senderFrame: { parent: null, url: frame.url },
+});
+
+/** Settings and panel commands: the app's own documents. */
+const LOCAL_CHANNELS = ["settings-command", "plugin-command"];
+/** Video reports: the music page and nothing else. */
+const MUSIC_CHANNELS = ["video-event", "video-health"];
+
+describe("isAllowedSender", () => {
+  it("accepts each channel only from the document it belongs to", () => {
+    for (const channel of LOCAL_CHANNELS) {
+      expect(isAllowedSender(channel, mainFrame(SETTINGS), options)).toBe(true);
+      expect(isAllowedSender(channel, mainFrame(PANEL), options)).toBe(true);
+      expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(false);
+      expect(isAllowedSender(channel, mainFrame(FOREIGN), options)).toBe(false);
+    }
+
+    for (const channel of MUSIC_CHANNELS) {
+      expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(true);
+      expect(isAllowedSender(channel, mainFrame(SETTINGS), options)).toBe(
+        false
+      );
+      expect(isAllowedSender(channel, mainFrame(PANEL), options)).toBe(false);
+      expect(isAllowedSender(channel, mainFrame(FOREIGN), options)).toBe(false);
+    }
+  });
+
+  it("refuses a lookalike music origin on either kind of channel", () => {
+    for (const channel of [...LOCAL_CHANNELS, ...MUSIC_CHANNELS]) {
+      expect(isAllowedSender(channel, mainFrame(LOOKALIKE), options)).toBe(
+        false
+      );
+    }
+  });
+
+  it("refuses a file: document outside the app's renderer output", () => {
+    for (const url of [
+      "file:///app/out/main/index.js",
+      "file:///app/out/renderer/../../etc/passwd",
+      "file:///somewhere/renderer/settings/index.html",
+      "file:///app/out/renderer",
+    ]) {
+      expect(isAllowedSender("settings-command", mainFrame(url), options)).toBe(
+        false
+      );
+    }
+  });
+
+  it("refuses a data: document that is not an html panel", () => {
+    expect(
+      isAllowedSender(
+        "plugin-command",
+        mainFrame("data:text/plain,panel"),
+        options
+      )
+    ).toBe(false);
+  });
+
+  it("refuses a document nested in a frame, however trusted its URL", () => {
+    for (const url of [SETTINGS, PANEL]) {
+      expect(isAllowedSender("settings-command", subFrame(url), options)).toBe(
+        false
+      );
+    }
+  });
+
+  it("refuses a sender with no readable frame or URL", () => {
+    for (const frame of [
+      undefined,
+      mainFrame(""),
+      mainFrame("not a url"),
+      mainFrame("about:blank"),
+    ]) {
+      for (const channel of [...LOCAL_CHANNELS, ...MUSIC_CHANNELS]) {
+        expect(isAllowedSender(channel, frame, options)).toBe(false);
+      }
+    }
+  });
+
+  it("refuses a channel that never declared its trust", () => {
+    expect(CHANNEL_SENDER_TRUST["plugin-state"]).toBeUndefined();
+    expect(isAllowedSender("plugin-state", mainFrame(SETTINGS), options)).toBe(
+      false
+    );
+    expect(
+      isAllowedSender("delete-everything", mainFrame(MUSIC), options)
+    ).toBe(false);
+  });
+});
+
+describe("withSenderPolicy", () => {
+  const bridgeChannels = defineChannels([
+    {
+      channel: "video-event",
+      direction: "renderer->main",
+      payload: videoEventSchema,
+    },
+  ]);
+
+  const setup = () => {
+    const registered = new Map<string, IpcInvokeListener>();
+    const handler = vi.fn();
+    const bridge = createMainBridge(
+      withSenderPolicy(
+        {
+          handle: (channel, listener) => {
+            registered.set(channel, listener);
+          },
+        },
+        options
+      ),
+      bridgeChannels,
+      { "video-event": handler }
+    );
+    const listener = registered.get("video-event");
+
+    if (listener === undefined) {
+      throw new Error("the bridge did not register the channel");
+    }
+
+    return { bridge, handler, listener };
+  };
+
+  /** An invoke event as Electron shapes it: the frame is the top document. */
+  const payload = { currentTime: 1, type: "play" as const };
+
+  it("calls the payload handler for a frame the channel trusts", async () => {
+    const { handler, listener } = setup();
+
+    const result = await listener(event(mainFrame(MUSIC)), payload);
+
+    expect(handler).toHaveBeenCalledWith(payload);
+    expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  it("rejects a foreign frame before the payload handler runs", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const { handler, listener } = setup();
+
+    const result = await listener(event(mainFrame(FOREIGN)), payload);
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      error: {
+        channel: "video-event",
+        code: "unknown-channel",
+        message: 'Channel "video-event" is not available to this sender.',
+      },
+      ok: false,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      "[lounge-music] refused IPC sender",
+      "video-event",
+      FOREIGN
+    );
+    warn.mockRestore();
+  });
+
+  it("answers an invalid payload from a foreign frame as a refusal, not a validation error", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const { handler, listener } = setup();
+
+    const result = await listener(event(mainFrame(LOOKALIKE)), {
+      nonsense: true,
+    });
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ error: { code: "unknown-channel" } });
+    warn.mockRestore();
+  });
+
+  it("still validates the payload for a frame the channel trusts", async () => {
+    const { handler, listener } = setup();
+
+    const result = await listener(event(mainFrame(MUSIC)), { nonsense: true });
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      error: { channel: "video-event", code: "invalid-payload" },
+    });
+  });
+
+  it("rejects an event whose frame is gone or unreadable", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const { handler, listener } = setup();
+
+    const gone = await listener({ senderFrame: null }, payload);
+    const unreadable = await listener(
+      {
+        get senderFrame(): never {
+          throw new Error("frame navigated away");
+        },
+      },
+      payload
+    );
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(gone).toMatchObject({ error: { code: "unknown-channel" } });
+    expect(unreadable).toMatchObject({ error: { code: "unknown-channel" } });
+    expect(warn).toHaveBeenCalledWith(
+      "[lounge-music] refused IPC sender",
+      "video-event",
+      "(no sender frame)"
+    );
+    warn.mockRestore();
+  });
+
+  it("rejects a data: panel iframe a page embeds", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const { handler, listener } = setup();
+
+    const result = await listener(
+      { senderFrame: { parent: {}, url: PANEL } },
+      payload
+    );
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ error: { code: "unknown-channel" } });
+    warn.mockRestore();
+  });
+});
