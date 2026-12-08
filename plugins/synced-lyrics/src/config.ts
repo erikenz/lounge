@@ -29,9 +29,12 @@
 import { z } from "zod";
 
 import {
+  DEFAULT_DISPLAY,
   DEFAULT_FONT_SIZE,
   DEFAULT_PROVIDER,
   DEFAULT_TARGET_LANG,
+  DISPLAY_MODES,
+  DISPLAY_PATH,
   FONT_SIZE_PATH,
   KNOWN_LANGUAGES_PATH,
   MAX_FONT_SIZE,
@@ -46,6 +49,11 @@ import { isLanguageCode } from "./translate";
 
 /** What the plugin reads out of its own config, with defaults applied. */
 export interface SyncedLyricsConfig {
+  /**
+   * Where the lyrics are shown: inside YouTube's lyrics tab (`tab`), in the
+   * fixed box over the page (`page`), or in the overlay panel (`window`).
+   */
+  readonly display: (typeof DISPLAY_MODES)[number];
   /** Lyric line size in the panel, in CSS pixels. */
   readonly fontSize: number;
   readonly knownLanguages: readonly string[];
@@ -109,6 +117,7 @@ export const parseKnownLanguages = (value: unknown): readonly string[] => {
  * schema with `targetLang`, `knownLanguages` and `provider` filled in.
  */
 export const configSchema = z.object({
+  [DISPLAY_PATH]: z.enum(DISPLAY_MODES).default(DEFAULT_DISPLAY),
   [FONT_SIZE_PATH]: z
     .number()
     .int()
@@ -146,6 +155,7 @@ export interface ConfigReader {
  * is normalised rather than rejected: a junk entry only loses that entry.
  */
 export const readConfig = (ctx: ConfigReader): SyncedLyricsConfig => {
+  const display = ctx.get<unknown>(DISPLAY_PATH);
   const fontSize = ctx.get<unknown>(FONT_SIZE_PATH);
   const knownLanguages = ctx.get<unknown>(KNOWN_LANGUAGES_PATH);
   const provider = ctx.get<unknown>(PROVIDER_PATH);
@@ -153,6 +163,7 @@ export const readConfig = (ctx: ConfigReader): SyncedLyricsConfig => {
   const targetLang = ctx.get<unknown>(TARGET_LANG_PATH);
 
   return {
+    display: DISPLAY_MODES.find((mode) => mode === display) ?? DEFAULT_DISPLAY,
     fontSize: isFontSize(fontSize) ? fontSize : DEFAULT_FONT_SIZE,
     knownLanguages: parseKnownLanguages(knownLanguages),
     provider: PROVIDERS.find((id) => id === provider) ?? DEFAULT_PROVIDER,

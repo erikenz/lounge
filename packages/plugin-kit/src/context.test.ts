@@ -44,7 +44,7 @@ const codeOf = (run: () => void): string | undefined => {
 
 const setup = async (
   definition: Omit<PluginDefinition, "name"> & { name?: string },
-  seams: Pick<PluginContextDeps, "requests" | "transport"> = {}
+  seams: Pick<PluginContextDeps, "notify" | "requests" | "transport"> = {}
 ) => {
   const temp = await createTempConfigStore();
   stores.push(temp);
@@ -143,8 +143,10 @@ describe("plugin context seams", () => {
 
     expect(ctx.transport).toBeUndefined();
     expect(ctx.requests).toBeUndefined();
+    expect(ctx.notify).toBeUndefined();
     expect("transport" in ctx).toBe(false);
     expect("requests" in ctx).toBe(false);
+    expect("notify" in ctx).toBe(false);
   });
 
   it("forwards the transport seam unchanged", async () => {
@@ -166,6 +168,17 @@ describe("plugin context seams", () => {
 
     expect(ctx.requests).toBe(requests);
     expect(requests.block).toHaveBeenCalledWith("*://*.youtube.com/pagead/*");
+    expect(ctx.transport).toBeUndefined();
+  });
+
+  it("forwards the notification seam unchanged", async () => {
+    const notify = { show: vi.fn() };
+    const { ctx } = await setup({ id: "demo" }, { notify });
+
+    ctx.notify?.show("Track", "Channel");
+
+    expect(ctx.notify).toBe(notify);
+    expect(notify.show).toHaveBeenCalledWith("Track", "Channel");
     expect(ctx.transport).toBeUndefined();
   });
 });

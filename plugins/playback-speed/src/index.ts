@@ -8,12 +8,15 @@
  * start and a start whose rate already matches sends nothing at all.
  */
 import type {
+  PanelCommandHandler,
   PluginContext,
   PluginDefinition,
   PluginDisposer,
 } from "@lounge/plugin-kit";
+import { PluginKitError } from "@lounge/plugin-kit";
 import { z } from "zod";
 
+import { handlePanelCommand as applyPanelCommand } from "./commands";
 import { renderSpeedPanelHtml } from "./panel";
 import {
   APPLIED_RATE_PATH,
@@ -31,6 +34,13 @@ const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 130;
 /** Bottom of the bottom-left stack, under the two volume panels. */
 const DEFAULT_POSITION = { x: 60, y: 900 } as const;
+/**
+ * Whether the panel opens on enable. Off by default: an always-on-top panel that
+ * appears on every launch covers the page the app exists to show.
+ */
+const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
+/** Panel command that opens this plugin's own panel. */
+export const OPEN_PANEL_ACTION = "open-panel";
 /** Two rates closer than this are the same rate: the wire carries doubles. */
 const RATE_EPSILON = 0.001;
 
@@ -82,24 +92,63 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
   });
 };
 
+/** A duplicate-overlay rejection: the panel is already on screen. */
+const isAlreadyOpen = (error: unknown): boolean =>
+  error instanceof PluginKitError && error.code === "duplicate-overlay";
+
+/**
+ * Opens the panel window — the one place this plugin creates one.
+ *
+ * A second request while the panel is already open is not an error: the overlay
+ * service refuses a duplicate window for the same name, which is the answer (the
+ * panel the caller wanted is on screen), so it is swallowed here rather than
+ * turning a menu click into a crash.
+ */
+const openPanel = (ctx: PluginContext): void => {
+  try {
+    ctx.overlay("panel", {
+      defaultPosition: DEFAULT_POSITION,
+      height: PANEL_HEIGHT,
+      html: renderSpeedPanelHtml({
+        applied: readAppliedRate(ctx),
+        defaultRate: readDefaultRate(ctx),
+        playbackAvailable: ctx.playback !== undefined,
+      }),
+      width: PANEL_WIDTH,
+    });
+  } catch (error) {
+    if (!isAlreadyOpen(error)) {
+      throw error;
+    }
+  }
+};
+
+/** Startup: only a user who asked for the panel gets it. */
 const overlay = (ctx: PluginContext): Promise<void> => {
-  ctx.overlay("panel", {
-    defaultPosition: DEFAULT_POSITION,
-    height: PANEL_HEIGHT,
-    html: renderSpeedPanelHtml({
-      applied: readAppliedRate(ctx),
-      defaultRate: readDefaultRate(ctx),
-      playbackAvailable: ctx.playback !== undefined,
-    }),
-    width: PANEL_WIDTH,
-  });
+  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+    openPanel(ctx);
+  }
   return Promise.resolve();
+};
+
+/**
+ * The panel's commands, plus the one action that needs the window itself.
+ * `open-panel` is handled here because opening the window is this module's
+ * concern; every other action belongs to the panel's own write path.
+ */
+const handlePanelCommand: PanelCommandHandler = (ctx, action, value) => {
+  if (action === OPEN_PANEL_ACTION) {
+    openPanel(ctx);
+    return;
+  }
+  applyPanelCommand(ctx, action, value);
 };
 
 const plugin: PluginDefinition = {
   component,
   config: {
     schema: z.object({
+      [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       [APPLIED_RATE_PATH]: z.number().min(MIN_RATE).max(MAX_RATE).optional(),
       [DEFAULT_RATE_PATH]: z
         .number()
@@ -111,6 +160,7 @@ const plugin: PluginDefinition = {
   description: "Sets playback speed from presets and on every track start.",
   id: "playback-speed",
   name: "Playback speed",
+  openPanel,
   overlay,
   settings: {
     fields: [
@@ -122,11 +172,17 @@ const plugin: PluginDefinition = {
         step: RATE_STEP,
         type: "number",
       },
+      {
+        key: AUTO_OPEN_PANEL_PATH,
+        label: "Open control panel automatically",
+        type: "boolean",
+      },
     ],
   },
 };
 
 export default plugin;
 
-// The panel's only action: the app hands one panel command to this handler.
-export { handlePanelCommand, SET_SPEED_ACTION } from "./commands";
+// The panel's actions: the app hands one panel command to this handler.
+export { SET_SPEED_ACTION } from "./commands";
+export { handlePanelCommand };

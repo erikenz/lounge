@@ -42,6 +42,24 @@ Keys with Ctrl, Alt or Meta held are never touched — `Ctrl+J`, `Alt+Left` and 
 
 Text fields, `textarea` and `select` are only ever focused: clicking into a field is not the action the user asked for, and it is the same split Vimium makes. A label whose element left the document mid-hint-mode (the page re-rendered a row) is a no-op rather than an error.
 
+## Key ownership
+
+A key the engine handles is **swallowed**, not just observed: the listener runs in the capture phase on `window` and calls `preventDefault`, `stopPropagation` and `stopImmediatePropagation`. Nothing downstream — document, body, the focused element, bubble or capture, including a page listener bound to `window` in the same phase — ever sees it. That is the whole point of a vim layer on a site that binds the same keys itself.
+
+YouTube and YouTube Music bind several of the vim defaults. Each is swallowed exactly while it is bound to an action here, and passes through untouched the moment it is not:
+
+| Key        | Site binding         | Here                            |
+| ---------- | -------------------- | ------------------------------- |
+| `f`        | fullscreen           | swallowed → hint mode           |
+| `?`        | shortcuts dialog     | swallowed → HUD toggle          |
+| `/`        | search focus         | swallowed → our search focus    |
+| `j` / `k`  | seek ±10 s           | swallowed → scroll              |
+| `l`        | seek +10 s           | **not bound** → still seeks     |
+| digits     | seek to a percentage | swallowed → count prefix        |
+| `gg` / `G` | —                    | swallowed (`g` as a prefix too) |
+
+Unmapped keys (`Space` play/pause, `m`, `c`, arrows, `Enter`), Esc outside hint mode and any key with Ctrl, Alt or Meta held stay untouched. **INSERT** swallows nothing at all — every key, Esc included, reaches the field and the page. **HINT** swallows its label characters and Esc, so a typed label cannot also fire a site shortcut (`d` both labels a marker and scrolls in NORMAL mode).
+
 ## Bounds
 
 - Hint collection uses **generic** selectors only (`a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]`, and text-ish inputs for `/`) — no site-specific selectors, no page-specific assumptions. Markers are capped at 60 and filtered to elements that are visible in the viewport.

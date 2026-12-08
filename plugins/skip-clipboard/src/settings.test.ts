@@ -13,7 +13,7 @@ import {
 import { createTestContext } from "./test-support";
 
 describe("skip-clipboard settings", () => {
-  it("describes the skip list size limit to the settings UI", () => {
+  it("describes the skip list size limit and the auto-open switch to the settings UI", () => {
     expect(describeSettings(plugin)).toEqual({
       fields: [
         {
@@ -24,13 +24,18 @@ describe("skip-clipboard settings", () => {
           step: 1,
           type: "number",
         },
+        {
+          key: "autoOpenPanel",
+          label: "Open control panel automatically",
+          type: "boolean",
+        },
       ],
     });
   });
 
-  it("defaults the cap to the historical 200", () => {
+  it("defaults the cap to the historical 200 and the panel to closed", () => {
     expect(plugin.config?.schema?.safeParse({})).toEqual({
-      data: { cap: SKIP_LIST_CAPACITY, skipped: [] },
+      data: { autoOpenPanel: false, cap: SKIP_LIST_CAPACITY, skipped: [] },
       success: true,
     });
   });

@@ -391,6 +391,11 @@ const refreshAppMenu = (): void => {
       openSettings: () => {
         void openSettingsWindow();
       },
+      openPanel: (pluginId) => {
+        // The runtime is absent only before startup finished; a click there is
+        // still a no-op rather than a crash.
+        runtime?.openPluginPanel(pluginId);
+      },
     })
   );
   Menu.setApplicationMenu(menu);
@@ -601,6 +606,13 @@ const bootstrap = async (): Promise<void> => {
       fileName: CONFIG_FILE_NAME,
     });
 
+    // Snapshot the persisted volume NOW, before the music window exists: every
+    // `volumechange` is persisted below, and YouTube's own restore is one of
+    // them, so by the time the plugin runtime is built the config value can
+    // already be the page's. This number is what the app restores on each track
+    // start (`volume-restore.ts`).
+    const storedVolume = configStore.get("volume");
+
     const videoEvents = createVideoEventBus();
     const mainWindow = createMainWindow(configStore.get("window") ?? {});
 
@@ -697,6 +709,7 @@ const bootstrap = async (): Promise<void> => {
       bridge,
       configStore,
       stateStore: core.store,
+      storedVolume,
       webRequest: mainWindow.webContents.session.webRequest,
     });
     pluginRuntime = runtime;

@@ -1,0 +1,30 @@
+{
+  "name": "@lounge/plugin-notifications",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lounge plugin: desktop toast on every track change",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "echo '@lounge/plugin-notifications is consumed as TypeScript source (Bundler resolution); no build output.'"
+  },
+  "dependencies": {
+    "@lounge/core": "workspace:*",
+    "@lounge/plugin-kit": "workspace:*",
+    "@lounge/store": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
+  }
+}

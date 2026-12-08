@@ -221,6 +221,9 @@ importers:
       '@lounge/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
+      '@lounge/plugin-notifications':
+        specifier: workspace:*
+        version: link:../../plugins/notifications
       '@lounge/plugin-picture-in-picture':
         specifier: workspace:*
         version: link:../../plugins/picture-in-picture
@@ -236,6 +239,9 @@ importers:
       '@lounge/plugin-skip-clipboard':
         specifier: workspace:*
         version: link:../../plugins/skip-clipboard
+      '@lounge/plugin-sleep-timer':
+        specifier: workspace:*
+        version: link:../../plugins/sleep-timer
       '@lounge/plugin-synced-lyrics':
         specifier: workspace:*
         version: link:../../plugins/synced-lyrics
@@ -359,6 +365,25 @@ importers:
         specifier: ^24.19.4
         version: 24.19.4
 
+  plugins/notifications:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
   plugins/picture-in-picture:
     dependencies:
       '@lounge/core':
@@ -436,6 +461,25 @@ importers:
         version: 24.19.4
 
   plugins/skip-clipboard:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
+  plugins/sleep-timer:
     dependencies:
       '@lounge/core':
         specifier: workspace:*

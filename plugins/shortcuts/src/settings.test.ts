@@ -11,7 +11,7 @@ import plugin from "./index";
 import { createTestContext } from "./test-support";
 
 describe("shortcuts definition", () => {
-  it("publishes the contract id and the three binding fields", () => {
+  it("publishes the contract id and defaults every binding to the platform media key", () => {
     expect(plugin.id).toBe("shortcuts");
     expect(plugin.name.length).toBeGreaterThan(0);
     expect(describeSettings(plugin)).toEqual({
@@ -19,13 +19,19 @@ describe("shortcuts definition", () => {
         { key: "playPause", label: "Play/Pause key", type: "string" },
         { key: "next", label: "Next track key", type: "string" },
         { key: "previous", label: "Previous track key", type: "string" },
+        {
+          key: "autoOpenPanel",
+          label: "Open control panel automatically",
+          type: "boolean",
+        },
       ],
     });
   });
 
-  it("defaults every binding to the platform media key", () => {
+  it("defaults every binding to the platform media key and the panel closed", () => {
     expect(plugin.config?.schema?.safeParse({})).toEqual({
       data: {
+        autoOpenPanel: false,
         next: DEFAULT_NEXT,
         playPause: DEFAULT_PLAY_PAUSE,
         previous: DEFAULT_PREVIOUS,

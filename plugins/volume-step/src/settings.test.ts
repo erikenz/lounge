@@ -6,7 +6,7 @@ import { MAX_STEP, MIN_STEP, stepVolume, writeVolume } from "./step";
 import { createTestContext } from "./test-support";
 
 describe("volume-step settings", () => {
-  it("describes the button step to the settings UI", () => {
+  it("describes the button step and the auto-open switch to the settings UI", () => {
     expect(describeSettings(plugin)).toEqual({
       fields: [
         {
@@ -16,6 +16,11 @@ describe("volume-step settings", () => {
           min: MIN_STEP,
           step: MIN_STEP,
           type: "number",
+        },
+        {
+          key: "autoOpenPanel",
+          label: "Open control panel automatically",
+          type: "boolean",
         },
       ],
     });
@@ -31,6 +36,7 @@ describe("volume-step settings", () => {
   it("bakes the configured step into the panel when it opens", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
+    ctx.set("autoOpenPanel", true);
     ctx.set("step", 0.2);
     await plugin.overlay?.(ctx);
 

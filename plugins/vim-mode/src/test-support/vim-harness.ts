@@ -109,7 +109,7 @@ export interface VimHarness {
   ) => void;
   /** Focuses an element the way a click would (fires `focusin`). */
   readonly focus: (element: FakeElement) => void;
-  /** Presses one key through the capture-phase listener. */
+  /** Presses one key through the capture-phase listener; returns whether it was consumed. */
   readonly press: (key: string, modifiers?: FakeKeyModifiers) => boolean;
   /** Dispatches the window `blur` event. */
   readonly blurWindow: () => void;
@@ -119,6 +119,10 @@ export interface VimHarness {
   readonly markers: () => readonly FakeElement[];
   /** Whether the install guard is set on the page window. */
   readonly installed: () => boolean;
+  /** Registers a page-side keydown handler on `document`, as the site does. */
+  readonly onPageKeydown: (listener: (key: string) => void) => void;
+  /** Every key a page-side `document` keydown handler saw, in order. */
+  readonly pageKeys: () => readonly string[];
   /** Re-runs the install script in the same page, to prove idempotence. */
   readonly runAgain: () => void;
   /** Runs the teardown the engine registered. */
@@ -130,6 +134,9 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
   const listeners = new Map<string, ((event: FakeEvent) => void)[]>();
   const candidates = new Map<string, readonly FakeElement[]>();
   const windowListeners = new Map<string, ((event: FakeEvent) => void)[]>();
+  /** Bystander handlers the page registers on `document` (bubble phase). */
+  const pageListeners = new Map<string, ((event: FakeEvent) => void)[]>();
+  const pageKeys: string[] = [];
   const created: FakeElement[] = [];
 
   const state: { activeElement: FakeElement | null } = { activeElement: null };
@@ -144,7 +151,13 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
     readonly metaKey?: boolean;
     readonly shiftKey?: boolean;
     readonly target?: FakeElement;
+    /** Whether a listener called `stopImmediatePropagation`. */
+    immediateStopped?: boolean;
+    /** Whether the engine called `preventDefault`. */
+    defaultPrevented?: boolean;
     readonly preventDefault?: () => void;
+    readonly stopImmediatePropagation?: () => void;
+    readonly stopPropagation?: () => void;
   }
 
   const notify = (
@@ -153,6 +166,9 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
     event: FakeEvent
   ): void => {
     for (const listener of bucket.get(type) ?? []) {
+      if (event.immediateStopped === true) {
+        return;
+      }
       listener(event);
     }
   };
@@ -345,19 +361,46 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
       ),
     installed: () => page.__loungeVimInstalled === true,
     markers: collectMarkers,
+    /** Registers a page-side keydown handler, as YouTube does, on `document`. */
+    onPageKeydown: (listener: (key: string) => void) => {
+      pageListeners.set("keydown", [
+        ...(pageListeners.get("keydown") ?? []),
+        (event) => listener(event.key ?? ""),
+      ]);
+    },
+    /** Every key a page-side `document` keydown handler saw, in order. */
+    pageKeys: () => pageKeys,
     press: (key, modifiers = {}) => {
-      let prevented = false;
-      notify(windowListeners, "keydown", {
+      const event: FakeEvent & {
+        propagationStopped: boolean;
+      } = {
         altKey: modifiers.altKey === true,
         ctrlKey: modifiers.ctrlKey === true,
+        defaultPrevented: false,
+        immediateStopped: false,
         key,
         metaKey: modifiers.metaKey === true,
         preventDefault: () => {
-          prevented = true;
+          event.defaultPrevented = true;
         },
+        propagationStopped: false,
         shiftKey: modifiers.shiftKey === true,
-      });
-      return prevented;
+        stopImmediatePropagation: () => {
+          event.immediateStopped = true;
+          event.propagationStopped = true;
+        },
+        stopPropagation: () => {
+          event.propagationStopped = true;
+        },
+      };
+      // The engine listens on `window` in the capture phase: the first node a
+      // keydown visits, so nothing downstream can see a stopped key.
+      notify(windowListeners, "keydown", event);
+      if (!event.propagationStopped) {
+        pageKeys.push(key);
+        notify(pageListeners, "keydown", event);
+      }
+      return event.defaultPrevented === true;
     },
     scrollCalls: () => scrollCalls,
     runAgain: () => {

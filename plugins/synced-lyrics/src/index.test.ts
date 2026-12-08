@@ -1,6 +1,6 @@
 import type { OverlayOptions, PluginContext } from "@lounge/plugin-kit";
 import { describeSettings } from "@lounge/plugin-kit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import plugin from "./index";
 
@@ -54,6 +54,16 @@ describe("synced-lyrics definition", () => {
 
     expect(descriptor?.fields).toEqual([
       {
+        key: "display",
+        label: "Lyrics display",
+        options: [
+          { label: "In lyrics tab", value: "tab" },
+          { label: "Fixed overlay", value: "page" },
+          { label: "Floating window", value: "window" },
+        ],
+        type: "select",
+      },
+      {
         key: "provider",
         label: "Lyrics provider",
         options: [{ label: "LRCLIB (lrclib.net)", value: "lrclib" }],
@@ -102,12 +112,23 @@ describe("synced-lyrics definition", () => {
 });
 
 describe("synced-lyrics overlay", () => {
-  it("opens one 360x420 panel with translation off by default", async () => {
+  it("opens no window at all in the default in-page display", async () => {
     const { ctx, overlays } = createContext();
 
     await plugin.overlay?.(ctx);
 
+    // The layer lives in the music page; a floating panel on top of the
+    // interface the user is watching is exactly what `page` replaced.
+    expect(overlays).toHaveLength(0);
+  });
+
+  it("opens one 360x420 panel with translation off when asked for a window", async () => {
+    const { ctx, overlays } = createContext({ display: "window" });
+
+    await plugin.overlay?.(ctx);
+
     expect(overlays).toHaveLength(1);
+    expect(overlays[0]?.options.html).toContain('"display":"window"');
     const [overlay] = overlays;
     expect(overlay?.name).toBe("panel");
     expect(overlay?.options.width).toBe(PANEL_WIDTH);
@@ -118,6 +139,7 @@ describe("synced-lyrics overlay", () => {
 
   it("bakes a configured translation into the panel it opens", async () => {
     const { ctx, overlays } = createContext({
+      display: "window",
       targetLang: "de",
       translate: true,
     });
@@ -130,6 +152,7 @@ describe("synced-lyrics overlay", () => {
 
   it("bakes the settings string of known languages as the stored array", async () => {
     const { ctx, overlays } = createContext({
+      display: "window",
       knownLanguages: "en, es, DE",
       translate: true,
     });
@@ -142,10 +165,160 @@ describe("synced-lyrics overlay", () => {
   });
 
   it("bakes the lyric font size into the panel it opens", async () => {
-    const { ctx, overlays } = createContext({ fontSize: 24 });
+    const { ctx, overlays } = createContext({
+      display: "window",
+      fontSize: 24,
+    });
 
     await plugin.overlay?.(ctx);
 
     expect(overlays[0]?.options.html).toContain('"fontSize":24');
+  });
+});
+
+/**
+ * A context for the component: a mutable config, one recorded overlay and one
+ * recording page seam. The store is empty on purpose — the component's lyric
+ * lookup is not what these tests are about, and a trackless snapshot is a state
+ * it already handles.
+ */
+interface ComponentContext {
+  readonly closed: () => number;
+  readonly config: Record<string, unknown>;
+  readonly ctx: PluginContext;
+  readonly injections: readonly string[];
+  readonly overlays: readonly RecordedOverlay[];
+  readonly tick: () => void;
+}
+
+const createComponentContext = (
+  stored: Record<string, unknown> = {}
+): ComponentContext => {
+  const overlays: RecordedOverlay[] = [];
+  const injections: string[] = [];
+  const config: Record<string, unknown> = { ...stored };
+  let closes = 0;
+
+  const ctx = {
+    get: <T = unknown>(path: string): T | undefined =>
+      config[path] as T | undefined,
+    inject: {
+      page: (script: string) => {
+        injections.push(script);
+        return Promise.resolve();
+      },
+    },
+    overlay: (name: string, options: OverlayOptions) => {
+      overlays.push({ name, options });
+      return {
+        close: () => {
+          closes += 1;
+        },
+        focus: () => null,
+        name,
+      };
+    },
+    set: (path: string, value: unknown) => {
+      config[path] = value;
+    },
+    stateStore: {
+      get: () => ({
+        lyrics: null,
+        playback: { duration: 0 },
+        track: null,
+      }),
+      subscribe: () => () => null,
+    },
+  };
+
+  // SAFETY: a partial context on purpose — the surfaces above are the only ones
+  // this plugin reads, and each is a real implementation.
+  return {
+    closed: () => closes,
+    config,
+    ctx: ctx as unknown as PluginContext,
+    injections,
+    overlays,
+    tick: () => {
+      vi.advanceTimersByTime(1000);
+    },
+  };
+};
+
+describe("synced-lyrics display changes while it runs", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("installs the in-page layer for the lyrics tab and opens no window", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+
+    const dispose = plugin.component?.(harness.ctx);
+
+    expect(harness.injections).toHaveLength(1);
+    expect(harness.injections[0]).toContain('"mode":"tab"');
+    expect(harness.overlays).toHaveLength(0);
+    dispose?.();
+  });
+
+  it("moves to the floating window when the display changes to it", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+
+    // What the picker's pop-out button does from the page: one config write.
+    harness.config.display = "window";
+    harness.tick();
+
+    expect(harness.overlays).toHaveLength(1);
+    expect(harness.overlays[0]?.name).toBe("panel");
+    // The layer is torn down, and the seam is left holding the uninstaller.
+    const [last = ""] = harness.injections.slice(-1);
+    expect(last).toContain("__loungeLyricsTeardown");
+    dispose?.();
+  });
+
+  it("comes back to the page, and closes the panel, when the display leaves it", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+
+    harness.config.display = "window";
+    harness.tick();
+    harness.config.display = "tab";
+    harness.tick();
+
+    expect(harness.closed()).toBe(1);
+    // install, teardown, install again: the layer is rebuilt, not resurrected.
+    expect(harness.injections).toHaveLength(3);
+    expect(harness.injections[2]).toContain('"mode":"tab"');
+    dispose?.();
+  });
+
+  it("opens nothing at start-up for display=window, which the overlay hook owns", async () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "window" });
+
+    const dispose = plugin.component?.(harness.ctx);
+    harness.tick();
+    await plugin.overlay?.(harness.ctx);
+
+    // One window, opened once: the component does not race the startup path.
+    expect(harness.overlays).toHaveLength(1);
+    expect(harness.injections).toHaveLength(0);
+    dispose?.();
+  });
+
+  it("stops watching once it is disposed", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+
+    dispose?.();
+    harness.config.display = "window";
+    harness.tick();
+
+    expect(harness.overlays).toHaveLength(0);
   });
 });

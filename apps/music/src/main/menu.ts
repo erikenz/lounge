@@ -24,6 +24,15 @@ export interface AppMenuInput {
   readonly dispatch: (command: SettingsCommand) => Promise<void>;
   /** Opens (or focuses) the settings window. */
   readonly openSettings: () => void;
+  /**
+   * Opens one plugin's panel window on demand.
+   *
+   * Panels do not open at startup (their plugins' `autoOpenPanel` config is off
+   * by default), and a panel cannot open itself: `plugin-command` only travels
+   * FROM an open panel. The menu is therefore the one entry point that does not
+   * need a panel to exist first.
+   */
+  readonly openPanel: (pluginId: string) => void;
 }
 
 const pluginMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] =>
@@ -55,6 +64,25 @@ const pluginMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] =>
     };
   });
 
+/**
+ * One "Open … panel" entry per plugin that owns a panel.
+ *
+ * The owner test is `openPanel`, not `overlay`: a plugin whose `overlay` is
+ * gated (or absent) still owns a panel window, while one with no opener cannot
+ * be opened from here at all — and a menu entry that does nothing is worse than
+ * no entry.
+ */
+const panelMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] =>
+  input.definitions
+    .filter((definition) => definition.openPanel !== undefined)
+    .map((definition) => ({
+      id: `plugin-panel-${definition.id}`,
+      label: `Open ${definition.name} panel`,
+      click: (): void => {
+        input.openPanel(definition.id);
+      },
+    }));
+
 /** The plain-data template; `Menu.buildFromTemplate` turns this into the menu. */
 export const buildAppMenuTemplate = (
   input: AppMenuInput
@@ -77,6 +105,8 @@ export const buildAppMenuTemplate = (
     label: "&Plugins",
     submenu: [
       ...pluginMenuItems(input),
+      { type: "separator" },
+      ...panelMenuItems(input),
       { type: "separator" },
       {
         label: "Manage in settings…",

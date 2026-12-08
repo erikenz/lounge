@@ -395,6 +395,136 @@ describe("vim engine: modified keys", () => {
   });
 });
 
+const noopKey = (): void => {
+  // The page's handler only has to exist: the harness records what reaches it.
+};
+
+/**
+ * A page with a site-side keydown handler, as YouTube installs one.
+ *
+ * The handler runs in the bubble phase on `document`, after the engine's
+ * capture-phase listener on `window` — so it sees exactly the keys the engine
+ * did not swallow.
+ */
+const pageWithSiteHandler = () => {
+  const page = runVimEngine({ scrollHeight: 2000 });
+  page.onPageKeydown(noopKey);
+  return page;
+};
+
+describe("vim engine: key swallowing", () => {
+  it("swallows f so the page's fullscreen shortcut never fires", () => {
+    const page = pageWithSiteHandler();
+    const link = page.element({
+      attributes: { href: "/watch?v=1" },
+      tagName: "a",
+    });
+    page.setCandidates(HINT_SELECTOR, [link]);
+
+    expect(page.press("f")).toBe(true);
+
+    expect(page.hud()?.textContent).toBe("HINT");
+    expect(page.markers()).toHaveLength(1);
+    expect(page.pageKeys()).toEqual([]);
+  });
+
+  it("swallows every handled normal-mode key", () => {
+    const page = pageWithSiteHandler();
+
+    for (const key of ["j", "k", "d", "u", "G", "?", "5", "0"]) {
+      expect(page.press(key)).toBe(true);
+    }
+    // The first half of `gg` is a prefix and is ours just as much as the match.
+    expect(page.press("g")).toBe(true);
+    expect(page.press("g")).toBe(true);
+
+    expect(page.pageKeys()).toEqual([]);
+  });
+
+  it("swallows / and focuses the field without a second page handler reacting", () => {
+    const page = pageWithSiteHandler();
+    const field = page.element({ tagName: "input", value: "query" });
+    page.setCandidates(SEARCH_SELECTOR, [field]);
+
+    expect(page.press("/")).toBe(true);
+
+    expect(field.focusCount).toBe(1);
+    expect(page.pageKeys()).toEqual([]);
+  });
+
+  it("leaves an unhandled key and a bare Escape to the page", () => {
+    const page = pageWithSiteHandler();
+
+    expect(page.press("x")).toBe(false);
+    expect(page.press(" ")).toBe(false);
+    expect(page.press("Escape")).toBe(false);
+
+    expect(page.pageKeys()).toEqual(["x", " ", "Escape"]);
+  });
+
+  it("leaves chords to the page, modified or not", () => {
+    const page = pageWithSiteHandler();
+
+    for (const modifiers of [
+      { ctrlKey: true },
+      { altKey: true },
+      { metaKey: true },
+    ]) {
+      expect(page.press("j", modifiers)).toBe(false);
+    }
+
+    expect(page.pageKeys()).toEqual(["j", "j", "j"]);
+    expect(page.scrollCalls()).toEqual([]);
+  });
+
+  it("swallows a typed hint label, so its page shortcut cannot also fire", () => {
+    const page = pageWithSiteHandler();
+    const targets = ["a", "s", "d"].map((_, index) =>
+      page.element({ left: 10 * index, tagName: "a" })
+    );
+    page.setCandidates(HINT_SELECTOR, targets);
+
+    page.press("f");
+    // `d` is half-page-down in NORMAL mode and a seek shortcut on YouTube.
+    expect(page.press("d")).toBe(true);
+
+    expect(targets[2]?.focusCount).toBe(1);
+    expect(page.pageKeys()).toEqual([]);
+    expect(page.scrollCalls()).toEqual([]);
+  });
+
+  it("swallows Escape in hint mode but not a modifier-only press", () => {
+    const page = pageWithSiteHandler();
+    page.setCandidates(HINT_SELECTOR, [
+      page.element({ tagName: "a" }),
+      page.element({ tagName: "a" }),
+    ]);
+
+    page.press("f");
+    expect(page.press("Shift")).toBe(false);
+    expect(page.press("Escape")).toBe(true);
+
+    expect(page.pageKeys()).toEqual(["Shift"]);
+    expect(page.markers()).toHaveLength(0);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+  });
+
+  it("swallows nothing in insert mode, so typed keys reach the field", () => {
+    const page = pageWithSiteHandler();
+    const field = page.element({ tagName: "input" });
+    page.focus(field);
+
+    for (const key of ["j", "f", "/", "?", "5", "Escape"]) {
+      expect(page.press(key)).toBe(false);
+    }
+
+    expect(page.pageKeys()).toEqual(["j", "f", "/", "?", "5", "Escape"]);
+    expect(page.scrollCalls()).toEqual([]);
+    expect(page.hud()?.textContent).toBe("NORMAL");
+    expect(field.focusCount).toBe(1);
+  });
+});
+
 describe("vim engine: HUD", () => {
   it("toggles visibility on ?", () => {
     const page = runVimEngine();

@@ -216,6 +216,28 @@ export const installVimEngine = (
     renderHud();
   };
 
+  /**
+   * Swallows one keystroke the engine owns.
+   *
+   * `preventDefault` stops the browser's own reaction to the key, and the two
+   * stop calls keep the keystroke from reaching the page at all. The listener
+   * runs in the capture phase on `window`, the first node a keydown visits, so
+   * stopping propagation there means no document, body or target listener —
+   * capture or bubble — ever sees a key vim mode consumed. That is what keeps
+   * YouTube's own shortcuts (`f` fullscreen, `j`/`l` seek, `?` shortcuts, `/`
+   * search, digits seeking to a percentage) from firing alongside ours.
+   *
+   * `stopImmediatePropagation` additionally covers a page listener registered on
+   * `window` itself in the same capture phase, which plain `stopPropagation`
+   * does not reach. Only ever called for a key the engine handles: an unhandled
+   * key is left completely untouched.
+   */
+  const swallow = (event: KeyboardEvent): void => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+  };
+
   const amountOf = (): number => {
     if (count === "") {
       return 1;
@@ -414,7 +436,13 @@ export const installVimEngine = (
     }
   };
 
-  /** INSERT mode: swallow nothing; only Esc hands control back. */
+  /**
+   * INSERT mode: swallow nothing; only Esc hands control back.
+   *
+   * Focus is in a text field, so every key — Esc included — belongs to the field
+   * and the page: typing, IME, autofill and the app's own handling all need the
+   * untouched event. The engine only observes it to track the mode.
+   */
   const handleInsertKey = (key: string): void => {
     if (key === "Escape") {
       blurActiveField();
@@ -426,23 +454,37 @@ export const installVimEngine = (
     }
   };
 
-  /** HINT mode: one character per label, Esc cancels, anything else is ignored. */
+  /**
+   * HINT mode: one character per label, Esc cancels, anything else is ignored.
+   *
+   * A label character and Esc are ours, so both are swallowed — otherwise a
+   * typed label would also reach the page (`d` would scroll and `f` would toggle
+   * fullscreen while the user is spelling a hint). Modifier-only presses and
+   * anything longer than one character fall through untouched.
+   */
   const handleHintKey = (event: KeyboardEvent, key: string): void => {
     if (key === "Escape") {
-      event.preventDefault();
+      swallow(event);
       setMode("normal");
       return;
     }
     if (key.length !== 1) {
       return;
     }
-    event.preventDefault();
+    swallow(event);
     hintBuffer += key;
     acceptHint();
     renderHud();
   };
 
-  /** Everything the engine owns once neither a field nor hint mode has the keys. */
+  /**
+   * Everything the engine owns once neither a field nor hint mode has the keys.
+   *
+   * Exactly the keys the engine consumes are swallowed: `?`, a digit of the
+   * count prefix, a mapped sequence and its prefix. Everything else — an
+   * unmapped key, Esc — passes through untouched, because it belongs to the
+   * page (YouTube's Space play/pause, arrows, `m`, `c`, its own Esc).
+   */
   const handleNormalKey = (event: KeyboardEvent, key: string): void => {
     if (key === "Escape") {
       pending = "";
@@ -452,14 +494,14 @@ export const installVimEngine = (
     }
 
     if (key === "?") {
-      event.preventDefault();
+      swallow(event);
       hudHidden = !hudHidden;
       renderHud();
       return;
     }
 
     if (key.length === 1 && key >= "0" && key <= "9") {
-      event.preventDefault();
+      swallow(event);
       count += key;
       renderHud();
       return;
@@ -475,7 +517,9 @@ export const installVimEngine = (
       return;
     }
 
-    event.preventDefault();
+    // A prefix (`g` of `gg`) is ours too: swallowing it is what stops the page
+    // reacting to the first half of a sequence we are still collecting.
+    swallow(event);
     if (match.kind === "prefix") {
       return;
     }

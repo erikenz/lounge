@@ -1,0 +1,555 @@
+/**
+ * A fake music page for exercising the in-page lyrics layer.
+ *
+ * `./page` ships the layer as serialised source, so the only honest test is to
+ * run that exact source against a stand-in for the document — not to re-import
+ * `./layer-runtime` and call it with a mocked DOM inside the same module graph.
+ * This harness is a hand-rolled page with exactly what the layer touches: its
+ * own node tree, `querySelector`/`querySelectorAll`, one `<video>`, a
+ * `MutationObserver`, `setInterval` and a `console`.
+ *
+ * The watch page is built the way YouTube builds it (`mountWatchPage`): a tab
+ * bar whose buttons carry `aria-selected`, and one tab content container
+ * (`#tab-renderer`) that swaps its children per tab and carries `page-type`
+ * while the LYRICS tab is the selected one. A page without that skeleton is the
+ * "no lyrics pane" case, which is what the fallback exists for.
+ *
+ * Running the script is also what proves it is self-contained: a reference to a
+ * module-scope value would throw here the way it would throw in YouTube's world.
+ * The layer reads and writes its page globals through `globalThis`, so the sandbox
+ * object itself is that global — `harness.global(name)` is what the page would
+ * show in a devtools console.
+ */
+import { Script } from "node:vm";
+
+export interface FakeClassList {
+  readonly add: (name: string) => void;
+  readonly contains: (name: string) => boolean;
+  readonly remove: (name: string) => void;
+}
+
+/** The slice of `CSSStyleDeclaration` the layer uses. */
+interface FakeStyle {
+  readonly get: (name: string) => string | undefined;
+  readonly setProperty: (name: string, value: string) => void;
+}
+
+export interface FakeNode {
+  readonly addEventListener: (type: string, handler: () => void) => void;
+  /** Attribute map: `page-type`, `aria-selected`, `aria-pressed`, `title`, … */
+  readonly attributes: Map<string, string>;
+  readonly children: FakeNode[];
+  readonly classList: FakeClassList;
+  className: string;
+  /** Visible height of a scroll container, as the layout would report it. */
+  clientHeight: number;
+  readonly dataset: Record<string, string>;
+  /** Fires every listener registered for `type`. */
+  readonly fire: (type: string) => void;
+  readonly getAttribute: (name: string) => string | null;
+  readonly hasAttribute: (name: string) => boolean;
+  id: string;
+  /** Rendered height of one row; `20` unless a test says otherwise. */
+  offsetHeight: number;
+  /** Position inside the offset parent, from the row's index and height. */
+  readonly offsetTop: number;
+  parent: FakeNode | null;
+  /** The DOM's own alias for `parent`, which the layer uses for anchoring. */
+  readonly parentElement: FakeNode | null;
+  readonly removeAttribute: (name: string) => void;
+  /** How far the scroll container is scrolled. */
+  scrollTop: number;
+  readonly style: FakeStyle;
+  readonly tagName: string;
+  textContent: string;
+  readonly append: (child: FakeNode) => void;
+  readonly remove: () => void;
+  readonly replaceChildren: () => void;
+  readonly scrollIntoView: () => void;
+  readonly setAttribute: (name: string, value: string) => void;
+}
+
+const createNode = (tagName: string): FakeNode => {
+  const classes = new Set<string>();
+  const children: FakeNode[] = [];
+  const properties = new Map<string, string>();
+  const attributes = new Map<string, string>();
+  const listeners = new Map<string, (() => void)[]>();
+
+  const node: FakeNode = {
+    addEventListener: (type, handler) => {
+      listeners.set(type, [...(listeners.get(type) ?? []), handler]);
+    },
+    append: (child) => {
+      // Appending MOVES a node in the DOM; a fake that left it in its old parent
+      // would let a double-anchored layer look like two nodes.
+      const previous = child.parent;
+      if (previous !== null && previous !== node) {
+        const index = previous.children.indexOf(child);
+        if (index !== -1) {
+          previous.children.splice(index, 1);
+        }
+      }
+      children.push(child);
+      child.parent = node;
+    },
+    attributes,
+    children,
+    classList: {
+      add: (name) => {
+        classes.add(name);
+        node.className = [...classes].join(" ");
+      },
+      contains: (name) => classes.has(name),
+      remove: (name) => {
+        classes.delete(name);
+        node.className = [...classes].join(" ");
+      },
+    },
+    clientHeight: 60,
+    // `className` is defined below as an accessor over `classes`; the empty
+    // string here is only what TypeScript reads before `defineProperty` runs.
+    className: "",
+    dataset: {},
+    fire: (type) => {
+      for (const handler of listeners.get(type) ?? []) {
+        handler();
+      }
+    },
+    getAttribute: (name) => attributes.get(name) ?? null,
+    hasAttribute: (name) => attributes.has(name),
+    id: "",
+    offsetHeight: 20,
+    get offsetTop() {
+      const { parent } = node;
+      if (parent === null) {
+        return 0;
+      }
+      return (
+        parent.children.indexOf(node) * node.offsetHeight + parent.offsetTop
+      );
+    },
+    parent: null,
+    get parentElement() {
+      return node.parent;
+    },
+    remove: () => {
+      const { parent } = node;
+      if (parent === null) {
+        return;
+      }
+      const index = parent.children.indexOf(node);
+      if (index !== -1) {
+        parent.children.splice(index, 1);
+      }
+      node.parent = null;
+    },
+    removeAttribute: (name) => {
+      attributes.delete(name);
+    },
+    replaceChildren: () => {
+      // The DOM detaches them: a removed node's `parentElement` is `null`.
+      for (const child of children) {
+        child.parent = null;
+      }
+      children.length = 0;
+    },
+    scrollIntoView: () => null,
+    scrollTop: 0,
+    setAttribute: (name, value) => {
+      attributes.set(name, value);
+    },
+    style: {
+      get: (name) => properties.get(name),
+      setProperty: (name, value) => {
+        properties.set(name, value);
+      },
+    },
+    tagName,
+    textContent: "",
+  };
+
+  // `className` and `classList` are two views of one set, the way they are in
+  // the DOM: the layer assigns `className` wholesale for its own nodes.
+  let currentClass = "";
+  Object.defineProperty(node, "className", {
+    configurable: true,
+    get: () => currentClass,
+    set: (value: string) => {
+      currentClass = value;
+      classes.clear();
+      for (const name of value.split(/\s+/u)) {
+        if (name !== "") {
+          classes.add(name);
+        }
+      }
+    },
+  });
+
+  return node;
+};
+
+/** Every node under `root`, depth first. */
+const descendants = (root: FakeNode): FakeNode[] => {
+  const found: FakeNode[] = [];
+  for (const child of root.children) {
+    found.push(child, ...descendants(child));
+  }
+  return found;
+};
+
+/** One named descendant of a node, or `null` when it is not there. */
+const findIn = (root: FakeNode | null, className: string): FakeNode | null => {
+  if (root === null) {
+    return null;
+  }
+  return descendants(root).find((node) => node.className === className) ?? null;
+};
+
+/** The text of one named child block, or `null` when the row lacks it. */
+const childText = (row: FakeNode, className: string): string | null => {
+  const child = row.children.find((node) => node.className === className);
+  return child === undefined ? null : child.textContent;
+};
+
+/**
+ * The subset of CSS selector syntax the layer uses: `#id`, `.class`, one tag
+ * name. Anything else is unsupported on purpose — a new selector shape in the
+ * layer should make a test fail here rather than silently match nothing.
+ */
+const matches = (node: FakeNode, selector: string): boolean => {
+  if (selector.startsWith("#")) {
+    return node.id === selector.slice(1);
+  }
+  if (selector.startsWith(".")) {
+    return node.classList.contains(selector.slice(1));
+  }
+  return node.tagName.toLowerCase() === selector.toLowerCase();
+};
+
+/** A `<video>` the test drives: the one element the layer is allowed to read. */
+export interface FakeVideo extends FakeNode {
+  currentTime: number;
+}
+
+export interface LayerHarnessOptions {
+  /** The video's playhead when the script runs; default `0`. */
+  readonly currentTime?: number;
+  /**
+   * Whether to build YouTube's watch page around the video. Default `true`: a
+   * page without it is the "no lyrics pane" case, tested explicitly.
+   */
+  readonly watchPage?: boolean;
+}
+
+/** The `page-type` YouTube puts on the container showing the lyrics tab. */
+export const LYRICS_PAGE_TYPE_ATTRIBUTE = "MUSIC_PAGE_TYPE_TRACK_LYRICS";
+
+export interface LayerHarness {
+  /** The layer's root node, or `null` when it is not in the page. */
+  readonly layer: () => FakeNode | null;
+  /** The tab content container the layer anchors into. */
+  readonly pane: () => FakeNode | null;
+  /** Fires the click listeners of the button carrying `className`. */
+  readonly click: (className: string) => void;
+  /** Every `.line` row, in render order. */
+  readonly rows: () => readonly FakeNode[];
+  /** The lyric text of each row: what the listener reads first. */
+  readonly lyricsTexts: () => readonly string[];
+  /** The translation under each row, `null` where there is none. */
+  readonly translationTexts: () => readonly (string | null)[];
+  /** The index of the highlighted row, or `-1`. */
+  readonly activeIndex: () => number;
+  /** How far the layer scrolled its own list, in fake pixels. */
+  readonly listScrollTop: () => number;
+  /** A CSS custom property set on the scrollable list. */
+  readonly listStyle: (name: string) => string | undefined;
+  /** The header and status text the layer renders. */
+  readonly texts: () => {
+    readonly status: string;
+    readonly subtitle: string;
+    readonly title: string;
+  };
+  /** The `<style>` node the layer owns, or `null` after teardown. */
+  readonly style: () => FakeNode | null;
+  /** The text of that style node: the rules the layer is applying right now. */
+  readonly styleText: () => string;
+  /** The root's class list, which says which surface it is drawing. */
+  readonly rootClass: () => string;
+  /** The inline `display` the root carries, `undefined` when it sets none. */
+  readonly rootDisplay: () => string | undefined;
+  /** Every `console.warn` the page saw, in order. */
+  readonly warnings: () => readonly string[];
+  /** Moves the playhead and runs one clock tick. */
+  readonly advanceTo: (seconds: number) => void;
+  /** Runs one clock tick without moving the playhead. */
+  readonly frame: () => void;
+  /** Whether the layer still has a clock of its own (it does not after teardown). */
+  readonly clockRunning: () => boolean;
+  /** Emulates the page removing the layer's node (a re-render, a navigation). */
+  readonly removeLayer: () => void;
+  /** Emulates YouTube replacing the tab container's children on a track change. */
+  readonly replacePaneChildren: () => void;
+  /** Emulates YouTube dropping the tab container entirely (a restructure). */
+  readonly removePane: () => void;
+  /** Sets (or, with `null`, clears) the pane's `page-type`. */
+  readonly setPaneType: (value: string | null) => void;
+  /** Selects the tab whose label is `label`, deselecting the others. */
+  readonly selectTab: (label: string) => void;
+  /** The bridge the page exposes as `window.lounge`, when a test installs one. */
+  readonly setBridge: (
+    invoke: (channel: string, payload: unknown) => unknown
+  ) => void;
+  /** What one page global holds, read from outside the sandbox. */
+  readonly global: (name: string) => unknown;
+  /** Runs another serialised program in the same page, as a re-enable would. */
+  readonly inject: (program: string) => void;
+  /** Writes one page global the way another injection would. */
+  readonly writeGlobal: (name: string, value: unknown) => void;
+  /** Fires the observer the way a real child-list mutation would. */
+  readonly mutate: () => void;
+  /** Runs the teardown program the plugin injects on disable. */
+  readonly teardown: () => void;
+}
+
+/**
+ * Builds YouTube's watch page skeleton: the tab bar and the content container.
+ *
+ * Only the parts the layer reads are here — the tab labels, their
+ * `aria-selected`, the container's `page-type`, and two children it should step
+ * aside from (the queue and the lyrics shelf).
+ */
+const buildWatchPage = (
+  body: FakeNode
+): { pane: FakeNode; shelf: FakeNode; tabs: Map<string, FakeNode> } => {
+  const sidePanel = createNode("div");
+  sidePanel.id = "side-panel";
+  const tabsContent = createNode("div");
+  tabsContent.id = "tabsContent";
+  const tabs = new Map<string, FakeNode>();
+  for (const label of ["Up next", "Lyrics", "Comments", "Related"]) {
+    const tab = createNode("tp-yt-paper-tab");
+    tab.className = "tab-header";
+    tab.textContent = label;
+    tab.setAttribute("aria-selected", label === "Lyrics" ? "true" : "false");
+    tabsContent.append(tab);
+    tabs.set(label, tab);
+  }
+  sidePanel.append(tabsContent);
+  body.append(sidePanel);
+
+  const pane = createNode("ytmusic-tab-renderer");
+  pane.id = "tab-renderer";
+  pane.setAttribute("page-type", LYRICS_PAGE_TYPE_ATTRIBUTE);
+  const queue = createNode("div");
+  queue.className = "queue";
+  queue.textContent = "Playing from";
+  const shelf = createNode("ytmusic-section-list-renderer");
+  shelf.className = "shelf";
+  shelf.textContent = "YouTube's own lyrics";
+  pane.append(queue);
+  pane.append(shelf);
+  body.append(pane);
+
+  return { pane, shelf, tabs };
+};
+
+/**
+ * Runs one serialised page program against a fake music page.
+ *
+ * The video is always present: it is the layer's only sanctioned read, and a
+ * page without a player is a state the layer already handles by highlighting
+ * nothing.
+ */
+export const runLayerScript = (
+  program: string,
+  options: LayerHarnessOptions = {}
+): LayerHarness => {
+  const body = createNode("body");
+  const head = createNode("head");
+  const video = createNode("video") as FakeVideo;
+  video.currentTime = options.currentTime ?? 0;
+  body.append(video);
+
+  let pane: FakeNode | null = null;
+  let tabs = new Map<string, FakeNode>();
+  if (options.watchPage !== false) {
+    const skeleton = buildWatchPage(body);
+    ({ pane, tabs } = skeleton);
+  }
+
+  /** Live interval callbacks: the layer's clock, driven by the test. */
+  const timers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  /** Live observers, keyed by their callback. */
+  const observers: (() => void)[] = [];
+  const warnings: string[] = [];
+
+  const allNodes = (): FakeNode[] => [
+    ...descendants(body),
+    ...descendants(head),
+  ];
+
+  /** The node tree `querySelector` walks, in document order. */
+  const searchRoot = (): FakeNode[] => [body, ...allNodes()];
+
+  /**
+   * The `new MutationObserver(...)` stand-in: constructible like the real one,
+   * and returning the handle the layer calls `observe` / `disconnect` on.
+   */
+  // oxlint-disable-next-line prefer-arrow-callback -- a constructor must be a function, and `new` rejecting an arrow is the very error this guards.
+  const MutationObserverStub = function MutationObserverStub(
+    onMutate: () => void
+  ): { disconnect: () => null; observe: () => null } {
+    observers.push(onMutate);
+    return {
+      disconnect: () => {
+        const index = observers.indexOf(onMutate);
+        if (index !== -1) {
+          observers.splice(index, 1);
+        }
+        return null;
+      },
+      observe: () => null,
+    };
+  };
+
+  const sandbox = {
+    MutationObserver: MutationObserverStub,
+    clearInterval: (id: number) => {
+      timers.delete(id);
+    },
+    console: {
+      // The layer reports its fallback once; a test reads it back here.
+      debug: () => null,
+      error: () => null,
+      info: () => null,
+      log: () => null,
+      warn: (message: string) => {
+        warnings.push(message);
+      },
+    },
+    document: {
+      body,
+      createElement: (tagName: string) => createNode(tagName),
+      getElementById: (id: string) =>
+        allNodes().find((node) => node.id === id) ?? null,
+      head,
+      querySelector: (selector: string) =>
+        searchRoot().find((node) => matches(node, selector)) ?? null,
+      querySelectorAll: (selector: string) =>
+        searchRoot().filter((node) => matches(node, selector)),
+    },
+    setInterval: (onTick: () => void) => {
+      const id = nextTimerId;
+      nextTimerId += 1;
+      timers.set(id, onTick);
+      return id;
+    },
+  };
+
+  // Parsed first: a syntax error in the serialised program must fail here, not
+  // as a mysterious "nothing rendered" in the page.
+  new Script(program).runInNewContext(sandbox);
+
+  const list = (): FakeNode | null =>
+    findIn(layerNode(), "lounge-lyrics-lines");
+  const layerNode = (): FakeNode | null =>
+    allNodes().find((node) => node.id === "lounge-lyrics") ?? null;
+  const rows = (): readonly FakeNode[] => list()?.children ?? [];
+  /** Runs the layer's clock once, as 200ms of page time would. */
+  const tick = (): void => {
+    for (const onTick of timers.values()) {
+      onTick();
+    }
+  };
+  const styleNode = (): FakeNode | null =>
+    descendants(head).find((node) => node.id === "lounge-lyrics-style") ?? null;
+
+  return {
+    activeIndex: () =>
+      rows().findIndex((row) => row.classList.contains("active")),
+    advanceTo: (seconds) => {
+      video.currentTime = seconds;
+      tick();
+    },
+    click: (className) => {
+      const target = allNodes().find((node) =>
+        node.classList.contains(className)
+      );
+      target?.fire("click");
+    },
+    clockRunning: () => timers.size > 0,
+    frame: tick,
+    global: (name) => (sandbox as Record<string, unknown>)[name],
+    inject: (next) => {
+      new Script(next).runInNewContext(sandbox);
+    },
+    layer: layerNode,
+    listScrollTop: () => list()?.scrollTop ?? 0,
+    listStyle: (name) => list()?.style.get(name),
+    lyricsTexts: () => rows().map((row) => childText(row, "lyrics") ?? ""),
+    mutate: () => {
+      for (const onMutate of observers) {
+        onMutate();
+      }
+    },
+    pane: () => pane,
+    removeLayer: () => {
+      layerNode()?.remove();
+    },
+    removePane: () => {
+      pane?.remove();
+      pane = null;
+    },
+    replacePaneChildren: () => {
+      pane?.replaceChildren();
+    },
+    rootClass: () => layerNode()?.className ?? "",
+    rootDisplay: () => layerNode()?.style.get("display"),
+    rows,
+    selectTab: (label) => {
+      for (const [name, tab] of tabs) {
+        tab.setAttribute("aria-selected", name === label ? "true" : "false");
+      }
+      // YouTube only marks the container while the LYRICS tab is the one shown.
+      if (label === "Lyrics") {
+        pane?.setAttribute("page-type", LYRICS_PAGE_TYPE_ATTRIBUTE);
+      } else {
+        pane?.removeAttribute("page-type");
+      }
+    },
+    setBridge: (invoke) => {
+      (sandbox as Record<string, unknown>).lounge = { invoke };
+    },
+    setPaneType: (value) => {
+      if (value === null) {
+        pane?.removeAttribute("page-type");
+        return;
+      }
+      pane?.setAttribute("page-type", value);
+    },
+    style: styleNode,
+    styleText: () => styleNode()?.textContent ?? "",
+    teardown: () => {
+      const { __loungeLyricsTeardown: teardown } = sandbox as Record<
+        string,
+        unknown
+      >;
+      if (typeof teardown === "function") {
+        (teardown as () => void)();
+      }
+    },
+    texts: () => ({
+      status: findIn(layerNode(), "lounge-lyrics-status")?.textContent ?? "",
+      subtitle:
+        findIn(layerNode(), "lounge-lyrics-subtitle")?.textContent ?? "",
+      title: findIn(layerNode(), "lounge-lyrics-title")?.textContent ?? "",
+    }),
+    translationTexts: () => rows().map((row) => childText(row, "translation")),
+    warnings: () => warnings,
+    writeGlobal: (name, value) => {
+      (sandbox as Record<string, unknown>)[name] = value;
+    },
+  };
+};

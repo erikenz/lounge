@@ -61,3 +61,30 @@ export const MAX_FONT_SIZE = 28;
 
 /** Step of the settings field's number input. */
 export const FONT_SIZE_STEP = 1;
+
+/**
+ * Where the lyrics are shown.
+ *
+ * `tab` renders them INSIDE YouTube's own lyrics tab (`./page`,
+ * `./layer-runtime`), which is the tab's whole purpose: nothing else on the
+ * page is covered — the queue, the comments and the video stay as they were —
+ * and the lyrics disappear with the tab, the way YouTube's own text does.
+ *
+ * `page` keeps the older fixed layer: a translucent box floating over the right
+ * of the interface. It is what tab mode falls back to when the lyrics pane
+ * cannot be found, and it is still a choice of its own for anyone who prefers
+ * reading the lyrics beside the queue.
+ *
+ * `window` opens the OS overlay panel.
+ *
+ * `tab` is the default because both other surfaces cover something the user is
+ * looking at: the page box sits on top of YouTube's own UI, and a floating
+ * window sits on top of whatever else is on the desktop.
+ */
+export const DISPLAY_PATH = "display";
+
+/** The accepted {@link DISPLAY_PATH} values. */
+export const DISPLAY_MODES = ["tab", "page", "window"] as const;
+
+/** Default display: inside YouTube's lyrics tab, no floating box. */
+export const DEFAULT_DISPLAY = "tab";
