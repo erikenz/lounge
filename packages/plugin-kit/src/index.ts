@@ -38,6 +38,7 @@ export {
   toOverlayDataUrl,
 } from "./overlay";
 export type {
+  OverlayClosedListener,
   OverlayGeometry,
   OverlayGeometryListener,
   OverlayGeometryStore,

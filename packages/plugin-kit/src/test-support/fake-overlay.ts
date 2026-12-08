@@ -24,6 +24,11 @@ export interface FakeOverlayWindow {
   readonly emitGeometry: (geometry: Required<OverlayGeometry>) => void;
   /** Live subscribers after the kit (un)subscribed. */
   readonly geometryListeners: () => number;
+  /** Simulates the window being destroyed, as Electron's `"closed"` does —
+   *  whether the user clicked it or the kit called `close`. */
+  readonly emitClosed: () => void;
+  /** Live window-destroyed subscribers after the kit (un)subscribed. */
+  readonly closedListeners: () => number;
 }
 
 export interface FakeOverlayFactory {
@@ -44,10 +49,17 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
     const geometrySubscribers = new Set<
       (geometry: Required<OverlayGeometry>) => void
     >();
+    const closedSubscribers = new Set<() => void>();
 
     const window: OverlayWindowLike = {
       close: () => {
         closeCount += 1;
+        // Real Electron destroys the window, which is what reports `"closed"`;
+        // the fake does the same so both close paths meet the same listener.
+        for (const listener of closedSubscribers) {
+          // oxlint-disable-next-line promise/prefer-await-to-callbacks, callback-return
+          listener();
+        }
       },
       focus: () => {
         focusCount += 1;
@@ -71,6 +83,12 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
           geometrySubscribers.delete(callback);
         };
       },
+      onClosed: (listener) => {
+        closedSubscribers.add(listener);
+        return () => {
+          closedSubscribers.delete(listener);
+        };
+      },
       webContents: {
         setWindowOpenHandler: (handler) => {
           popupHandler = handler;
@@ -80,6 +98,13 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
 
     created.push({
       closeCount: () => closeCount,
+      closedListeners: () => closedSubscribers.size,
+      emitClosed: () => {
+        for (const listener of closedSubscribers) {
+          // oxlint-disable-next-line promise/prefer-await-to-callbacks, callback-return
+          listener();
+        }
+      },
       emitGeometry: (geometry) => {
         for (const callback of geometrySubscribers) {
           // oxlint-disable-next-line promise/prefer-await-to-callbacks, callback-return

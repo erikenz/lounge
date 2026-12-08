@@ -9,6 +9,9 @@ interface RecordedOverlay {
   readonly options: OverlayOptions;
 }
 
+/** Unsubscriber for a fake handle nobody watches. */
+const noop = (): void => undefined;
+
 interface TestContext {
   readonly ctx: PluginContext;
   readonly overlays: readonly RecordedOverlay[];
@@ -26,7 +29,7 @@ const createContext = (stored: Record<string, unknown> = {}): TestContext => {
       stored[path] as T | undefined,
     overlay: (name: string, options: OverlayOptions) => {
       overlays.push({ name, options });
-      return { close: () => null, focus: () => null, name };
+      return { close: () => null, focus: () => null, name, onClosed: noop };
     },
   };
   // SAFETY: this fake is a partial context on purpose — the plugin only reads
@@ -177,15 +180,18 @@ describe("synced-lyrics overlay", () => {
 });
 
 /**
- * A context for the component: a mutable config, one recorded overlay and one
- * recording page seam. The store is empty on purpose — the component's lyric
- * lookup is not what these tests are about, and a trackless snapshot is a state
- * it already handles.
+ * A context for the component: a mutable config, a fleet of recorded overlay
+ * windows and one recording page seam. The store is empty on purpose — the
+ * component's lyric lookup is not what these tests are about, and a trackless
+ * snapshot is a state it already handles.
  */
 interface ComponentContext {
   readonly closed: () => number;
   readonly config: Record<string, unknown>;
   readonly ctx: PluginContext;
+  /** Simulates the user dismissing the newest floating window. */
+  readonly closeWindow: () => void;
+  readonly focuses: () => number;
   readonly injections: readonly string[];
   readonly overlays: readonly RecordedOverlay[];
   readonly tick: () => void;
@@ -197,7 +203,10 @@ const createComponentContext = (
   const overlays: RecordedOverlay[] = [];
   const injections: string[] = [];
   const config: Record<string, unknown> = { ...stored };
+  /** One closer per window, newest last: the OS close button of that window. */
+  const windows: { listeners: Set<() => void> }[] = [];
   let closes = 0;
+  let focuses = 0;
 
   const ctx = {
     get: <T = unknown>(path: string): T | undefined =>
@@ -210,12 +219,30 @@ const createComponentContext = (
     },
     overlay: (name: string, options: OverlayOptions) => {
       overlays.push({ name, options });
+      const entry = { listeners: new Set<() => void>() };
+      windows.push(entry);
+      // The real seam destroys the window on close, so both paths meet the same
+      // listener; the fake does the same.
+      const destroy = (): void => {
+        for (const listener of entry.listeners) {
+          listener();
+        }
+      };
       return {
         close: () => {
           closes += 1;
+          destroy();
         },
-        focus: () => null,
+        focus: () => {
+          focuses += 1;
+        },
         name,
+        onClosed: (listener: () => void) => {
+          entry.listeners.add(listener);
+          return () => {
+            entry.listeners.delete(listener);
+          };
+        },
       };
     },
     set: (path: string, value: unknown) => {
@@ -235,14 +262,30 @@ const createComponentContext = (
   // this plugin reads, and each is a real implementation.
   return {
     closed: () => closes,
+    closeWindow: () => {
+      const last = windows.at(-1);
+      if (last === undefined) {
+        return;
+      }
+      for (const listener of last.listeners) {
+        listener();
+      }
+    },
     config,
     ctx: ctx as unknown as PluginContext,
+    focuses: () => focuses,
     injections,
     overlays,
     tick: () => {
       vi.advanceTimersByTime(1000);
     },
   };
+};
+
+/** What the picker's pop-out button does from the page: one config write. */
+const popOut = (harness: ComponentContext): void => {
+  harness.config.display = "window";
+  harness.tick();
 };
 
 describe("synced-lyrics display changes while it runs", () => {
@@ -308,6 +351,86 @@ describe("synced-lyrics display changes while it runs", () => {
     expect(harness.overlays).toHaveLength(1);
     expect(harness.injections).toHaveLength(0);
     dispose?.();
+  });
+
+  it("returns the lyrics to the tab when the floating window is closed", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+    popOut(harness);
+    expect(harness.overlays).toHaveLength(1);
+
+    // The window's own close button — not a config change, and no poll tick.
+    harness.closeWindow();
+
+    // Reverted on the spot: the setting and the pane have to agree again before
+    // the next ⧉ click can be made from the layer that is back on screen.
+    expect(harness.config.display).toBe("tab");
+    expect(harness.injections).toHaveLength(3);
+    const [last = ""] = harness.injections.slice(-1);
+    expect(last).toContain('"mode":"tab"');
+    dispose?.();
+  });
+
+  it("opens a fresh window on the pop-out after a close", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+
+    popOut(harness);
+    harness.closeWindow();
+    popOut(harness);
+
+    expect(harness.overlays).toHaveLength(2);
+    expect(harness.overlays[1]?.name).toBe("panel");
+    dispose?.();
+  });
+
+  it("focuses the window that is already open instead of opening a second one", async () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+    popOut(harness);
+
+    // The startup hook asking for the same panel: `ctx.overlay` would refuse a
+    // second window under one name, so the open one is raised instead.
+    await plugin.overlay?.(harness.ctx);
+
+    expect(harness.overlays).toHaveLength(1);
+    expect(harness.focuses()).toBe(1);
+    dispose?.();
+  });
+
+  it("does not undo a display the user already moved off the window", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+    popOut(harness);
+
+    harness.config.display = "page";
+    harness.tick();
+    expect(harness.closed()).toBe(1);
+
+    // A window that is already gone cannot drag the setting back to `tab`.
+    harness.closeWindow();
+    expect(harness.config.display).toBe("page");
+    const [last = ""] = harness.injections.slice(-1);
+    expect(last).toContain('"mode":"page"');
+    dispose?.();
+  });
+
+  it("does not write config for a plugin that was disabled with the window open", () => {
+    vi.useFakeTimers();
+    const harness = createComponentContext({ display: "tab" });
+    const dispose = plugin.component?.(harness.ctx);
+    popOut(harness);
+
+    dispose?.();
+    harness.closeWindow();
+
+    expect(harness.config.display).toBe("window");
+    const [last = ""] = harness.injections.slice(-1);
+    expect(last).toContain("__loungeLyricsTeardown");
   });
 
   it("stops watching once it is disposed", () => {

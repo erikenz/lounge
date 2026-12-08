@@ -158,6 +158,85 @@ describe("overlay service", () => {
   });
 });
 
+describe("overlay closed notification", () => {
+  it("frees the name and reports the close when the window is dismissed", () => {
+    const { fake, service } = createService();
+    const handle = service.create("lyrics", "panel", options);
+    let closes = 0;
+    handle.onClosed(() => {
+      closes += 1;
+      expect(service.openWindows()).toEqual([]);
+    });
+
+    fake.windows()[0]?.emitClosed();
+
+    expect(closes).toBe(1);
+    // The name is back in the pool, so the next pop-out opens a window instead
+    // of hitting `duplicate-overlay`.
+    expect(service.openWindows()).toEqual([]);
+    expect(() => service.create("lyrics", "panel", options)).not.toThrow();
+    expect(fake.windows()).toHaveLength(2);
+  });
+
+  it("reports one close whether the window or the handle closed it", () => {
+    const { fake, service } = createService();
+    const handle = service.create("lyrics", "panel", options);
+    let closes = 0;
+    handle.onClosed(() => {
+      closes += 1;
+    });
+
+    handle.close();
+    fake.windows()[0]?.emitClosed();
+    handle.close();
+
+    expect(closes).toBe(1);
+    expect(fake.windows()[0]?.closeCount()).toBe(1);
+    // Nothing is left subscribed to a window nobody will hear from again.
+    expect(fake.windows()[0]?.closedListeners()).toBe(0);
+  });
+
+  it("stops reporting to a listener that unsubscribed", () => {
+    const { fake, service } = createService();
+    const handle = service.create("lyrics", "panel", options);
+    let closes = 0;
+    const unsubscribe = handle.onClosed(() => {
+      closes += 1;
+    });
+
+    unsubscribe();
+    fake.windows()[0]?.emitClosed();
+
+    expect(closes).toBe(0);
+  });
+
+  it("notifies a listener that subscribes after the window is already gone", () => {
+    const { fake, service } = createService();
+    const handle = service.create("lyrics", "panel", options);
+    fake.windows()[0]?.emitClosed();
+
+    let closes = 0;
+    const unsubscribe = handle.onClosed(() => {
+      closes += 1;
+    });
+
+    expect(closes).toBe(1);
+    unsubscribe();
+    expect(closes).toBe(1);
+  });
+
+  it("stops watching geometry when the user closes the window", () => {
+    const { fake, geometry, service } = createGeometryService();
+    service.create("lyrics", "panel", options);
+
+    fake.windows()[0]?.emitClosed();
+
+    expect(fake.windows()[0]?.geometryListeners()).toBe(0);
+    fake.windows()[0]?.emitGeometry({ height: 1, width: 1, x: 1, y: 1 });
+    expect(geometry.writes).toEqual([]);
+  });
+});
+
 interface StoredGeometry {
   readonly x: number;
   readonly y: number;
