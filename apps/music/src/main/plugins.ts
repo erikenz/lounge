@@ -9,12 +9,11 @@
  * Registration is one list in one place: the first-party plugins, in
  * registration (dependency) order.
  *
- * The volume forwarder lives here too, because it is the seam the plugin-side
- * volume writes need: a plugin writes `state.playback.volume`, this forwards it to
- * the page's `<video>` element, and the video hook's `volumechange` echo is
- * filtered out by the last-value comparison. The app's own restore
- * (`volume-restore.ts`) writes through the same path, right after the forwarder
- * is attached.
+ * Volume lives in `volume-loop.ts`: one store subscription owns forwarding,
+ * persistence, restore and echo suppression. It is attached here because the
+ * plugin-side volume writes need its forward seam — a plugin writes
+ * `state.playback.volume`, and the loop is what delivers it to the page's
+ * `<video>` element.
  *
  * Panels talk back through this module as well: an overlay panel sends
  * `plugin-command` over the bridge, {@link dispatchPanelCommand} resolves the
@@ -81,7 +80,7 @@ import { createRequestBlocker } from "./request-block";
 import { dispatchSettingsCommand as applySettingsCommand } from "./settings-commands";
 import type { SettingsCommandTargets } from "./settings-commands";
 import { isTransportTarget, sendTransportCommand } from "./transport";
-import { attachVolumeRestore } from "./volume-restore";
+import { attachVolumeLoop } from "./volume-loop";
 
 /**
  * First-party plugin definitions, in registration (dependency) order.
@@ -104,9 +103,6 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   notifications,
   sleepTimer,
 ];
-
-/** A smaller difference is the echo of what was just forwarded. */
-const VOLUME_FORWARD_EPSILON = 0.001;
 
 /**
  * The kit owns the overlay window policy (frameless, always-on-top, transparent,
@@ -235,7 +231,7 @@ const toOverlayWindow = (options: OverlayWindowOptions): OverlayWindowLike => {
         window.showInactive();
       }
     },
-    loadURL: (url) => window.loadURL(url),
+    loadURL: async (url) => await window.loadURL(url),
     // Subscription, not control flow: the kit hands in the sink it wants and
     // gets the unsubscriber back, so the callback rule does not apply.
     // oxlint-disable-next-line prefer-await-to-callbacks
@@ -306,13 +302,6 @@ const toOverlayWindow = (options: OverlayWindowOptions): OverlayWindowLike => {
   };
 };
 
-const clampLevel = (value: number): number => {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.min(1, Math.max(0, value));
-};
-
 /**
  * Sends one `playback-command` to every live music window.
  *
@@ -335,33 +324,6 @@ export const sendPlaybackCommand = (command: PlaybackCommand): void => {
       console.warn("[lounge-music] playback command rejected", error);
     }
   }
-};
-
-const sendVolumeCommand = (value: number): void => {
-  sendPlaybackCommand({ type: "volume", value: clampLevel(value) });
-};
-
-/**
- * Forwards plugin-driven volume changes to the page's `<video>` element.
- *
- * A plugin writes `state.playback.volume`; the hook applies it, and the resulting
- * `volumechange` comes back through the core and re-publishes the same level. The
- * last forwarded value (with the 0.001 dead band) is what ends that loop. Returns
- * the unsubscribe, so the runtime's disposer can stop it.
- */
-export const attachVolumeForwarder = (
-  stateStore: LoungeStore
-): (() => void) => {
-  let lastForwarded = clampLevel(stateStore.get().playback.volume);
-
-  return stateStore.subscribe((state) => {
-    const volume = clampLevel(state.playback.volume);
-    if (Math.abs(volume - lastForwarded) < VOLUME_FORWARD_EPSILON) {
-      return;
-    }
-    lastForwarded = volume;
-    sendVolumeCommand(volume);
-  });
 };
 
 /**
@@ -713,10 +675,10 @@ export interface MusicPluginRuntimeOptions {
   /**
    * `config.volume` as it was before the music window could overwrite it.
    *
-   * Handed in rather than read here because persisting every `volumechange`
-   * means the config value at runtime-build time is usually YouTube's own
-   * restored level — see `volume-restore.ts`. `undefined` (a test host, a first
-   * launch before anything was stored) restores nothing.
+   * Read before the music window exists (in `index.ts`) so it seeds the
+   * restore target instead of a level YouTube may already have restored — see
+   * `volume-loop.ts`. `undefined` (a test host, a first launch before anything
+   * was stored) restores nothing.
    */
   readonly storedVolume?: number;
 }
@@ -790,11 +752,19 @@ export interface MusicPluginRuntime extends PluginRuntime {
 export const createMusicPluginRuntime = (
   options: MusicPluginRuntimeOptions
 ): MusicPluginRuntime => {
-  const stopVolumeForwarder = attachVolumeForwarder(options.stateStore);
-  // After the forwarder on purpose: the forwarder seeds its "already sent" level
-  // from the store, so a restore write made before it exists would never reach
-  // the page.
-  const stopVolumeRestore = attachVolumeRestore({
+  // One store subscription owns the whole volume loop: forward to the page,
+  // persist, track-start restore, echo suppression (see `volume-loop.ts`).
+  const stopVolumeLoop = attachVolumeLoop({
+    persist: (level) => {
+      try {
+        options.configStore.set("volume", level);
+      } catch (error: unknown) {
+        console.warn("[lounge-music] could not persist volume", error);
+      }
+    },
+    sendToPage: (level) => {
+      sendPlaybackCommand({ type: "volume", value: level });
+    },
     stateStore: options.stateStore,
     storedVolume: options.storedVolume,
   });
@@ -865,27 +835,30 @@ export const createMusicPluginRuntime = (
       // global accelerator must not survive its plugin even if it did not.
       shortcutsHost.release(pluginId);
     },
-    enable: (pluginId) => runtime.enable(pluginId),
+    enable: async (pluginId) => await runtime.enable(pluginId),
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
 
   return {
     ...runtime,
-    dispatchPanelCommand: (command) => applyPanelCommand(targets, command),
-    dispatchSettingsCommand: (command) =>
-      applySettingsCommand(settingsTargets, command),
-    openPluginPanel: (pluginId) => openPluginPanel(targets, pluginId),
+    dispatchPanelCommand: (command) => {
+      applyPanelCommand(targets, command);
+    },
+    dispatchSettingsCommand: async (command) =>
+      await applySettingsCommand(settingsTargets, command),
+    openPluginPanel: (pluginId) => {
+      openPluginPanel(targets, pluginId);
+    },
     pluginState: () =>
       buildPluginState({
         configStore: options.configStore,
         definitions: firstPartyPluginDefinitions,
         enabled: runtime.enabled(),
       }),
-    // The forwarder and the two seams outlive individual plugins, so they are
+    // The volume loop and the two seams outlive individual plugins, so they are
     // stopped with the runtime rather than with a plugin disposer.
     dispose: () => {
-      stopVolumeRestore();
-      stopVolumeForwarder();
+      stopVolumeLoop();
       try {
         requests?.dispose();
       } catch (error: unknown) {

@@ -569,7 +569,7 @@ const createUpdates = (store: ConfigStore): UpdateController =>
     isCheckOnStart: () =>
       store.get("updates.checkOnStart") ?? DEFAULT_CHECK_ON_START,
     onChange: onUpdateStateChange,
-    openExternal: (url) => shell.openExternal(url),
+    openExternal: async (url) => await shell.openExternal(url),
     persistCheckOnStart: (enabled) => {
       try {
         store.set("updates.checkOnStart", enabled);
@@ -830,14 +830,6 @@ const persistWindowState = (
   }
 };
 
-const persistVolume = (volume: number): void => {
-  try {
-    configStore?.set("volume", volume);
-  } catch (error: unknown) {
-    console.warn("[lounge-music] could not persist volume", error);
-  }
-};
-
 /**
  * Fixture mode reuses the core's interceptor instead of attaching a second one:
  * the interceptor supports many sinks, while a second CDP attach on the same
@@ -978,11 +970,11 @@ const bootstrap = async (): Promise<void> => {
       fileName: CONFIG_FILE_NAME,
     });
 
-    // Snapshot the persisted volume NOW, before the music window exists: every
-    // `volumechange` is persisted below, and YouTube's own restore is one of
-    // them, so by the time the plugin runtime is built the config value can
-    // already be the page's. This number is what the app restores on each track
-    // start (`volume-restore.ts`).
+    // Snapshot the persisted volume NOW, before the music window exists: the
+    // volume loop persists every level the page reports, and YouTube's own
+    // restore is one of them, so by the time the plugin runtime is built the
+    // config value can already be the page's. This number is what seeds the
+    // restore target (`volume-loop.ts`).
     const storedVolume = configStore.get("volume");
 
     const mainWindow = createMainWindow(configStore.get("window") ?? {});
@@ -1002,10 +994,10 @@ const bootstrap = async (): Promise<void> => {
       loungeChannels,
       {
         "video-event": (payload: VideoEvent) => {
+          // Volume persistence is part of the volume loop (`volume-loop.ts`):
+          // the core maps `volumechange` into a store patch, and the loop
+          // persists from there. Nothing to do here beyond publishing.
           videoEvents.publish(toCoreVideoEvent(payload));
-          if (payload.type === "volumechange" && payload.volume !== undefined) {
-            persistVolume(payload.volume);
-          }
         },
         "video-health": (payload: VideoHealth) => {
           // The core exposes no hook-health setter; the store's `update` seam is
