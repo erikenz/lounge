@@ -15,6 +15,9 @@ import {
   settingsCommandSchema,
   stateSnapshotSchema,
   transportCommandSchema,
+  updateCommandSchema,
+  updateStateSchema,
+  updateToastCommandSchema,
   videoEventSchema,
   videoHealthSchema,
 } from "../schemas";
@@ -82,6 +85,9 @@ describe("loungeChannels", () => {
       "plugin-command",
       "settings-command",
       "plugin-state",
+      "update-state",
+      "update-command",
+      "update-toast-command",
     ]);
     expect(loungeChannels["video-event"].payload).toBe(videoEventSchema);
     expect(loungeChannels["video-health"].payload).toBe(videoHealthSchema);
@@ -105,6 +111,83 @@ describe("loungeChannels", () => {
     expect(loungeChannels["settings-command"].direction).toBe("renderer->main");
     expect(loungeChannels["plugin-state"].payload).toBe(pluginStateSchema);
     expect(loungeChannels["plugin-state"].direction).toBe("main->renderer");
+    expect(loungeChannels["update-state"].payload).toBe(updateStateSchema);
+    expect(loungeChannels["update-state"].direction).toBe("main->renderer");
+    expect(loungeChannels["update-command"].payload).toBe(updateCommandSchema);
+    expect(loungeChannels["update-command"].direction).toBe("renderer->main");
+    expect(loungeChannels["update-toast-command"].payload).toBe(
+      updateToastCommandSchema
+    );
+    expect(loungeChannels["update-toast-command"].direction).toBe(
+      "renderer->main"
+    );
+  });
+});
+
+describe("update schemas", () => {
+  const ready = {
+    changelogUrl: "https://github.com/erikenz/lounge/releases/tag/v0.6.0",
+    version: "0.6.0",
+  };
+
+  it("accepts an idle and a ready state", () => {
+    expect(
+      updateStateSchema.safeParse({ checkOnStart: true, ready: null }).success
+    ).toBe(true);
+    expect(
+      updateStateSchema.safeParse({ checkOnStart: false, ready }).success
+    ).toBe(true);
+  });
+
+  it("refuses a ready state whose changelog is not a URL", () => {
+    expect(
+      updateStateSchema.safeParse({
+        checkOnStart: true,
+        ready: { ...ready, changelogUrl: "not a url" },
+      }).success
+    ).toBe(false);
+    expect(
+      updateStateSchema.safeParse({
+        checkOnStart: true,
+        ready: { ...ready, version: "" },
+      }).success
+    ).toBe(false);
+  });
+
+  it("keeps the settings toggle off every other channel", () => {
+    expect(
+      updateCommandSchema.safeParse({
+        action: "set-check-on-start",
+        value: false,
+      }).success
+    ).toBe(true);
+
+    // The page-owned actions are not accepted here: only the settings window may
+    // persist the toggle, and only the music page may install or open a link.
+    for (const command of [
+      { action: "set-check-on-start" },
+      { action: "set-check-on-start", value: "no" },
+      { action: "install" },
+      { action: "changelog" },
+      { action: "dismiss" },
+    ]) {
+      expect(updateCommandSchema.safeParse(command).success).toBe(false);
+    }
+  });
+
+  it("accepts exactly the two toast actions", () => {
+    for (const command of [{ action: "install" }, { action: "changelog" }]) {
+      expect(updateToastCommandSchema.safeParse(command).success).toBe(true);
+    }
+
+    for (const command of [
+      { action: "dismiss" },
+      { action: "set-check-on-start", value: true },
+      { action: "install", url: "https://example.com" },
+      {},
+    ]) {
+      expect(updateToastCommandSchema.safeParse(command).success).toBe(false);
+    }
   });
 });
 

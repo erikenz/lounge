@@ -22,6 +22,22 @@ export type JsonValue =
 /** Default output volume (0..1), conservative on first launch. */
 export const DEFAULT_VOLUME = 0.8;
 
+/**
+ * Whether a packaged AppImage checks GitHub Releases for a newer version.
+ *
+ * On by default: an update the user has to remember to look for is an update
+ * that does not arrive. It is a setting because a check is the app's only
+ * network request that is not the music page's own — a user on a metered
+ * connection, or one who simply does not want it, can turn it off.
+ */
+export const DEFAULT_CHECK_ON_START = true;
+
+export const updatesSchema = z.object({
+  checkOnStart: z.boolean().default(DEFAULT_CHECK_ON_START),
+});
+
+export type UpdatesConfig = z.infer<typeof updatesSchema>;
+
 export const windowStateSchema = z.object({
   x: z.number().int().optional(),
   y: z.number().int().optional(),
@@ -38,6 +54,9 @@ export const configSchema = z.object({
   window: windowStateSchema.default({}),
   volume: z.number().min(0).max(1).default(DEFAULT_VOLUME),
   plugins: pluginsSchema.default({}),
+  // Added after the file format shipped: a stored document that predates this
+  // key parses to the default, so no migration step is needed.
+  updates: updatesSchema.default({ checkOnStart: DEFAULT_CHECK_ON_START }),
 });
 
 export type LoungeConfig = z.infer<typeof configSchema>;
@@ -51,4 +70,5 @@ export const createDefaultConfig = (): LoungeConfig => ({
   window: {},
   volume: DEFAULT_VOLUME,
   plugins: {},
+  updates: { checkOnStart: DEFAULT_CHECK_ON_START },
 });

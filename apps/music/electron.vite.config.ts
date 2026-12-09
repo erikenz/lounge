@@ -11,7 +11,8 @@ import { defineConfig } from "electron-vite";
  * `LOUNGE_DEBUG_STATE=1` is set) and `src/renderer/settings/index.html` (opened
  * by Ctrl+, or `LOUNGE_SETTINGS=1`). Their output lands at
  * `out/renderer/{debug,settings}/index.html`, next to `out/main` and
- * `out/preload`.
+ * `out/preload`. The update toast is not a renderer entry: it is a DOM component
+ * the preload builds into the music page (`src/preload/update-toast.ts`).
  */
 export default defineConfig({
   main: {

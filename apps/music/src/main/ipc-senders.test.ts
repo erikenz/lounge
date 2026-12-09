@@ -32,10 +32,10 @@ const event = (frame: SenderFrame) => ({
   senderFrame: { parent: null, url: frame.url },
 });
 
-/** Settings and panel commands: the app's own documents. */
-const LOCAL_CHANNELS = ["settings-command", "plugin-command"];
-/** Video reports: the music page and nothing else. */
-const MUSIC_CHANNELS = ["video-event", "video-health"];
+/** Settings, panel and update commands: the app's own documents. */
+const LOCAL_CHANNELS = ["settings-command", "plugin-command", "update-command"];
+/** Video reports and the in-page update toast: the music page and nothing else. */
+const MUSIC_CHANNELS = ["video-event", "video-health", "update-toast-command"];
 
 describe("isAllowedSender", () => {
   it("accepts each channel only from the document it belongs to", () => {

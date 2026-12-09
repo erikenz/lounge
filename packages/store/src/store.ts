@@ -33,12 +33,15 @@ import type {
   ConfigSchema,
   JsonValue,
   LoungeConfig,
+  UpdatesConfig,
   WindowState,
 } from "./schema";
 
 /** Compiled-time allow-list of readable/writable config paths. */
 export type ConfigPath =
   | "plugins"
+  | "updates"
+  | "updates.checkOnStart"
   | "version"
   | "volume"
   | "window"
@@ -53,11 +56,15 @@ type PathValue<P extends ConfigPath> = P extends `window.${infer K}`
     ? JsonValue
     : P extends "window"
       ? WindowState
-      : P extends "volume" | "version"
-        ? number
-        : P extends "plugins"
-          ? Record<string, JsonValue>
-          : never;
+      : P extends "updates"
+        ? UpdatesConfig
+        : P extends "updates.checkOnStart"
+          ? boolean
+          : P extends "volume" | "version"
+            ? number
+            : P extends "plugins"
+              ? Record<string, JsonValue>
+              : never;
 
 export interface ConfigStoreOptions {
   /** Directory holding the config file; created on first write. */

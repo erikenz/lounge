@@ -17,6 +17,7 @@ import type { JsonValue } from "./schema";
 
 export const CONFIG_TOP_LEVEL_KEYS = new Set([
   "plugins",
+  "updates",
   "version",
   "volume",
   "window",

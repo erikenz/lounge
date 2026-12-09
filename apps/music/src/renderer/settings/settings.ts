@@ -23,6 +23,8 @@ import type {
   PluginStateEntry,
   SettingsCommand,
   SettingsField,
+  UpdateCommand,
+  UpdateState,
 } from "@lounge/ipc";
 import type { JsonValue } from "@lounge/store";
 
@@ -45,6 +47,7 @@ const byId = <T extends HTMLElement>(id: string): T => {
 
 const statusLine = byId<HTMLParagraphElement>("status");
 const list = byId<HTMLDivElement>("plugins");
+const appList = byId<HTMLDivElement>("app");
 
 /** Focus marker per control, so a rebuild can put the caret back. */
 const focusId = (pluginId: string, key?: string): string =>
@@ -127,6 +130,18 @@ const sendConfig = (
 const sendEnabled = (pluginId: string, enabled: boolean): void => {
   showStatus(enabled ? `disabling ${pluginId}…` : `enabling ${pluginId}…`);
   void sendCommand({ action: enabled ? "disable" : "enable", pluginId });
+};
+
+/** Sends one update action; a refusal is reported, never swallowed. */
+const sendUpdateCommand = async (command: UpdateCommand): Promise<void> => {
+  if (api === undefined) {
+    return;
+  }
+  try {
+    await api.invoke("update-command", command);
+  } catch (error: unknown) {
+    showStatus(`${command.action} rejected: ${describeError(error)}`, true);
+  }
 };
 
 /** Live controls, keyed by focus id: a rebuild reuses them instead of recreating. */
@@ -527,10 +542,108 @@ const render = (state: PluginState): void => {
   rebuild();
 };
 
+// --- app section ---------------------------------------------------------
+
+/**
+ * The updates card's controls.
+ *
+ * Built once and updated in place, unlike the plugin cards: there is exactly one
+ * app setting here, and rebuilding it would only be a way to lose the checkbox
+ * the user is clicking.
+ */
+let checkOnStartBox: HTMLInputElement | undefined;
+let updateReadyLine: HTMLParagraphElement | undefined;
+
+const updatesCard = (): HTMLElement => {
+  const container = document.createElement("section");
+  container.className = "plugin";
+
+  const head = document.createElement("div");
+  head.className = "head";
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = "Updates";
+  head.append(name);
+  container.append(head);
+
+  const description = document.createElement("p");
+  description.className = "description";
+  description.textContent =
+    "Checks GitHub Releases for a new version, downloads it in the background and installs it when the app quits. AppImage installs only.";
+  container.append(description);
+
+  const row = document.createElement("div");
+  row.className = "field";
+  const label = document.createElement("label");
+  label.textContent = "Check for updates on start";
+  const box = document.createElement("input");
+  box.id = "check-on-start";
+  box.type = "checkbox";
+  label.htmlFor = box.id;
+  box.addEventListener("change", () => {
+    void sendUpdateCommand({
+      action: "set-check-on-start",
+      value: box.checked,
+    });
+  });
+  row.append(label, box);
+  container.append(row);
+
+  const ready = document.createElement("p");
+  ready.className = "ready";
+  ready.hidden = true;
+  container.append(ready);
+
+  checkOnStartBox = box;
+  updateReadyLine = ready;
+  return container;
+};
+
+/**
+ * Applies the pushed update state to the card.
+ *
+ * The checkbox is skipped while it holds focus, for the same reason a plugin
+ * field is: the push that follows the user's own click carries the value they
+ * sent, and re-applying it mid-interaction would only fight the control.
+ */
+const renderUpdates = (state: UpdateState): void => {
+  const box = checkOnStartBox;
+  if (box !== undefined && document.activeElement !== box) {
+    box.checked = state.checkOnStart;
+  }
+
+  const line = updateReadyLine;
+  if (line === undefined) {
+    return;
+  }
+  const version = state.ready?.version;
+  line.hidden = version === undefined;
+  line.textContent =
+    version === undefined
+      ? ""
+      : `Version ${version} is downloaded and installs when the app quits.`;
+};
+
 const start = (): void => {
   if (api === undefined) {
     showStatus("preload bridge unavailable", true);
     return;
+  }
+
+  appList.replaceChildren(updatesCard());
+
+  try {
+    api.subscribe(
+      "update-state",
+      (state) => {
+        renderUpdates(state);
+      },
+      (failure) => {
+        showStatus(`update state rejected: ${failure.code}`, true);
+      }
+    );
+  } catch (error: unknown) {
+    showStatus(`subscribe failed: ${describeError(error)}`, true);
   }
 
   try {

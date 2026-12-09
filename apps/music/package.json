@@ -1,6 +1,6 @@
 {
   "name": "lounge-music",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Lounge Music — a YouTube Music desktop shell",
   "homepage": "https://github.com/erikenz/lounge",
@@ -58,6 +58,9 @@
       "out/**/*",
       "package.json"
     ],
+    "appImage": {
+      "artifactName": "lounge-music-${arch}.${ext}"
+    },
     "linux": {
       "artifactName": "lounge-music-${version}-${arch}.${ext}",
       "category": "Audio;AudioVideo",
