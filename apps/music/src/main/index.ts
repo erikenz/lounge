@@ -584,9 +584,13 @@ const createSettingsWindow = async (): Promise<BrowserWindow> => {
   });
 
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // The push service's load hooks deliver the first `plugin-state` and
-  // `update-state` after the document's own scripts have subscribed; a reload
-  // gets fresh state for free.
+  // The first `plugin-state` is pushed at THIS window's load, targeted at it:
+  // the load finishes before `settingsWindow` is assigned, so the service's
+  // select-by-lookup would drop it. (`update-state` reaches the window through
+  // the priming hook; a reload re-pushes both for free.)
+  window.webContents.on("did-finish-load", () => {
+    pushService.pushTo(window, "plugin-state");
+  });
   window.once("ready-to-show", () => {
     window.show();
   });

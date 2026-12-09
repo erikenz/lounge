@@ -64,6 +64,8 @@ interface RegisteredPush {
   readonly primeOnLoad: boolean;
   /** The channel's own push, with its payload type bound. */
   readonly run: () => void;
+  /** The same push, targeted at one window. */
+  readonly sendTo: (target: SnapshotWindowLike) => void;
 }
 
 export interface PushService<TRegistry extends ChannelRegistry> {
@@ -74,6 +76,17 @@ export interface PushService<TRegistry extends ChannelRegistry> {
   ) => void;
   /** Pushes one channel's current payload to its selected windows. */
   readonly push: (channel: PushChannel<TRegistry>) => void;
+  /**
+   * Pushes one channel's current payload to exactly one window.
+   *
+   * For a window a `select` rule cannot name yet: a settings window created
+   * before the instance tracking it is assigned still gets its first
+   * `plugin-state` at its own load, targeted at itself.
+   */
+  readonly pushTo: (
+    target: SnapshotWindowLike,
+    channel: PushChannel<TRegistry>
+  ) => void;
   /**
    * Gives a window the load hooks of every primed channel (or just `channels`).
    *
@@ -110,7 +123,8 @@ export const createPushService = <TRegistry extends ChannelRegistry>(
     channel: C,
     options: PushChannelOptions<PayloadOf<TRegistry[C]>>
   ): void => {
-    const run = (): void => {
+    /** Sends the current payload to one target, guarded; the shared send. */
+    const sendTo = (target: SnapshotWindowLike): void => {
       const bridge = ports.bridge();
       if (bridge === undefined) {
         return;
@@ -119,19 +133,22 @@ export const createPushService = <TRegistry extends ChannelRegistry>(
       if (payload === undefined) {
         return;
       }
-      for (const target of options.select(ports.windows())) {
-        if (target.isDestroyed() || target.webContents.isDestroyed()) {
-          continue;
-        }
-        const result = bridge.send(target.webContents, channel, payload);
-        if (!result.ok) {
-          ports.warn(channel, result.error.code, result.error.message);
-        }
+      if (target.isDestroyed() || target.webContents.isDestroyed()) {
+        return;
+      }
+      const result = bridge.send(target.webContents, channel, payload);
+      if (!result.ok) {
+        ports.warn(channel, result.error.code, result.error.message);
       }
     };
     registered.set(channel, {
       primeOnLoad: options.primeOnLoad === true,
-      run,
+      run: () => {
+        for (const target of options.select(ports.windows())) {
+          sendTo(target);
+        }
+      },
+      sendTo,
     });
   };
 
@@ -139,6 +156,9 @@ export const createPushService = <TRegistry extends ChannelRegistry>(
     register,
     push: (channel) => {
       registered.get(channel)?.run();
+    },
+    pushTo: (target, channel) => {
+      registered.get(channel)?.sendTo(target);
     },
     primeWindow: (window, names) => {
       for (const [channel, entry] of registered) {

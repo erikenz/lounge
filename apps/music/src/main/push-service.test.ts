@@ -220,6 +220,28 @@ describe("createPushService", () => {
     ]);
   });
 
+  it("pushTo targets one window without consulting the select rule", () => {
+    const settings = createWindow();
+    const other = createWindow();
+    const { service } = createHarness([other.window, settings.window]);
+    // The tracked-instance select returns nothing: the window is not assigned
+    // yet when its own load fires — the exact case pushTo exists for.
+    service.register("plugin-state", {
+      payload: () => ({ hooked: true, lastEventAt: null }),
+      select: () => [],
+    });
+
+    service.push("plugin-state");
+    expect(settings.sent).toEqual([]);
+    expect(other.sent).toEqual([]);
+
+    service.pushTo(settings.window, "plugin-state");
+    expect(settings.sent).toEqual([
+      ["plugin-state", { hooked: true, lastEventAt: null }],
+    ]);
+    expect(other.sent).toEqual([]);
+  });
+
   it("warns when a window refuses the payload", () => {
     const target = createWindow();
     const harness = createHarness([target.window]);
