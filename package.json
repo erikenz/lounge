@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "dev:music": "pnpm -F lounge-music dev",
     "e2e": "turbo run e2e",
     "lint": "turbo run lint",
     "check": "ultracite check",
