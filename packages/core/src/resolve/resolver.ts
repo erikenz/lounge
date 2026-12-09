@@ -29,7 +29,7 @@ import type {
 import type { JsonValue } from "../json";
 import { parseBrowseLyrics } from "../parse/parse-lyrics";
 import type { ParsedLyrics } from "../parse/parse-lyrics";
-import { parseNext } from "../parse/parse-next";
+import { MAX_QUEUE_ITEMS, parseNext } from "../parse/parse-next";
 import { parsePlayer } from "../parse/parse-player";
 import { parseTranscript } from "../parse/parse-transcript";
 import type { Lyrics, PlayabilityStatus, PlaybackPatch, Track } from "../types";
@@ -182,14 +182,46 @@ const toPlaybackPatch = (event: VideoEvent): PlaybackPatch => {
 const TRACK_START_POSITION_SECONDS = 1;
 
 /**
- * How many in-flight `get_transcript` requests are remembered by request id.
+ * How many in-flight lyrics requests are remembered by request id.
  *
- * A `get_transcript` response carries no video identity, so the only honest way
- * to attribute it is the track that was current when the request went out: the
- * lyrics panel is opened for what is playing. A handful of slots covers a user
- * clicking through tracks while panels load, and bounds the memory either way.
+ * A lyrics response (`get_transcript`, `get_lyrics` or a `browse` carrying the
+ * lyrics surface) names no video, so the only honest way to attribute it is the
+ * track that was current when the request went out: the lyrics panel is opened
+ * for what is playing. A handful of slots covers a user clicking through tracks
+ * while panels load, and bounds the memory either way.
  */
-const PENDING_TRANSCRIPT_CAPACITY = 8;
+const PENDING_LYRICS_CAPACITY = 8;
+
+/** Records the current track as the owner of an in-flight lyrics request. */
+const rememberRequestOwner = (
+  owners: Map<string, string>,
+  requestId: string,
+  currentVideoId: string | null
+): void => {
+  // Without a current track there is no owner to record, and an unrecorded
+  // request is treated as belonging to whatever is playing when it returns.
+  if (currentVideoId === null) {
+    return;
+  }
+  owners.set(requestId, currentVideoId);
+  while (owners.size > PENDING_LYRICS_CAPACITY) {
+    const oldest = owners.keys().next().value;
+    if (oldest === undefined) {
+      return;
+    }
+    owners.delete(oldest);
+  }
+};
+
+/** Forgets a request and returns the track it was issued for, if seen going out. */
+const takeRequestOwner = (
+  owners: Map<string, string>,
+  requestId: string
+): string | undefined => {
+  const owner = owners.get(requestId);
+  owners.delete(requestId);
+  return owner;
+};
 
 /**
  * Whether the element is starting a track from the top.
@@ -232,6 +264,8 @@ export const createNowPlayingResolver = (
   let lyrics: Lyrics = null;
   /** Video id per in-flight `get_transcript` request id, oldest first. */
   const transcriptOwners = new Map<string, string>();
+  /** Video id per in-flight `get_lyrics`/`browse` request id, oldest first. */
+  const lyricsOwners = new Map<string, string>();
   /**
    * The app-level status, i.e. the status of the CURRENT track. It is always
    * read from that track's fact, never from whichever response arrived last.
@@ -337,25 +371,13 @@ export const createNowPlayingResolver = (
     return effects;
   };
 
-  const rememberTranscriptRequest = (requestId: string): void => {
-    // Without a current track there is no owner to record, and an unrecorded
-    // request is treated as belonging to whatever is playing when it returns.
-    if (currentVideoId === null) {
-      return;
-    }
-    transcriptOwners.set(requestId, currentVideoId);
-    while (transcriptOwners.size > PENDING_TRANSCRIPT_CAPACITY) {
-      const oldest = transcriptOwners.keys().next().value;
-      if (oldest === undefined) {
-        return;
-      }
-      transcriptOwners.delete(oldest);
-    }
-  };
-
   const handleRequest = (event: NetworkRequestEvent): ResolverEffect[] => {
     if (event.endpoint === "get_transcript") {
-      rememberTranscriptRequest(event.requestId);
+      rememberRequestOwner(transcriptOwners, event.requestId, currentVideoId);
+      return [];
+    }
+    if (event.endpoint === "get_lyrics" || event.endpoint === "browse") {
+      rememberRequestOwner(lyricsOwners, event.requestId, currentVideoId);
       return [];
     }
     if (event.endpoint !== "heartbeat") {
@@ -380,7 +402,10 @@ export const createNowPlayingResolver = (
     isContinuation: boolean,
     effects: ResolverEffect[]
   ): void => {
-    const next = isContinuation ? mergeQueue(queue, items) : [...items];
+    const next = (isContinuation ? mergeQueue(queue, items) : [...items]).slice(
+      0,
+      MAX_QUEUE_ITEMS
+    );
     const signature = next.map((item) => item.videoId).join("|");
     if (signature === queueSignature) {
       return;
@@ -431,8 +456,20 @@ export const createNowPlayingResolver = (
     return effects;
   };
 
-  const handleLyricsResponse = (responseJson: JsonValue): ResolverEffect[] => {
-    const next = toStoreLyrics(parseBrowseLyrics(responseJson));
+  /**
+   * `browse` and `get_lyrics` both answer with the lyrics surface. Their payload
+   * carries no video identity, so it is attributed to the track the request was
+   * issued for: a panel that finishes loading after a skip is dropped instead of
+   * showing the previous track's lyrics under the new one.
+   */
+  const handleLyricsResponse = (
+    event: NetworkResponseEvent
+  ): ResolverEffect[] => {
+    const owner = takeRequestOwner(lyricsOwners, event.requestId);
+    if (owner !== undefined && owner !== currentVideoId) {
+      return [];
+    }
+    const next = toStoreLyrics(parseBrowseLyrics(event.responseJson ?? null));
     if (staticWouldDowngrade(next)) {
       return [];
     }
@@ -449,8 +486,7 @@ export const createNowPlayingResolver = (
   const handleTranscriptResponse = (
     event: NetworkResponseEvent
   ): ResolverEffect[] => {
-    const owner = transcriptOwners.get(event.requestId);
-    transcriptOwners.delete(event.requestId);
+    const owner = takeRequestOwner(transcriptOwners, event.requestId);
     if (currentVideoId === null) {
       return [];
     }
@@ -477,7 +513,7 @@ export const createNowPlayingResolver = (
       }
       case "browse":
       case "get_lyrics": {
-        return handleLyricsResponse(responseJson);
+        return handleLyricsResponse(event);
       }
       case "get_transcript": {
         return handleTranscriptResponse(event);

@@ -35,6 +35,15 @@ import type {
 export const CDP_PROTOCOL_VERSION = "1.3";
 /** CRITICAL: 0 (the default) drops POST bodies. */
 export const MAX_POST_DATA_SIZE = 1_000_000;
+/**
+ * Upper bound on a response body that is parsed and handed to plugins.
+ *
+ * `Network.getResponseBody` returns whatever the peer sent, and a response body
+ * becomes a main-process object graph that is then broadcast in the state
+ * snapshot. A few megabytes is far above anything InnerTube ships and far below
+ * what would hurt, so an oversized payload is refused rather than trusted.
+ */
+export const MAX_RESPONSE_BODY_SIZE = 5_000_000;
 const MAX_UNMATCHED_PATHS = 25;
 
 export interface NetworkInterceptor {
@@ -120,12 +129,29 @@ const readRequestWillBeSent = (params: unknown): RequestWillBeSent | null => {
 };
 
 /** Bodies arrive as `{body, base64Encoded}`; base64 payloads are skipped. */
-const readResponseBody = (result: unknown): string | undefined => {
+const readResponseBody = (
+  result: unknown,
+  request: PendingRequest
+): string | undefined => {
   const record = readRecord(result);
   if (!record || record["base64Encoded"] === true) {
     return undefined;
   }
-  return readString(record, "body") ?? undefined;
+  const body = readString(record, "body");
+  if (body === null) {
+    return undefined;
+  }
+  if (body.length > MAX_RESPONSE_BODY_SIZE) {
+    // Parse cost and snapshot size both scale with the body, so the size is
+    // checked before any of it is turned into objects.
+    console.warn("[core] refusing oversized response body", {
+      endpoint: request.endpoint,
+      length: body.length,
+      limit: MAX_RESPONSE_BODY_SIZE,
+    });
+    return undefined;
+  }
+  return body;
 };
 
 export const createNetworkInterceptor = (
@@ -211,7 +237,9 @@ export const createNetworkInterceptor = (
         requestId,
         url: request.url,
         requestJson: request.requestJson,
-        responseJson: error ? undefined : parseJson(readResponseBody(result)),
+        responseJson: error
+          ? undefined
+          : parseJson(readResponseBody(result, request)),
       });
     };
 
