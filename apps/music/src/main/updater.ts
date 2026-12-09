@@ -251,6 +251,8 @@ export interface UpdateControllerOptions {
 export interface UpdateController {
   /** Installs the downloaded update and relaunches. No-op before a download. */
   readonly install: () => void;
+  /** Same install for trusted callers (the menu): no toast time window. */
+  readonly installNow: () => void;
   /** Opens the downloaded version's release notes. No-op before a download. */
   readonly openChangelog: () => void;
   readonly setCheckOnStart: (enabled: boolean) => void;
@@ -413,6 +415,17 @@ export const createUpdateController = (
       );
       return;
     }
+    installNow();
+  };
+
+  const installNow = (): void => {
+    if (ready === null) {
+      return;
+    }
+    if (options.fakeUpdateVersion !== undefined) {
+      console.info("[lounge-music] FAKE UPDATE: restart to update is a no-op");
+      return;
+    }
     console.info(`[lounge-music] installing update ${ready.version}`);
     autoUpdater.quitAndInstall();
   };
@@ -440,5 +453,5 @@ export const createUpdateController = (
     }
   };
 
-  return { install, openChangelog, setCheckOnStart, start, state };
+  return { install, installNow, openChangelog, setCheckOnStart, start, state };
 };
