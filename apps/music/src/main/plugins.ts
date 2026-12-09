@@ -70,10 +70,9 @@ import type { ConfigStore } from "@lounge/store";
 import { BrowserWindow, globalShortcut, Notification } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
-import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
+import { sandboxedWebPreferences } from "./app-window";
 import { dispatchPanelCommand as applyPanelCommand } from "./panel-commands";
 import type { PanelCommandTargets } from "./panel-commands";
-import { PRELOAD_PATH } from "./paths";
 import { buildPluginState } from "./plugin-state";
 import type { WebRequestLike } from "./request-block";
 import { createRequestBlocker } from "./request-block";
@@ -115,15 +114,9 @@ const overlayWindowOptions = (
   options: OverlayWindowOptions
 ): BrowserWindowConstructorOptions => ({
   ...options,
-  webPreferences: {
-    additionalArguments: [OVERLAY_WINDOW_ARGUMENT],
-    contextIsolation: true,
-    nodeIntegration: false,
-    preload: PRELOAD_PATH,
-    sandbox: true,
-    spellcheck: false,
-    webSecurity: true,
-  },
+  // The one window whose `BrowserWindow` the kit creates, so it receives the
+  // shared sandbox block instead of re-stating it (see `app-window.ts`).
+  webPreferences: sandboxedWebPreferences("overlay"),
 });
 
 /**
@@ -231,7 +224,9 @@ const toOverlayWindow = (options: OverlayWindowOptions): OverlayWindowLike => {
         window.showInactive();
       }
     },
-    loadURL: async (url) => await window.loadURL(url),
+    loadURL: async (url) => {
+      await window.loadURL(url);
+    },
     // Subscription, not control flow: the kit hands in the sink it wants and
     // gets the unsubscriber back, so the callback rule does not apply.
     // oxlint-disable-next-line prefer-await-to-callbacks
@@ -835,7 +830,9 @@ export const createMusicPluginRuntime = (
       // global accelerator must not survive its plugin even if it did not.
       shortcutsHost.release(pluginId);
     },
-    enable: async (pluginId) => await runtime.enable(pluginId),
+    enable: async (pluginId) => {
+      await runtime.enable(pluginId);
+    },
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
 
@@ -844,8 +841,9 @@ export const createMusicPluginRuntime = (
     dispatchPanelCommand: (command) => {
       applyPanelCommand(targets, command);
     },
-    dispatchSettingsCommand: async (command) =>
-      await applySettingsCommand(settingsTargets, command),
+    dispatchSettingsCommand: async (command) => {
+      await applySettingsCommand(settingsTargets, command);
+    },
     openPluginPanel: (pluginId) => {
       openPluginPanel(targets, pluginId);
     },

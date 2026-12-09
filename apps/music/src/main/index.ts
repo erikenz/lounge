@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { createIntegrationCore } from "@lounge/core";
-import type { IntegrationCore, LoungeState } from "@lounge/core";
+import type { IntegrationCore } from "@lounge/core";
 import { createMainBridge, loungeChannels } from "@lounge/ipc";
 import type {
   LoungeChannels,
@@ -9,7 +9,6 @@ import type {
   PluginCommand,
   SettingsCommand,
   UpdateCommand,
-  UpdateState,
   UpdateToastCommand,
   VideoEvent,
   VideoHealth,
@@ -31,6 +30,7 @@ import { MUSIC_ORIGIN } from "../shared/music-origin";
 import { isSignInUrl } from "../shared/sign-in-origin";
 import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
 import type { AboutInfo } from "./about";
+import { createAppWindow } from "./app-window";
 import { toWebContentsLike } from "./cdp-adapter";
 import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
@@ -39,7 +39,6 @@ import { buildAppMenuTemplate } from "./menu";
 import { startMpris } from "./mpris";
 import type { MprisService } from "./mpris";
 import { mayNavigate } from "./navigation-policy";
-import { PRELOAD_PATH } from "./paths";
 import { isPermissionGranted } from "./permissions";
 import {
   createMusicPluginRuntime,
@@ -48,8 +47,8 @@ import {
   firstPartyPluginDefinitions,
   sendPlaybackCommand,
 } from "./plugins";
-import type { SnapshotWindowLike } from "./snapshot-targets";
-import { isSnapshotTarget, selectSnapshotTargets } from "./snapshot-targets";
+import { createPushService } from "./push-service";
+import { selectSnapshotTargets } from "./snapshot-targets";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
 import { createUpdateController } from "./updater";
@@ -198,6 +197,55 @@ let flushGeometry: (() => void) | undefined;
  */
 const videoEvents = createVideoEventBus();
 
+/**
+ * The push service: every one-way main->renderer state delivery (`state-snapshot`,
+ * `plugin-state`, `update-state`) goes through one guarded, primed implementation
+ * (`push-service.ts`). The payload sources and targeting rules below are the ones
+ * the per-channel helpers used to re-implement inline; ADR 14's channel split is
+ * untouched.
+ */
+const pushService = createPushService<LoungeChannels>({
+  bridge: () => activeBridge,
+  warn: (channel, code, message) => {
+    console.warn("[lounge-music] push rejected", channel, code, message);
+  },
+  windows: () => BrowserWindow.getAllWindows(),
+});
+
+pushService.register("state-snapshot", {
+  payload: () => {
+    const core = activeCore;
+    return core === undefined ? undefined : toStateSnapshot(core.store.get());
+  },
+  // Every window that renders state: the music page, the settings window, the
+  // debug overlay, every plugin panel — all behind `selectSnapshotTargets`.
+  primeOnLoad: true,
+  select: selectSnapshotTargets,
+});
+
+pushService.register("plugin-state", {
+  payload: () => pluginRuntime?.pluginState(),
+  // Only the settings window subscribes to `plugin-state`: the music page has
+  // no use for it, and an overlay panel is `data:` with nothing to render it in.
+  primeOnLoad: true,
+  select: () => {
+    const target = settingsWindow;
+    return target !== undefined &&
+      !target.isDestroyed() &&
+      !target.webContents.isDestroyed()
+      ? [target]
+      : [];
+  },
+});
+
+pushService.register("update-state", {
+  payload: () => updates?.state(),
+  // Both surfaces that render update state: the settings window and the music
+  // page's toast, selected by the same rule as snapshots.
+  primeOnLoad: true,
+  select: selectSnapshotTargets,
+});
+
 /** Only same-origin music.youtube.com targets are ever loaded on request. */
 const toMusicUrl = (candidate: string): string | undefined => {
   try {
@@ -279,23 +327,13 @@ const windowOptionsFrom = (
 };
 
 const createMainWindow = (geometry: WindowState): BrowserWindow => {
-  const window = new BrowserWindow({
+  const window = createAppWindow("music", {
     ...windowOptionsFrom(geometry),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     autoHideMenuBar: true,
     backgroundColor: "#030303",
     show: false,
-    webPreferences: {
-      preload: PRELOAD_PATH,
-      // Hard security baseline: no Node in the page, isolated world for the
-      // bridge, renderer fully sandboxed. Do not relax these.
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      spellcheck: false,
-    },
   });
 
   // Popups are denied by default; same-origin music.youtube.com navigations are
@@ -352,21 +390,13 @@ const createMainWindow = (geometry: WindowState): BrowserWindow => {
  * bridge. It never loads remote content and keeps the sandbox baseline.
  */
 const createDebugOverlay = async (): Promise<BrowserWindow> => {
-  const overlay = new BrowserWindow({
+  const overlay = createAppWindow("debug-overlay", {
     width: DEBUG_OVERLAY_WIDTH,
     height: DEBUG_OVERLAY_HEIGHT,
     alwaysOnTop: true,
     autoHideMenuBar: true,
     backgroundColor: "#101014",
     title: "Lounge state",
-    webPreferences: {
-      preload: PRELOAD_PATH,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      spellcheck: false,
-    },
   });
 
   overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -379,166 +409,6 @@ const createDebugOverlay = async (): Promise<BrowserWindow> => {
   return overlay;
 };
 
-const sendSnapshot = (
-  bridge: MainBridge<LoungeChannels>,
-  target: SnapshotWindowLike,
-  state: LoungeState
-): void => {
-  if (target.isDestroyed() || target.webContents.isDestroyed()) {
-    return;
-  }
-  const result = bridge.send(
-    target.webContents,
-    "state-snapshot",
-    toStateSnapshot(state)
-  );
-  if (!result.ok) {
-    console.warn(
-      "[lounge-music] state snapshot rejected",
-      result.error.code,
-      result.error.message
-    );
-  }
-};
-
-/**
- * Pushes the snapshot to every window that renders it: the music page, the
- * settings window, the debug overlay and every plugin panel.
- *
- * All of them share the sandboxed preload, so all of them can subscribe; the
- * targeting rule in {@link selectSnapshotTargets} is what keeps a foreign page
- * (or a window already destroyed mid-teardown) out of the loop.
- */
-const broadcastSnapshot = (
-  bridge: MainBridge<LoungeChannels>,
-  state: LoungeState
-): void => {
-  for (const target of selectSnapshotTargets(BrowserWindow.getAllWindows())) {
-    sendSnapshot(bridge, target, state);
-  }
-};
-
-/**
- * Gives a freshly loaded window its first snapshot.
- *
- * A push only happens when the store changes, and a store with nothing playing
- * can sit still indefinitely; a window that opens late (a plugin panel, the
- * settings window) would then show an empty surface until the next play/pause.
- * `did-finish-load` fires after the document's own scripts have subscribed, so
- * this is the one moment a late window is guaranteed to be listening.
- */
-const pushSnapshotOnLoad = (window: SnapshotWindowLike): void => {
-  window.webContents.on("did-finish-load", () => {
-    const bridge = activeBridge;
-    const core = activeCore;
-    if (bridge === undefined || core === undefined) {
-      return;
-    }
-    if (!isSnapshotTarget(window)) {
-      return;
-    }
-    sendSnapshot(bridge, window, core.store.get());
-  });
-};
-
-/**
- * Pushes the plugin-state snapshot to one window.
- *
- * Only the settings window subscribes to `plugin-state`: the music page has no
- * use for it, and an overlay panel is `data:` with nothing to render it in.
- */
-const sendPluginStateTo = (target: SnapshotWindowLike): void => {
-  const bridge = activeBridge;
-  const runtime = pluginRuntime;
-
-  if (
-    bridge === undefined ||
-    runtime === undefined ||
-    target.isDestroyed() ||
-    target.webContents.isDestroyed()
-  ) {
-    return;
-  }
-
-  const result = bridge.send(
-    target.webContents,
-    "plugin-state",
-    runtime.pluginState()
-  );
-
-  if (!result.ok) {
-    console.warn(
-      "[lounge-music] plugin state rejected",
-      result.error.code,
-      result.error.message
-    );
-  }
-};
-
-/** Pushes the snapshot to the settings window, if it is open. */
-const pushPluginState = (): void => {
-  if (settingsWindow !== undefined) {
-    sendPluginStateTo(settingsWindow);
-  }
-};
-
-/** Pushes the update state to one window that renders it. */
-const sendUpdateStateTo = (
-  target: SnapshotWindowLike,
-  state: UpdateState
-): void => {
-  const bridge = activeBridge;
-
-  if (
-    bridge === undefined ||
-    target.isDestroyed() ||
-    target.webContents.isDestroyed()
-  ) {
-    return;
-  }
-
-  const result = bridge.send(target.webContents, "update-state", state);
-
-  if (!result.ok) {
-    console.warn(
-      "[lounge-music] update state rejected",
-      result.error.code,
-      result.error.message
-    );
-  }
-};
-
-/**
- * Pushes the update state to every window that renders it: the settings window
- * and the music page, which owns the in-page toast.
- *
- * Snapshot targets are exactly those windows, checked the same way: a window
- * that has drifted to a foreign origin is not a place to announce an update, and
- * a page has to be one of ours to render our toast at all.
- */
-const pushUpdateState = (state: UpdateState): void => {
-  for (const window of selectSnapshotTargets(BrowserWindow.getAllWindows())) {
-    sendUpdateStateTo(window, state);
-  }
-};
-
-/**
- * Gives a freshly loaded window the current update state.
- *
- * `update-state` is a push, and the toast lives in a document the page can
- * reload: without this, a reloaded music page would forget an update it had
- * already been told about, even though main still has the download.
- */
-const pushUpdateStateOnLoad = (window: SnapshotWindowLike): void => {
-  window.webContents.on("did-finish-load", () => {
-    const controller = updates;
-    if (controller === undefined || !isSnapshotTarget(window)) {
-      return;
-    }
-    sendUpdateStateTo(window, controller.state());
-  });
-};
-
 /**
  * Everything that reacts to a changed update picture: the menu grows or loses
  * its restart entry, and both surfaces re-render the state.
@@ -548,17 +418,9 @@ const pushUpdateStateOnLoad = (window: SnapshotWindowLike): void => {
  * "already announced" bookkeeping, and a dismissed toast is not resurrected by an
  * unrelated push (the page compares versions).
  */
-const onUpdateStateChange = (state: UpdateState): void => {
+const onUpdateStateChange = (): void => {
   refreshAppMenu();
-  pushUpdateState(state);
-};
-
-/** Re-pushes the current update state, for a window that is already loaded. */
-const refreshUpdateState = (): void => {
-  const controller = updates;
-  if (controller !== undefined) {
-    pushUpdateState(controller.state());
-  }
+  pushService.push("update-state");
 };
 
 /** Builds the update controller over the config store the app loaded. */
@@ -569,7 +431,9 @@ const createUpdates = (store: ConfigStore): UpdateController =>
     isCheckOnStart: () =>
       store.get("updates.checkOnStart") ?? DEFAULT_CHECK_ON_START,
     onChange: onUpdateStateChange,
-    openExternal: async (url) => await shell.openExternal(url),
+    openExternal: async (url) => {
+      await shell.openExternal(url);
+    },
     persistCheckOnStart: (enabled) => {
       try {
         store.set("updates.checkOnStart", enabled);
@@ -708,7 +572,7 @@ const refreshAppMenu = (): void => {
  * plugin runtime, so reopening rebuilds the view from a fresh snapshot.
  */
 const createSettingsWindow = async (): Promise<BrowserWindow> => {
-  const window = new BrowserWindow({
+  const window = createAppWindow("settings", {
     width: SETTINGS_WIDTH,
     height: SETTINGS_HEIGHT,
     minWidth: SETTINGS_MIN_WIDTH,
@@ -717,27 +581,12 @@ const createSettingsWindow = async (): Promise<BrowserWindow> => {
     backgroundColor: "#101014",
     show: false,
     title: "Lounge settings",
-    webPreferences: {
-      preload: PRELOAD_PATH,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      spellcheck: false,
-    },
   });
 
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // Targeted at this window, not at the tracked instance: the load finishes
-  // before `settingsWindow` is assigned, so a lookup would drop the first push.
-  // A reload gets a fresh snapshot for free.
-  window.webContents.on("did-finish-load", () => {
-    sendPluginStateTo(window);
-    const controller = updates;
-    if (controller !== undefined) {
-      sendUpdateStateTo(window, controller.state());
-    }
-  });
+  // The push service's load hooks deliver the first `plugin-state` and
+  // `update-state` after the document's own scripts have subscribed; a reload
+  // gets fresh state for free.
   window.once("ready-to-show", () => {
     window.show();
   });
@@ -765,8 +614,10 @@ const openSettingsWindow = async (): Promise<void> => {
       existing.restore();
     }
     existing.focus();
-    pushPluginState();
-    refreshUpdateState();
+    // The two states a reopened settings window re-renders from scratch.
+    for (const channel of ["plugin-state", "update-state"] as const) {
+      pushService.push(channel);
+    }
     return;
   }
 
@@ -779,13 +630,12 @@ const openSettingsWindow = async (): Promise<void> => {
  * Both are dev/automation switches rather than user-facing features, and both
  * open after plugins start so their first snapshot is already meaningful.
  */
-const openEnvironmentWindows = async (
-  bridge: MainBridge<LoungeChannels>,
-  state: LoungeState
-): Promise<void> => {
+const openEnvironmentWindows = async (): Promise<void> => {
   if (process.env[DEBUG_STATE_ENV] === "1") {
-    const overlay = await createDebugOverlay();
-    sendSnapshot(bridge, overlay, state);
+    await createDebugOverlay();
+    // The overlay is a fresh window: this push is its first snapshot, and its
+    // own load hook keeps it current from then on.
+    pushService.push("state-snapshot");
   }
   if (process.env[SETTINGS_ENV] === "1") {
     await openSettingsWindow();
@@ -889,11 +739,11 @@ const attachCoreToWindow = (window: BrowserWindow): IntegrationCore => {
   const bridge = activeBridge;
   if (bridge !== undefined) {
     // Both halves a window needs: the change pushes, and the snapshot of what is
-    // already playing.
-    core.store.subscribe((state) => {
-      broadcastSnapshot(bridge, state);
+    // already playing. The push service resolves targets and guards per call.
+    core.store.subscribe(() => {
+      pushService.push("state-snapshot");
     });
-    broadcastSnapshot(bridge, core.store.get());
+    pushService.push("state-snapshot");
   }
 
   startFixtureRecording(core, devEnv(RECORD_FIXTURES_ENV));
@@ -1035,7 +885,7 @@ const bootstrap = async (): Promise<void> => {
           // Every accepted command changes what the window shows: the plugin's
           // enabled flag, a setting, or both. A rejected one throws above and
           // pushes nothing.
-          pushPluginState();
+          pushService.push("plugin-state");
           // Keep the Plugins checkboxes in sync with the settings window.
           refreshAppMenu();
         },
@@ -1051,15 +901,16 @@ const bootstrap = async (): Promise<void> => {
     const core = attachCoreToWindow(mainWindow);
     attachSettingsShortcut(mainWindow);
     // The music window exists before `browser-window-created` is registered, so
-    // it gets its own load hook: a reload must re-render a toast main still has.
-    pushUpdateStateOnLoad(mainWindow);
+    // it is primed here, naming its channels: a reload must re-render a toast
+    // main still has. (`state-snapshot` was never primed for this window; the
+    // store pushes cover it.)
+    pushService.primeWindow(mainWindow, ["update-state"]);
 
     // Every window the app opens after this point — a plugin's overlay panel
     // included, since panels are BrowserWindows like any other — starts from the
     // current state instead of waiting for the next store change.
     app.on("browser-window-created", (_event, window) => {
-      pushSnapshotOnLoad(window);
-      pushUpdateStateOnLoad(window);
+      pushService.primeWindow(window);
     });
 
     const geometry = debounce(() => {
@@ -1125,7 +976,7 @@ const bootstrap = async (): Promise<void> => {
       stateStore: core.store,
     });
 
-    await openEnvironmentWindows(bridge, core.store.get());
+    await openEnvironmentWindows();
 
     app.on("activate", () => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
