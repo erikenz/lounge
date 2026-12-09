@@ -170,3 +170,11 @@ describe("sleep-timer component", () => {
     await two.cleanup();
   });
 });
+
+describe("sleep-timer definition", () => {
+  // Regression: the panel handler used to live only on the module export, so
+  // the dispatcher rejected every panel action (issue #56).
+  it("declares its panel command handler", () => {
+    expect(plugin.handlePanelCommand).toBeTypeOf("function");
+  });
+});
