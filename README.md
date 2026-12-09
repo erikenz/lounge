@@ -123,6 +123,23 @@ signature (`latest-linux.yml.ed25519`) before it offers the download; with no ke
 checksum and says so in its log. The GPG signatures above are never checked in-app; they are for verifying a
 download by hand.
 
+The feed's Ed25519 sidecar is produced by the same release workflow once the repository secret
+`ED25519_PRIVATE_KEY` is set. Setting that key up is a maintainer task ([DECISIONS.md entry
+17](docs/DECISIONS.md) documents the design; never generate the pair for anyone else, and never commit a
+private key):
+
+1. Generate the pair once, on a trusted machine, passphrase-free (CI cannot answer a pinentry prompt):
+
+   ```sh
+   openssl genpkey -algorithm ed25519 -out lounge-feed.key
+   openssl pkey -in lounge-feed.key -pubout -outform DER | base64 | tr -d '\n'
+   ```
+
+2. Put the base64 SPKI string the second command prints into `UPDATE_FEED_PUBLIC_KEY` in
+   `apps/music/src/main/updater.ts`.
+3. Put the _contents of `lounge-feed.key`_ (the PKCS#8 PEM) into the repository secret `ED25519_PRIVATE_KEY`,
+   and keep a backup: the key has no revocation path besides re-pinning, and a leaked key is a re-pin.
+
 ## Security model
 
 - The music window is a sandboxed renderer with `contextIsolation` on and `nodeIntegration` off; no Node API is

@@ -12,6 +12,14 @@ name: Release (signed Linux artifacts)
 # skipped with a warning and the release is published unsigned — a tag must
 # never fail merely because the key is not configured yet.
 #
+# The update feed additionally gets an in-app signature when the repository
+# secret `ED25519_PRIVATE_KEY` is set: a raw Ed25519 sidecar
+# (`latest-linux.yml.ed25519`, produced with `openssl pkeyutl -sign -rawin`)
+# that the app verifies against the public key pinned in `updater.ts` — a
+# different key and format from the GPG signatures above, which the app never
+# checks. With that secret unset the sidecar is skipped with a warning, and the
+# app keeps the pre-pin behavior (checksum only, one explicit log line).
+#
 # The key must be passphrase-free: CI has no way to answer a pinentry prompt.
 # Publish the matching public key (fingerprint
 # D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68) in the repository so users can
@@ -137,6 +145,35 @@ jobs:
           gpg --verify SHA256SUMS.sig SHA256SUMS
           ls -la ./*.sig
 
+      # The feed is also the one artifact the app verifies itself (DECISIONS
+      # entries 13/17): it must carry a raw Ed25519 sidecar —
+      # `latest-linux.yml.ed25519`, ~64 bytes — which `updater.ts` checks
+      # against the pinned public key with Node's crypto. Separate from the GPG
+      # signature above: different key, different verifier, different format.
+      # The round-trip verify below is the same check the app performs, so a
+      # sidecar the pinned key could not verify never ships.
+      - name: Ed25519-sign the update feed
+        env:
+          ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY }}
+        run: |
+          if [ -z "${ED25519_PRIVATE_KEY}" ]; then
+            echo "::warning::ED25519_PRIVATE_KEY unset — no feed signature."
+            exit 0
+          fi
+          keyfile="$(mktemp)"
+          pubfile="$(mktemp)"
+          printf '%s\n' "${ED25519_PRIVATE_KEY}" > "${keyfile}"
+          openssl pkey -in "${keyfile}" -pubout -outform DER -out "${pubfile}"
+          for feed in apps/music/release/latest-linux*.yml; do
+            openssl pkeyutl -sign -rawin -inkey "${keyfile}" \
+              -in "${feed}" -out "${feed}.ed25519"
+            openssl pkeyutl -verify -rawin -pubin -inkey "${pubfile}" \
+              -sigfile "${feed}.ed25519" -in "${feed}" > /dev/null
+          done
+          shred --remove "${keyfile}" 2>/dev/null || rm -f "${keyfile}"
+          rm -f "${pubfile}"
+          ls -la apps/music/release/*.ed25519
+
       # softprops/action-gh-release v2.6.2.
       # No body_path on purpose: the body is exactly GitHub's generated notes,
       # with no hand-written preamble to go stale.
@@ -176,7 +213,9 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           fail_on_unmatched_files: false
-          files: apps/music/release/*.sig
+          files: |
+            apps/music/release/*.sig
+            apps/music/release/*.ed25519
 
       # Publishes: updating the draft release by tag with no files flips it out
       # of draft. Runs last, unconditionally, so this is the only place the
