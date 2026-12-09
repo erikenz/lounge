@@ -6,6 +6,7 @@ import type { PluginContextDeps } from "./context";
 import { PluginKitError } from "./errors";
 import { createOverlayService } from "./overlay";
 import { createFakeOverlayFactory } from "./test-support/fake-overlay";
+import { looseSchema } from "./test-support/loose-schema";
 import { createTempConfigStore } from "./test-support/temp-store";
 import type { TempConfigStore } from "./test-support/temp-store";
 import type { ConfigSchemaLike, PluginDefinition } from "./types";
@@ -60,7 +61,10 @@ const setup = async (
 
 describe("plugin context config", () => {
   it("round-trips a value through plugin-scoped config", async () => {
-    const { ctx, store } = await setup({ id: "demo" });
+    const { ctx, store } = await setup({
+      config: { schema: looseSchema },
+      id: "demo",
+    });
 
     ctx.set("theme", "dark");
 
@@ -69,7 +73,10 @@ describe("plugin context config", () => {
   });
 
   it("supports nested paths and creates intermediate objects", async () => {
-    const { ctx, store } = await setup({ id: "demo" });
+    const { ctx, store } = await setup({
+      config: { schema: looseSchema },
+      id: "demo",
+    });
 
     ctx.set("editor.fontSize", 14);
     ctx.set("editor.lineHeight", 20);
@@ -82,8 +89,14 @@ describe("plugin context config", () => {
   });
 
   it("keeps plugin config slices isolated", async () => {
-    const { ctx, deps, store } = await setup({ id: "editor" });
-    const other = createPluginContext({ id: "lyrics", name: "Lyrics" }, deps);
+    const { ctx, deps, store } = await setup({
+      config: { schema: looseSchema },
+      id: "editor",
+    });
+    const other = createPluginContext(
+      { config: { schema: looseSchema }, id: "lyrics", name: "Lyrics" },
+      deps
+    );
 
     ctx.set("theme", "dark");
     other.set("theme", "light");
@@ -106,6 +119,17 @@ describe("plugin context config", () => {
     expect(store.getPluginConfig("volume")).toEqual({ volume: 3 });
     expect(codeOf(() => ctx.set("volume", "loud"))).toBe("invalid-config");
     expect(store.getPluginConfig("volume")).toEqual({ volume: 3 });
+  });
+
+  it("refuses to write when the plugin declares no config", async () => {
+    const { ctx, store } = await setup({ id: "demo" });
+    const write = (): void => {
+      ctx.set("theme", "dark");
+    };
+
+    expect(codeOf(write)).toBe("invalid-config");
+    // Rejected before the write, so nothing reached the document.
+    expect(store.getPluginConfig("demo")).toBeUndefined();
   });
 
   it("rejects paths that could pollute the config object", async () => {

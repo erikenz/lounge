@@ -33,9 +33,16 @@ export interface ConfigSchemaLike {
   safeParse: (value: unknown) => { success: boolean; data?: JsonValue };
 }
 
-/** Editor-tab basic config schema for a plugin. */
+/**
+ * Editor-tab basic config schema for a plugin.
+ *
+ * `schema` is required, not optional: it is the only validator on the plugin
+ * config boundary, so declaring a config block without one is a compile error
+ * instead of a silently unvalidated slice (see `ctx.set` and
+ * `parsePluginConfig`).
+ */
 export interface ComponentConfig {
-  readonly schema?: ConfigSchemaLike;
+  readonly schema: ConfigSchemaLike;
 }
 
 /**

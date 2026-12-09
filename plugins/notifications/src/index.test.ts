@@ -2,7 +2,12 @@ import { describeSettings } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
 import plugin from "./index";
-import { createTestContext, startTrack, track } from "./test-support";
+import {
+  createTestContext,
+  seedQueueAnchor,
+  startTrack,
+  track,
+} from "./test-support";
 
 const withContext = async (
   run: (context: Awaited<ReturnType<typeof createTestContext>>) => void,
@@ -63,6 +68,43 @@ describe("notifications component", () => {
       startTrack(stateStore, track("one"));
 
       expect(toasts).toEqual([]);
+    });
+  });
+
+  it("stays quiet for the queue anchor a cold launch seeds", async () => {
+    await withContext(({ ctx, stateStore, toasts }) => {
+      plugin.component?.(ctx);
+
+      // Nothing is playing yet: the anchor is a queue position, not a start.
+      seedQueueAnchor(stateStore, track("anchor"));
+
+      expect(toasts).toEqual([]);
+    });
+  });
+
+  it("notifies once the seeded track is actually started", async () => {
+    await withContext(({ ctx, stateStore, toasts }) => {
+      plugin.component?.(ctx);
+      seedQueueAnchor(stateStore, track("anchor"));
+
+      startTrack(stateStore, track("anchor"));
+
+      expect(toasts).toEqual([{ body: "Channel", title: "Track anchor" }]);
+    });
+  });
+
+  it("stays quiet for a track change while playback is paused", async () => {
+    await withContext(({ ctx, stateStore, toasts }) => {
+      plugin.component?.(ctx);
+      startTrack(stateStore, track("one"));
+
+      // A skip in a paused page switches the track without starting it.
+      stateStore.update({
+        playback: { ...stateStore.get().playback, paused: true },
+        track: track("two"),
+      });
+
+      expect(toasts).toHaveLength(1);
     });
   });
 

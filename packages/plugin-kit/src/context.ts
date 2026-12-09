@@ -90,7 +90,10 @@ export const toPluginConfigValue = (value: unknown): JsonValue => {
  * Validate a candidate config against the plugin's own schema.
  *
  * The schema is supplied structurally (`safeParse`) so a plugin can hand over a
- * zod object without this package depending on zod.
+ * zod object without this package depending on zod. It is mandatory: with
+ * nothing to validate against, a write would reach the config document
+ * unchecked, so a definition that omits `config` entirely is rejected here
+ * (the type already makes `config.schema` impossible to forget).
  */
 export const parsePluginConfig = (
   pluginId: string,
@@ -99,7 +102,10 @@ export const parsePluginConfig = (
 ): JsonValue => {
   const schema = config?.schema;
   if (schema === undefined) {
-    return candidate;
+    throw new PluginKitError(
+      "invalid-config",
+      `Plugin "${pluginId}" declares no config schema`
+    );
   }
   const parsed = schema.safeParse(candidate);
   if (!parsed.success) {
@@ -203,6 +209,8 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
   };
 
   const set = (path: string, value: unknown): void => {
+    // A definition with no config block has no schema, so this throws before
+    // anything reaches the store — the slice stays untouched.
     const segments = splitPluginConfigPath(path);
     const stored = configStore.getPluginConfig(pluginId);
     const current = isPlainConfig(stored) ? stored : {};

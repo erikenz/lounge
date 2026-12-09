@@ -2,11 +2,11 @@
  * `notifications`: one desktop toast per track change.
  *
  * The component follows the store the same way the other track-reactive plugins
- * do — a track start is a `videoId` change — and hands the wording to the host
- * through the optional `ctx.notify` seam. That seam is the only reason this
- * plugin can exist: Electron's `Notification` lives in the main process, so a
- * plugin never imports it. A host without the seam (a bare kit, a unit test)
- * leaves the plugin silent instead of failing.
+ * do — a track start is a `videoId` change that actually plays — and hands the
+ * wording to the host through the optional `ctx.notify` seam. That seam is the
+ * only reason this plugin can exist: Electron's `Notification` lives in the
+ * main process, so a plugin never imports it. A host without the seam (a bare
+ * kit, a unit test) leaves the plugin silent instead of failing.
  */
 import type {
   PluginContext,
@@ -35,13 +35,26 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
   }
 
   let lastVideoId = ctx.stateStore.get().track?.videoId ?? null;
+  // The track a toast is still owed to. A `videoId` change alone is not a start:
+  // on load YT Music restores the queue while nothing is playing, and the core
+  // seeds the first item as the queue anchor. Toasting that would announce a
+  // song the user never started, so the toast waits for the first state in which
+  // the same track is not paused.
+  let pendingVideoId: string | null = null;
 
   return ctx.stateStore.subscribe((state) => {
-    const { track } = state;
-    if (track === null || track.videoId === lastVideoId) {
+    const { playback, track } = state;
+    if (track === null) {
       return;
     }
-    lastVideoId = track.videoId;
+    if (track.videoId !== lastVideoId) {
+      lastVideoId = track.videoId;
+      pendingVideoId = track.videoId;
+    }
+    if (pendingVideoId !== track.videoId || playback.paused) {
+      return;
+    }
+    pendingVideoId = null;
     if (!readEnabled(ctx)) {
       return;
     }
