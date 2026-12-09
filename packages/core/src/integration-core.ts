@@ -23,6 +23,12 @@ export interface IntegrationCoreOptions {
 export interface IntegrationCore {
   readonly store: LoungeStore;
   readonly interceptor: NetworkInterceptor;
+  /**
+   * Points the core at a fresh page, keeping the store — and therefore every
+   * subscriber the app built on it (the plugin runtime, MPRIS, the volume
+   * loop) — live. For a window the app has replaced.
+   */
+  retarget: (webContentsLike: WebContentsLike) => void;
   /** Idempotent: unsubscribes everything and detaches the debugger. */
   stop: () => void;
 }
@@ -110,5 +116,9 @@ export const createIntegrationCore = (
     interceptor.stop();
   };
 
-  return { store, interceptor, stop };
+  const retarget = (webContentsLike: WebContentsLike): void => {
+    interceptor.retarget(webContentsLike);
+  };
+
+  return { retarget, store, interceptor, stop };
 };

@@ -681,6 +681,31 @@ const persistWindowState = (
 };
 
 /**
+ * Wires one music window's geometry persistence: debounced persist on
+ * resize/move, flush on close. Re-bound for every music window — a recreated
+ * window (macOS activate) otherwise loses persistence along with the window it
+ * was first bound to.
+ */
+const bindWindowGeometry = (window: BrowserWindow): void => {
+  const geometry = debounce(() => {
+    if (configStore) {
+      persistWindowState(window, configStore);
+    }
+  }, GEOMETRY_DEBOUNCE_MS);
+  flushGeometry = geometry.flush;
+  window.on("resize", geometry.schedule);
+  window.on("move", geometry.schedule);
+  window.on("close", () => {
+    // Closing is the last moment the geometry can be read, so the pending
+    // debounce is flushed instead of racing it.
+    if (configStore) {
+      persistWindowState(window, configStore);
+    }
+    flushGeometry = undefined;
+  });
+};
+
+/**
  * Fixture mode reuses the core's interceptor instead of attaching a second one:
  * the interceptor supports many sinks, while a second CDP attach on the same
  * target throws and detaching either instance would break the other.
@@ -913,22 +938,7 @@ const bootstrap = async (): Promise<void> => {
       pushService.primeWindow(window);
     });
 
-    const geometry = debounce(() => {
-      if (configStore) {
-        persistWindowState(mainWindow, configStore);
-      }
-    }, GEOMETRY_DEBOUNCE_MS);
-    flushGeometry = geometry.flush;
-    mainWindow.on("resize", geometry.schedule);
-    mainWindow.on("move", geometry.schedule);
-    mainWindow.on("close", () => {
-      // Closing is the last moment the geometry can be read, so the pending
-      // debounce is flushed instead of racing it.
-      if (configStore) {
-        persistWindowState(mainWindow, configStore);
-      }
-      flushGeometry = undefined;
-    });
+    bindWindowGeometry(mainWindow);
 
     await loadInWindow(mainWindow, MUSIC_ORIGIN);
 
@@ -967,7 +977,13 @@ const bootstrap = async (): Promise<void> => {
         app.quit();
       },
       raise: () => {
-        raiseMainWindow(mainWindow);
+        // Read per call: a recreated music window replaces the tracked one,
+        // and this closure must raise the live window, not the one MPRIS
+        // started with.
+        const window = musicWindow;
+        if (window !== undefined) {
+          raiseMainWindow(window);
+        }
       },
       sendPlayback: sendPlaybackCommand,
       sendTransport: (action) => {
@@ -982,12 +998,18 @@ const bootstrap = async (): Promise<void> => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
         const window = createMainWindow(configStore?.get("window") ?? {});
         musicWindow = window;
-        // The core the app was running belongs to the window that was just
-        // closed, and its interceptor cannot follow the new one, so this window
-        // gets the same wiring a first launch does — or track identity, lyrics
-        // and the queue stay dead for the rest of the session.
-        attachCoreToWindow(window);
+        bindWindowGeometry(window);
         attachSettingsShortcut(window);
+        // The core outlives the window that closed, and its store is what the
+        // plugin runtime, MPRIS and the volume loop hold. Instead of
+        // rebuilding the core — which would strand those holders on a dead
+        // store — the interceptor is re-pointed at the fresh page. The first
+        // `browser-window-created` push gives the page its state.
+        if (activeCore === undefined) {
+          attachCoreToWindow(window);
+        } else {
+          activeCore.retarget(toWebContentsLike(window.webContents));
+        }
         void loadInWindow(window, MUSIC_ORIGIN);
       }
     });
