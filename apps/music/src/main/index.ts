@@ -48,6 +48,7 @@ import {
   firstPartyPluginDefinitions,
   sendPlaybackCommand,
 } from "./plugins";
+import type { SnapshotWindowLike } from "./snapshot-targets";
 import { isSnapshotTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
@@ -380,7 +381,7 @@ const createDebugOverlay = async (): Promise<BrowserWindow> => {
 
 const sendSnapshot = (
   bridge: MainBridge<LoungeChannels>,
-  target: BrowserWindow,
+  target: SnapshotWindowLike,
   state: LoungeState
 ): void => {
   if (target.isDestroyed() || target.webContents.isDestroyed()) {
@@ -426,7 +427,7 @@ const broadcastSnapshot = (
  * `did-finish-load` fires after the document's own scripts have subscribed, so
  * this is the one moment a late window is guaranteed to be listening.
  */
-const pushSnapshotOnLoad = (window: BrowserWindow): void => {
+const pushSnapshotOnLoad = (window: SnapshotWindowLike): void => {
   window.webContents.on("did-finish-load", () => {
     const bridge = activeBridge;
     const core = activeCore;
@@ -446,7 +447,7 @@ const pushSnapshotOnLoad = (window: BrowserWindow): void => {
  * Only the settings window subscribes to `plugin-state`: the music page has no
  * use for it, and an overlay panel is `data:` with nothing to render it in.
  */
-const sendPluginStateTo = (target: BrowserWindow): void => {
+const sendPluginStateTo = (target: SnapshotWindowLike): void => {
   const bridge = activeBridge;
   const runtime = pluginRuntime;
 
@@ -482,7 +483,7 @@ const pushPluginState = (): void => {
 };
 
 /** Pushes the update state to one window that renders it. */
-const sendUpdateStateTo = (target: BrowserWindow, state: UpdateState): void => {
+const sendUpdateStateTo = (target: SnapshotWindowLike, state: UpdateState): void => {
   const bridge = activeBridge;
 
   if (
@@ -525,7 +526,7 @@ const pushUpdateState = (state: UpdateState): void => {
  * reload: without this, a reloaded music page would forget an update it had
  * already been told about, even though main still has the download.
  */
-const pushUpdateStateOnLoad = (window: BrowserWindow): void => {
+const pushUpdateStateOnLoad = (window: SnapshotWindowLike): void => {
   window.webContents.on("did-finish-load", () => {
     const controller = updates;
     if (controller === undefined || !isSnapshotTarget(window)) {
@@ -561,7 +562,7 @@ const refreshUpdateState = (): void => {
 const createUpdates = (store: ConfigStore): UpdateController =>
   createUpdateController({
     // Empty string counts as unset: `env FOO= cmd` is a plausible reflex.
-    fakeUpdateVersion: process.env[FAKE_UPDATE_ENV] || undefined,
+    fakeUpdateVersion: process.env[FAKE_UPDATE_ENV] ?? undefined,
     isCheckOnStart: () =>
       store.get("updates.checkOnStart") ?? DEFAULT_CHECK_ON_START,
     onChange: onUpdateStateChange,
@@ -686,7 +687,9 @@ const refreshAppMenu = (): void => {
       },
       updateVersion: updates?.state().ready?.version,
       installUpdate: () => {
-        updates?.install();
+        // The menu is a trusted main-process surface, not the page's toast;
+        // it must work long after the toast's install window has closed.
+        updates?.installNow();
       },
     })
   );

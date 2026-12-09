@@ -18,6 +18,10 @@ const fakeWindow = (
   webContents: {
     getURL: () => options.url ?? "https://music.youtube.com/watch?v=1",
     isDestroyed: () => options.rendererDestroyed ?? false,
+    // The interface grew for the push helpers; targeting itself never calls
+    // these, so the fakes only need to satisfy the shape.
+    on: () => null,
+    send: () => null,
   },
 });
 
