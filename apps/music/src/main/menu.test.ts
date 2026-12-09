@@ -49,6 +49,7 @@ const input = (
   installUpdate: vi.fn(),
   openPanel: vi.fn(),
   openSettings: vi.fn(),
+  backToMusic: vi.fn(),
   showAbout: vi.fn(),
   updateVersion: undefined,
 });
@@ -97,10 +98,15 @@ const itemWithLabel = (
 ): MenuLike | undefined => items.find((item) => item.label === label);
 
 /** The View submenu, as plain data, for a packaged (`false`) or dev menu. */
-const viewSubmenu = (debugEntries: boolean): MenuItemConstructorOptions[] => {
-  const view = buildAppMenuTemplate({ ...input([]), debugEntries }).find(
-    (item) => item.label === "&View"
-  );
+const viewSubmenu = (
+  debugEntries: boolean,
+  overrides: Partial<MenuInput> = {}
+): MenuItemConstructorOptions[] => {
+  const view = buildAppMenuTemplate({
+    ...input([]),
+    debugEntries,
+    ...overrides,
+  }).find((item) => item.label === "&View");
   return (view as { submenu: MenuItemConstructorOptions[] }).submenu;
 };
 
@@ -189,6 +195,7 @@ describe("buildAppMenuTemplate", () => {
 
   it("keeps DevTools and force-reload out of a packaged menu", () => {
     expect(viewRoles(false)).toEqual([
+      undefined,
       "reload",
       undefined,
       "resetZoom",
@@ -197,6 +204,18 @@ describe("buildAppMenuTemplate", () => {
       undefined,
       "togglefullscreen",
     ]);
+  });
+
+  it("offers a way back to the music page", () => {
+    const backToMusic = vi.fn();
+    const entry = itemWithLabel(
+      viewSubmenu(false, { backToMusic }) as MenuLike[],
+      "Back to YouTube Music"
+    );
+
+    entry?.click?.();
+
+    expect(backToMusic).toHaveBeenCalledOnce();
   });
 
   it("leaves no separator gap where the debug entries were", () => {
@@ -208,6 +227,7 @@ describe("buildAppMenuTemplate", () => {
 
   it("includes DevTools and force-reload when the debug entries are on", () => {
     expect(viewRoles(true)).toEqual([
+      undefined,
       "reload",
       "forceReload",
       undefined,

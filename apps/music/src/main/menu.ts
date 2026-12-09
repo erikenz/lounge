@@ -38,6 +38,15 @@ export interface AppMenuInput {
    */
   readonly openPanel: (pluginId: string) => void;
   /**
+   * Loads the music page in the music window.
+   *
+   * The window has no address bar and no back button, and the sign-in flow it
+   * may now follow (`./navigation-policy`) can be abandoned: a user who closes
+   * Google's page without finishing is left on a document that only offers a
+   * Google login form. This is the way back, so there is one.
+   */
+  readonly backToMusic: () => void;
+  /**
    * Whether the View menu carries the development entries (`forceReload`,
    * `toggleDevTools`).
    *
@@ -70,6 +79,13 @@ export interface AppMenuInput {
  * — a packaged menu has no gap where they used to be.
  */
 const viewMenu = (input: AppMenuInput): MenuItemConstructorOptions[] => [
+  {
+    id: "back-to-music",
+    label: "Back to YouTube Music",
+    click: (): void => {
+      input.backToMusic();
+    },
+  },
   { role: "reload" },
   ...(input.debugEntries ? [{ role: "forceReload" as const }] : []),
   { type: "separator" },

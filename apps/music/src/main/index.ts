@@ -27,7 +27,8 @@ import {
 } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
-import { isMusicUrl, MUSIC_ORIGIN } from "../shared/music-origin";
+import { MUSIC_ORIGIN } from "../shared/music-origin";
+import { isSignInUrl } from "../shared/sign-in-origin";
 import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
 import type { AboutInfo } from "./about";
 import { toWebContentsLike } from "./cdp-adapter";
@@ -37,6 +38,7 @@ import { withSenderPolicy } from "./ipc-senders";
 import { buildAppMenuTemplate } from "./menu";
 import { startMpris } from "./mpris";
 import type { MprisService } from "./mpris";
+import { mayNavigate } from "./navigation-policy";
 import { PRELOAD_PATH } from "./paths";
 import { isPermissionGranted } from "./permissions";
 import {
@@ -166,6 +168,8 @@ let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
 let mprisService: MprisService | undefined;
 /** The single settings window; destroyed on close, recreated on the next open. */
 let settingsWindow: BrowserWindow | undefined;
+/** The music window, for the menu entry that steers it back home. */
+let musicWindow: BrowserWindow | undefined;
 let shuttingDown = false;
 /** Pending geometry persist; set while the music window can still be read. */
 let flushGeometry: (() => void) | undefined;
@@ -179,6 +183,17 @@ const toMusicUrl = (candidate: string): string | undefined => {
     return undefined;
   }
 };
+
+/**
+ * A popup URL this window may take over, or `undefined` for one to discard.
+ *
+ * The page and the Google sign-in it hands off to are shown by the music window
+ * itself, so the flow stays in the session that holds the cookies — a separate
+ * `BrowserWindow` would be a second window the app does not track, and the sign-in
+ * popup YouTube Music can open would otherwise be dropped on the floor.
+ */
+const toSteerableUrl = (candidate: string): string | undefined =>
+  toMusicUrl(candidate) ?? (isSignInUrl(candidate) ? candidate : undefined);
 
 const loadInWindow = async (
   window: BrowserWindow,
@@ -260,22 +275,26 @@ const createMainWindow = (geometry: WindowState): BrowserWindow => {
   });
 
   // Popups are denied by default; same-origin music.youtube.com navigations are
-  // steered into this window instead of an unmanaged BrowserWindow.
+  // steered into this window instead of an unmanaged BrowserWindow, and so is a
+  // sign-in popup — it is the same flow in a window the app already tracks.
   window.webContents.setWindowOpenHandler(({ url }) => {
-    const target = toMusicUrl(url);
+    const target = toSteerableUrl(url);
     if (target) {
       void loadInWindow(window, target);
     }
     return { action: "deny" };
   });
 
-  // A page-initiated top-level navigation may only stay on the music origin:
-  // the same rule the popup handler applies. In-page (SPA) route changes never
-  // emit this event, so the player's own routing is untouched; anything else —
-  // a redirect to a login wall, an ad frame's `target="_top"` — would leave the
-  // window showing a document the app cannot track, so it is blocked and logged.
+  // A page-initiated top-level navigation may move between the music page and
+  // Google's sign-in pages, and nowhere else (`./navigation-policy`). Signing in
+  // IS such a navigation — the *Sign in* button is an ordinary link to
+  // accounts.google.com — so the rule has to admit it, or the button does
+  // nothing at all. In-page (SPA) route changes never emit this event, so the
+  // player's own routing is untouched; anything else — an ad frame's
+  // `target="_top"`, a redirect to a foreign origin — would leave the window
+  // showing a document the app cannot track, so it is blocked and logged.
   window.webContents.on("will-navigate", (event) => {
-    if (isMusicUrl(event.url)) {
+    if (mayNavigate(window.webContents.getURL(), event.url)) {
       return;
     }
     event.preventDefault();
@@ -632,6 +651,13 @@ const refreshAppMenu = (): void => {
         // still a no-op rather than a crash.
         runtime?.openPluginPanel(pluginId);
       },
+      backToMusic: () => {
+        const window = musicWindow;
+        if (window === undefined || window.isDestroyed()) {
+          return;
+        }
+        void loadInWindow(window, MUSIC_ORIGIN);
+      },
       showAbout: () => {
         void showAboutDialog();
       },
@@ -875,6 +901,7 @@ const bootstrap = async (): Promise<void> => {
 
     const videoEvents = createVideoEventBus();
     const mainWindow = createMainWindow(configStore.get("window") ?? {});
+    musicWindow = mainWindow;
 
     // The update controller exists before any window that renders update state:
     // the settings window and the music page's toast both read it, and the config
@@ -1028,10 +1055,9 @@ const bootstrap = async (): Promise<void> => {
 
     app.on("activate", () => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
-        void loadInWindow(
-          createMainWindow(configStore?.get("window") ?? {}),
-          MUSIC_ORIGIN
-        );
+        const window = createMainWindow(configStore?.get("window") ?? {});
+        musicWindow = window;
+        void loadInWindow(window, MUSIC_ORIGIN);
       }
     });
   } catch (error: unknown) {

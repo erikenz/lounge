@@ -141,6 +141,12 @@ SHA-512 but not the GPG signatures above; those are for verifying a download by 
   only privileged channel stays narrow: the preload's typed, channel-whitelisted message surface.
 - YouTube data is read with CDP network interception, in-process and local-only. Nothing observed is forwarded,
   replayed or uploaded.
+- **Two documents, not one.** The music window shows the music page, and — because YouTube Music's *Sign in*
+  button is an ordinary link out of the app — Google's own sign-in pages (`accounts.google.com`,
+  `accounts.youtube.com`, the consent interstitials, and `www.youtube.com/signin` on that path only). A navigation
+  is allowed between those two and nowhere else, a sign-in popup is taken over by the music window instead of
+  opened as an extra window, and an abandoned sign-in has a way back (*View → Back to YouTube Music*). See
+  [DECISIONS.md entry 15](docs/DECISIONS.md).
 - Plugins are first-party, in-repo and bundled at build time. There is no dynamic loading, no registry and no
   download-at-runtime path.
 - Plugin configuration goes through `ctx.get` / `ctx.set` only, validated against the plugin's schema; direct
