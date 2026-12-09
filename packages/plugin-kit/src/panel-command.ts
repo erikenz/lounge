@@ -10,6 +10,10 @@
  * would, so a panel button cannot invent a second, divergent data path. Anything
  * it refuses is rejected loudly (never silently ignored) so the bridge can answer
  * `{ ok: false }` with a message the caller can log.
+ *
+ * A plugin declares its handler as {@link PluginDefinition.handlePanelCommand}:
+ * the contract lives on the definition, so the app resolves a handler from the
+ * plugin it registered instead of keeping a table of its own.
  */
 import { PluginKitError } from "./errors";
 import type { PluginContext } from "./types";

@@ -106,6 +106,7 @@ const plugin: PluginDefinition = {
     }),
   },
   description: "Nudges the volume by a fixed step and shows the current level.",
+  handlePanelCommand,
   id: "volume-step",
   name: "Volume step",
   openPanel,
@@ -131,6 +132,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's write path: the app hands one panel command to this handler.
+// The panel's write path: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { NUDGE_ACTION } from "./commands";
-export { handlePanelCommand };

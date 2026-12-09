@@ -175,6 +175,7 @@ const plugin: PluginDefinition = {
   },
   description:
     "Applies a per-channel volume default whenever that channel plays.",
+  handlePanelCommand,
   id: "channel-defaults",
   name: "Channel defaults",
   openPanel,
@@ -192,6 +193,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's write path: the app hands one panel command to this handler.
+// The panel's write path: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { SET_CHANNEL_DEFAULT_ACTION } from "./commands";
-export { handlePanelCommand };

@@ -118,6 +118,7 @@ const plugin: PluginDefinition = {
     }),
   },
   description: "Fine-grained volume panel that remembers the last level.",
+  handlePanelCommand,
   id: "precise-volume",
   name: "Precise volume",
   openPanel,
@@ -143,6 +144,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's write path: the app hands one panel command to this handler.
+// The panel's write path: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { SET_VOLUME_ACTION } from "./commands";
-export { handlePanelCommand };

@@ -21,7 +21,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   dispatchPanelCommand,
-  panelCommandHandlers,
   SET_CONFIG_ACTION,
 } from "./panel-commands";
 import type { PanelCommandTargets } from "./panel-commands";
@@ -70,19 +69,19 @@ const createHarness = async (
 const targetsFor = (
   definition: PluginDefinition,
   ctx: PluginContext,
-  options: { readonly enabled?: boolean; readonly handler?: boolean } = {}
+  options: { readonly enabled?: boolean } = {}
 ): PanelCommandTargets => ({
   context: (pluginId) => (pluginId === definition.id ? ctx : undefined),
   definition: (pluginId) =>
     pluginId === definition.id ? definition : undefined,
-  handler: (pluginId) =>
-    options.handler === false ? undefined : panelCommandHandlers.get(pluginId),
   isEnabled: (pluginId) =>
     pluginId === definition.id && options.enabled !== false,
 });
 
-describe("panel command dispatch", () => {
-  it("has one handler per plugin that owns panel actions, and no others", () => {
+describe("panel command contract", () => {
+  it("carries every panel handler on its plugin's definition", () => {
+    // No app-side table to keep in step: a plugin's actions ship with the
+    // definition the app registered, so a new panel action needs no app edit.
     const actionOwners = [
       preciseVolume,
       skipClipboard,
@@ -93,12 +92,32 @@ describe("panel command dispatch", () => {
     ];
 
     for (const definition of actionOwners) {
-      expect(panelCommandHandlers.has(definition.id)).toBe(true);
+      expect(typeof definition.handlePanelCommand).toBe("function");
     }
-    // A duplicate or a stray entry here would mean a second dispatch map again.
-    expect(panelCommandHandlers.size).toBe(actionOwners.length);
   });
 
+  it("resolves the handler through the registered definition", async () => {
+    const calls: string[] = [];
+    const definition: PluginDefinition = {
+      handlePanelCommand: (_ctx, action) => {
+        calls.push(action);
+      },
+      id: "contract-probe",
+      name: "Contract probe",
+    };
+    const { cleanup, ctx } = await createHarness(definition);
+
+    dispatchPanelCommand(targetsFor(definition, ctx), {
+      action: "probe",
+      pluginId: definition.id,
+    });
+
+    expect(calls).toEqual(["probe"]);
+    await cleanup();
+  });
+});
+
+describe("panel command dispatch", () => {
   it("applies a plugin action through that plugin's own handler", async () => {
     const { cleanup, ctx, stateStore } = await createHarness(preciseVolume);
 
@@ -112,7 +131,7 @@ describe("panel command dispatch", () => {
     await cleanup();
   });
 
-  it("reaches a stage-5 plugin through the same map, playback seam and all", async () => {
+  it("reaches a stage-5 plugin through its definition, playback seam and all", async () => {
     const entered: string[] = [];
     const { cleanup, ctx } = await createHarness(pictureInPicture, {
       playback: {
@@ -234,13 +253,19 @@ describe("panel command dispatch", () => {
     await cleanup();
   });
 
-  it("refuses a plugin with no handler for the action", async () => {
-    const { cleanup, ctx } = await createHarness(preciseVolume);
+  it("refuses a plugin whose definition declares no handler", async () => {
+    // A plugin that owns no action of its own still accepts `set-config`; every
+    // other action is refused loudly rather than silently ignored.
+    const definition: PluginDefinition = {
+      id: "actionless",
+      name: "Actionless",
+    };
+    const { cleanup, ctx } = await createHarness(definition);
 
     expect(() =>
-      dispatchPanelCommand(targetsFor(preciseVolume, ctx, { handler: false }), {
+      dispatchPanelCommand(targetsFor(definition, ctx), {
         action: "set-volume",
-        pluginId: preciseVolume.id,
+        pluginId: definition.id,
         value: 0.5,
       })
     ).toThrow(/accepts no panel action/u);

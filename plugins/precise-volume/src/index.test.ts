@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import plugin, { handlePanelCommand, OPEN_PANEL_ACTION } from "./index";
+import plugin, { OPEN_PANEL_ACTION } from "./index";
 import { createTestContext } from "./test-support";
 import { writeVolume } from "./volume";
 
@@ -130,9 +130,10 @@ describe("precise-volume panel open", () => {
   it("opens from the open-panel command and tolerates a second request", async () => {
     const { cleanup, ctx, overlays } = await runComponent();
 
+    // Reached the way the app reaches it: off the plugin's own definition.
     expect(() => {
-      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
-      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
     }).not.toThrow();
     expect(overlays).toHaveLength(1);
 

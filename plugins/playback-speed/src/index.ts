@@ -144,6 +144,7 @@ const plugin: PluginDefinition = {
     }),
   },
   description: "Sets playback speed from presets and on every track start.",
+  handlePanelCommand,
   id: "playback-speed",
   name: "Playback speed",
   openPanel,
@@ -169,6 +170,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's actions: the app hands one panel command to this handler.
+// The panel's actions: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { SET_SPEED_ACTION } from "./commands";
-export { handlePanelCommand };

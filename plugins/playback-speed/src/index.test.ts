@@ -4,10 +4,7 @@ import { describeSettings } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
 import { handlePanelCommand, SET_SPEED_ACTION } from "./commands";
-import plugin, {
-  handlePanelCommand as openPanelCommand,
-  OPEN_PANEL_ACTION,
-} from "./index";
+import plugin, { OPEN_PANEL_ACTION } from "./index";
 import { DEFAULT_RATE, MAX_RATE, MIN_RATE, RATE_STEP } from "./speed";
 import { createTestContext } from "./test-support";
 
@@ -265,8 +262,9 @@ describe("playback-speed panel", () => {
     expect(overlays).toHaveLength(1);
 
     // A second request is the panel that is already on screen, not an error.
+    // Reached the way the app reaches it: off the plugin's own definition.
     expect(() => {
-      openPanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
     }).not.toThrow();
     expect(overlays).toHaveLength(1);
 

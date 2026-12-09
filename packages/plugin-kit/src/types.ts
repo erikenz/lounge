@@ -22,6 +22,7 @@ import type { LoungeStore } from "@lounge/core";
 import type { ConfigStore, JsonValue } from "@lounge/store";
 
 import type { OverlayHandle, OverlayOptions } from "./overlay";
+import type { PanelCommandHandler } from "./panel-command";
 
 /**
  * Minimal structural schema shape: `{ success: true, data }` on success.
@@ -163,6 +164,17 @@ export interface PluginDefinition {
    * plugin with an opener can actually be opened from the menu.
    */
   readonly openPanel?: PluginPanelOpener;
+  /**
+   * Handles one command from this plugin's own panel; absent when it owns no
+   * panel action of its own.
+   *
+   * The handler is part of the definition, not of an app-side table: the app
+   * resolves it off the *registered* definition, so a panel's actions travel
+   * with the plugin that owns them and cannot fall out of step with it. A plugin
+   * that omits it still accepts the generic `set-config` action; anything else
+   * is rejected with "accepts no panel action".
+   */
+  readonly handlePanelCommand?: PanelCommandHandler;
   readonly config?: ComponentConfig;
   /**
    * Editable settings for the app's settings UI (extension, data only).
