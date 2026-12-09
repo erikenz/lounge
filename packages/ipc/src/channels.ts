@@ -8,6 +8,9 @@ import {
   settingsCommandSchema,
   stateSnapshotSchema,
   transportCommandSchema,
+  updateCommandSchema,
+  updateStateSchema,
+  updateToastCommandSchema,
   videoEventSchema,
   videoHealthSchema,
 } from "./schemas";
@@ -124,6 +127,14 @@ export const defineChannels = <
  * settings window asking main to enable a plugin, disable it, or write one config
  * path, and `plugin-state` is main pushing back the registry snapshot that window
  * renders. Only the settings window subscribes to it.
+ *
+ * The update pair is the third: `update-state` is main pushing the availability
+ * picture to the two places that show it (the settings window and the in-page
+ * toast), `update-command` is the settings window persisting the toggle, and
+ * `update-toast-command` is the toast asking main to install the download or open
+ * its changelog. The toast lives in the music page, so its channel is trusted to
+ * the music origin and the settings channel is not — that split is why there are
+ * two command channels rather than one.
  */
 export const loungeChannels = defineChannels([
   {
@@ -165,6 +176,21 @@ export const loungeChannels = defineChannels([
     channel: "plugin-state",
     direction: "main->renderer",
     payload: pluginStateSchema,
+  },
+  {
+    channel: "update-state",
+    direction: "main->renderer",
+    payload: updateStateSchema,
+  },
+  {
+    channel: "update-command",
+    direction: "renderer->main",
+    payload: updateCommandSchema,
+  },
+  {
+    channel: "update-toast-command",
+    direction: "renderer->main",
+    payload: updateToastCommandSchema,
   },
 ]);
 

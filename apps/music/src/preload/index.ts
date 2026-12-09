@@ -1,10 +1,12 @@
 import { createPreloadApi, loungeChannels } from "@lounge/ipc";
+import type { UpdateToastCommand } from "@lounge/ipc";
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 import type { LoungeMusicApi } from "../shared/api";
 import { MUSIC_ORIGIN } from "../shared/music-origin";
 import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
 import { installPageTransport, requestTransportAction } from "./media-session";
+import { startUpdateToast } from "./update-toast";
 import { startVideoHook } from "./video-hook";
 
 /**
@@ -26,6 +28,17 @@ import { startVideoHook } from "./video-hook";
 const api: LoungeMusicApi = createPreloadApi(ipcRenderer, loungeChannels);
 
 contextBridge.exposeInMainWorld("lounge", api);
+
+/** Sends one inbox action from the update toast; a refusal is only logged. */
+const sendUpdateToastCommand = async (
+  command: UpdateToastCommand
+): Promise<void> => {
+  try {
+    await api.invoke("update-toast-command", command);
+  } catch (error: unknown) {
+    console.warn("[lounge-music] update toast command failed", error);
+  }
+};
 
 const isOverlayWindow = process.argv.includes(OVERLAY_WINDOW_ARGUMENT);
 
@@ -76,5 +89,30 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
     });
   } catch {
     // Never throw out of the preload: a broken hook must not break the page.
+  }
+
+  // Last, and separately guarded: the update toast is the one piece of app UI
+  // that lives in this document, so it fails alone and never takes the hook with
+  // it. A no-op until main pushes a downloaded update (see `update-toast.ts`).
+  try {
+    startUpdateToast({
+      document,
+      send: (command) => {
+        void sendUpdateToastCommand(command);
+      },
+      subscribe: (handler) =>
+        api.subscribe("update-state", handler, (failure) => {
+          console.warn(
+            "[lounge-music] update state rejected",
+            failure.code,
+            failure.message
+          );
+        }),
+      warn: (message) => {
+        console.warn(`[lounge-music] ${message}`);
+      },
+    });
+  } catch {
+    // A toast that cannot render is not a reason to break the page.
   }
 }

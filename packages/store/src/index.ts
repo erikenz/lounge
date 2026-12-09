@@ -40,11 +40,14 @@ export {
   CONFIG_VERSION,
   configSchema,
   createDefaultConfig,
+  DEFAULT_CHECK_ON_START,
   DEFAULT_VOLUME,
+  updatesSchema,
   windowStateSchema,
   type ConfigSchema,
   type JsonValue,
   type LoungeConfig,
+  type UpdatesConfig,
   type WindowState,
 } from "./schema";
 export {

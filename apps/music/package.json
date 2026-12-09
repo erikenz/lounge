@@ -58,6 +58,9 @@
       "out/**/*",
       "package.json"
     ],
+    "appImage": {
+      "artifactName": "lounge-music-${arch}.${ext}"
+    },
     "linux": {
       "artifactName": "lounge-music-${version}-${arch}.${ext}",
       "category": "Audio;AudioVideo",

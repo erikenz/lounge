@@ -30,14 +30,17 @@ export type SenderTrust = "local-app-document" | "music-origin";
 /**
  * Channel -> trust.
  *
- * Settings and panel commands are a window's own conversation with main, so they
- * come from documents the app itself shipped: our `file:` pages and the `data:`
- * overlay panels. Video reports describe the music page's `<video>` element, so
- * they come from the music origin and nowhere else.
+ * Settings, panel and update-setting commands are a window's own conversation
+ * with main, so they come from documents the app itself shipped: our `file:`
+ * pages and the `data:` overlay panels. Video reports describe the music page's
+ * `<video>` element, and the update toast is rendered into that page, so those
+ * channels come from the music origin and nowhere else.
  */
 export const CHANNEL_SENDER_TRUST: Readonly<Record<string, SenderTrust>> = {
   "plugin-command": "local-app-document",
   "settings-command": "local-app-document",
+  "update-command": "local-app-document",
+  "update-toast-command": "music-origin",
   "video-event": "music-origin",
   "video-health": "music-origin",
 };

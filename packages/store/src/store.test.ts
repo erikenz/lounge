@@ -14,7 +14,11 @@ import { z } from "zod";
 
 import { StoreError } from "./errors";
 import { createSilentLogger } from "./logger";
-import { DEFAULT_VOLUME } from "./schema";
+import {
+  DEFAULT_CHECK_ON_START,
+  DEFAULT_VOLUME,
+  updatesSchema,
+} from "./schema";
 import { createConfigStore } from "./store";
 import type { ConfigStore } from "./store";
 
@@ -59,8 +63,36 @@ describe("createConfigStore", () => {
     expect(store.get("volume")).toBe(DEFAULT_VOLUME);
     expect(store.get("window")).toEqual({});
     expect(store.get("plugins")).toEqual({});
+    expect(store.get("updates.checkOnStart")).toBe(DEFAULT_CHECK_ON_START);
     expect(await fileExists(filePath)).toBe(false);
 
+    await store.dispose();
+  });
+
+  it("persists the update toggle and reloads it", async () => {
+    const store = await openStore();
+    store.set("updates", { checkOnStart: false });
+    await store.flush();
+    await store.dispose();
+
+    const reopened = await openStore();
+
+    expect(reopened.get("updates.checkOnStart")).toBe(false);
+    await reopened.dispose();
+  });
+
+  it("gives a file written before the updates key the default", async () => {
+    // The key was added after the file format shipped: an older document must
+    // load as-is, not be backed up as invalid.
+    await writeFile(
+      filePath,
+      JSON.stringify({ plugins: {}, version: 1, volume: 0.5, window: {} })
+    );
+
+    const store = await openStore();
+
+    expect(store.get("updates.checkOnStart")).toBe(DEFAULT_CHECK_ON_START);
+    expect(store.get("volume")).toBe(0.5);
     await store.dispose();
   });
 
@@ -276,6 +308,9 @@ describe("createConfigStore", () => {
         volume: z.number().min(0).max(0.5).default(0.2),
         window: z.object({ width: z.number().optional() }).default({}),
         plugins: z.record(z.string(), z.unknown()).default({}),
+        updates: updatesSchema.default({
+          checkOnStart: DEFAULT_CHECK_ON_START,
+        }),
       }),
     });
 

@@ -15,7 +15,11 @@ import type { SettingsCommand } from "@lounge/ipc";
 import type { PluginDefinition } from "@lounge/plugin-kit";
 import type { MenuItemConstructorOptions } from "electron";
 
+import type { AboutInfo } from "./about";
+
 export interface AppMenuInput {
+  /** Name, version and repository the About entry shows. */
+  readonly about: AboutInfo;
   /** Registered plugin definitions, in registration (display) order. */
   readonly definitions: readonly PluginDefinition[];
   /** Ids of the plugins that are running right now. */
@@ -44,6 +48,17 @@ export interface AppMenuInput {
    * clean menu.
    */
   readonly debugEntries: boolean;
+  /** Opens the About dialog; the template stays free of Electron dialogs. */
+  readonly showAbout: () => void;
+  /**
+   * Version of a downloaded update waiting for a restart, if there is one.
+   *
+   * `undefined` in the common case. The entry that installs the update exists
+   * exactly when this has a value, so a click can never install nothing.
+   */
+  readonly updateVersion: string | undefined;
+  /** Installs the downloaded update and relaunches the app. */
+  readonly installUpdate: () => void;
 }
 
 /**
@@ -116,6 +131,28 @@ const panelMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] =>
       },
     }));
 
+/**
+ * The "restart to update" entry, present only while an update is downloaded.
+ *
+ * The update also installs on quit (see `updater.ts`), so this is for a user who
+ * wants the new version without waiting to close the app — the only place the
+ * app is allowed to restart itself is a click that says so.
+ */
+const updateMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] => {
+  const version = input.updateVersion;
+  return version === undefined
+    ? []
+    : [
+        {
+          id: "install-update",
+          label: `Restart to update to ${version}`,
+          click: (): void => {
+            input.installUpdate();
+          },
+        },
+      ];
+};
+
 /** The plain-data template; `Menu.buildFromTemplate` turns this into the menu. */
 export const buildAppMenuTemplate = (
   input: AppMenuInput
@@ -128,6 +165,15 @@ export const buildAppMenuTemplate = (
         accelerator: "CmdOrCtrl+,",
         click: (): void => {
           input.openSettings();
+        },
+      },
+      ...updateMenuItems(input),
+      { type: "separator" },
+      {
+        id: "about",
+        label: `About ${input.about.name}`,
+        click: (): void => {
+          input.showAbout();
         },
       },
       { type: "separator" },

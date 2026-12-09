@@ -219,6 +219,7 @@ describe("exported API drift", () => {
   it("exports exactly the documented runtime surface", () => {
     expect(Object.keys(storeApi).toSorted()).toEqual([
       "CONFIG_VERSION",
+      "DEFAULT_CHECK_ON_START",
       "DEFAULT_VOLUME",
       "PLUGIN_STORAGE_DIRECTORY",
       "StoreError",
@@ -235,6 +236,7 @@ describe("exported API drift", () => {
       "readDottedPath",
       "splitDottedPath",
       "toJsonValue",
+      "updatesSchema",
       "windowStateSchema",
       "writeDottedPath",
       "writeFileAtomic",

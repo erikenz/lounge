@@ -8,15 +8,28 @@ import type {
   MainBridge,
   PluginCommand,
   SettingsCommand,
+  UpdateCommand,
+  UpdateState,
+  UpdateToastCommand,
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
-import { createConfigStore } from "@lounge/store";
+import { createConfigStore, DEFAULT_CHECK_ON_START } from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
-import { app, BrowserWindow, ipcMain, Menu, session } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  session,
+  shell,
+} from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import { isMusicUrl, MUSIC_ORIGIN } from "../shared/music-origin";
+import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
+import type { AboutInfo } from "./about";
 import { toWebContentsLike } from "./cdp-adapter";
 import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
@@ -36,7 +49,8 @@ import {
 import { isSnapshotTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
-import { startUpdateChecker } from "./updater";
+import { createUpdateController } from "./updater";
+import type { UpdateController } from "./updater";
 import { createVideoEventBus } from "./video-event-bus";
 import { toCoreVideoEvent } from "./video-event-map";
 
@@ -78,6 +92,15 @@ app.setName("lounge-music");
 
 const APP_ID = "com.loungemusic.app";
 const CONFIG_FILE_NAME = "config.json";
+/**
+ * Product name and source home shown by the About dialog.
+ *
+ * The name is the packaged `productName` (`app.getName()` would return the
+ * lower-case `lounge-music` data directory instead), and the URL has to match
+ * `homepage` in `apps/music/package.json`.
+ */
+const APP_NAME = "Lounge Music";
+const REPOSITORY_URL = "https://github.com/erikenz/lounge";
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 800;
 const MIN_WIDTH = 800;
@@ -107,6 +130,15 @@ const SETTINGS_ENV = "LOUNGE_SETTINGS";
  * page load. See `extensions.ts`.
  */
 const LOAD_EXTENSIONS_ENV = "LOUNGE_LOAD_EXTENSIONS";
+/**
+ * Version to pretend was just downloaded, for previewing the update toast.
+ *
+ * A preview switch, never set in normal use: with it set the updater checks
+ * nothing, downloads nothing and installs nothing — the app simply renders the
+ * state a finished download would produce, so the toast, the menu entry and the
+ * settings line can be seen without waiting for a release.
+ */
+const FAKE_UPDATE_ENV = "LOUNGE_FAKE_UPDATE";
 const DEBUG_OVERLAY_WIDTH = 400;
 const DEBUG_OVERLAY_HEIGHT = 560;
 /** The settings window is a small, ordinary window: not a panel, not on top. */
@@ -127,6 +159,8 @@ const SETTINGS_PAGE_PATH = path.join(RENDERER_ROOT, "settings/index.html");
 let activeCore: IntegrationCore | undefined;
 let activeBridge: MainBridge<LoungeChannels> | undefined;
 let configStore: ConfigStore | undefined;
+/** The update controller; created once the config store and bridge exist. */
+let updates: UpdateController | undefined;
 let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
 /** The exported MPRIS player; undefined when the session bus is unavailable. */
 let mprisService: MprisService | undefined;
@@ -405,6 +439,169 @@ const pushPluginState = (): void => {
   }
 };
 
+/** Pushes the update state to one window that renders it. */
+const sendUpdateStateTo = (target: BrowserWindow, state: UpdateState): void => {
+  const bridge = activeBridge;
+
+  if (
+    bridge === undefined ||
+    target.isDestroyed() ||
+    target.webContents.isDestroyed()
+  ) {
+    return;
+  }
+
+  const result = bridge.send(target.webContents, "update-state", state);
+
+  if (!result.ok) {
+    console.warn(
+      "[lounge-music] update state rejected",
+      result.error.code,
+      result.error.message
+    );
+  }
+};
+
+/**
+ * Pushes the update state to every window that renders it: the settings window
+ * and the music page, which owns the in-page toast.
+ *
+ * Snapshot targets are exactly those windows, checked the same way: a window
+ * that has drifted to a foreign origin is not a place to announce an update, and
+ * a page has to be one of ours to render our toast at all.
+ */
+const pushUpdateState = (state: UpdateState): void => {
+  for (const window of selectSnapshotTargets(BrowserWindow.getAllWindows())) {
+    sendUpdateStateTo(window, state);
+  }
+};
+
+/**
+ * Gives a freshly loaded window the current update state.
+ *
+ * `update-state` is a push, and the toast lives in a document the page can
+ * reload: without this, a reloaded music page would forget an update it had
+ * already been told about, even though main still has the download.
+ */
+const pushUpdateStateOnLoad = (window: BrowserWindow): void => {
+  window.webContents.on("did-finish-load", () => {
+    const controller = updates;
+    if (controller === undefined || !isSnapshotTarget(window)) {
+      return;
+    }
+    sendUpdateStateTo(window, controller.state());
+  });
+};
+
+/**
+ * Everything that reacts to a changed update picture: the menu grows or loses
+ * its restart entry, and both surfaces re-render the state.
+ *
+ * Whether the toast is on screen is the page's own business — it renders when a
+ * ready version arrives and removes itself when dismissed — so main keeps no
+ * "already announced" bookkeeping, and a dismissed toast is not resurrected by an
+ * unrelated push (the page compares versions).
+ */
+const onUpdateStateChange = (state: UpdateState): void => {
+  refreshAppMenu();
+  pushUpdateState(state);
+};
+
+/** Re-pushes the current update state, for a window that is already loaded. */
+const refreshUpdateState = (): void => {
+  const controller = updates;
+  if (controller !== undefined) {
+    pushUpdateState(controller.state());
+  }
+};
+
+/** Builds the update controller over the config store the app loaded. */
+const createUpdates = (store: ConfigStore): UpdateController =>
+  createUpdateController({
+    // Empty string counts as unset: `env FOO= cmd` is a plausible reflex.
+    fakeUpdateVersion: process.env[FAKE_UPDATE_ENV] || undefined,
+    isCheckOnStart: () =>
+      store.get("updates.checkOnStart") ?? DEFAULT_CHECK_ON_START,
+    onChange: onUpdateStateChange,
+    openExternal: (url) => shell.openExternal(url),
+    persistCheckOnStart: (enabled) => {
+      try {
+        store.set("updates.checkOnStart", enabled);
+      } catch (error: unknown) {
+        console.warn(
+          "[lounge-music] could not persist the update setting",
+          error
+        );
+      }
+    },
+    repositoryUrl: REPOSITORY_URL,
+  });
+
+/**
+ * The settings window's update action: persist the toggle.
+ *
+ * The sender policy has already established that this came from one of the app's
+ * own documents, and the toggle is the only thing this channel can change.
+ */
+const handleUpdateCommand = (payload: UpdateCommand): void => {
+  const controller = updates;
+  if (controller === undefined) {
+    throw new Error("the update controller is not running");
+  }
+  controller.setCheckOnStart(payload.value);
+};
+
+/**
+ * The in-page toast's update actions.
+ *
+ * The toast is rendered into the music page, so its channel is trusted to the
+ * music origin and nowhere else. These are the two actions that leave the app:
+ * a relaunch into the new version, and opening a browser at a link main composed.
+ */
+const handleUpdateToastCommand = (payload: UpdateToastCommand): void => {
+  const controller = updates;
+  if (controller === undefined) {
+    throw new Error("the update controller is not running");
+  }
+
+  switch (payload.action) {
+    case "install": {
+      controller.install();
+      break;
+    }
+    case "changelog": {
+      controller.openChangelog();
+      break;
+    }
+    default: {
+      // The union is exhaustive, so this arm is unreachable; it exists so a new
+      // action cannot be added without a handler and still compile.
+      payload satisfies never;
+    }
+  }
+};
+
+/** The name, version and repository the About entry reports. */
+const aboutInfo = (): AboutInfo => ({
+  name: APP_NAME,
+  repository: REPOSITORY_URL,
+  version: app.getVersion(),
+});
+
+/**
+ * The About dialog: version and the one link worth carrying (the repository).
+ *
+ * The URL is a constant, so opening it is a narrow, deliberate privilege — the
+ * app opens nothing the user did not ask for in this dialog.
+ */
+const showAboutDialog = async (): Promise<void> => {
+  const about = aboutInfo();
+  const { response } = await dialog.showMessageBox(aboutDialogOptions(about));
+  if (response === OPEN_REPOSITORY_BUTTON) {
+    await shell.openExternal(about.repository);
+  }
+};
+
 /**
  * Installs (or re-installs) the application menu with current plugin
  * enablement. Called after startup and after every accepted settings command,
@@ -414,6 +611,7 @@ const refreshAppMenu = (): void => {
   const runtime = pluginRuntime;
   const menu = Menu.buildFromTemplate(
     buildAppMenuTemplate({
+      about: aboutInfo(),
       definitions: firstPartyPluginDefinitions,
       enabledIds: () => runtime?.enabled() ?? [],
       // A packaged build ships the menu the README describes: no debugger on the
@@ -433,6 +631,13 @@ const refreshAppMenu = (): void => {
         // The runtime is absent only before startup finished; a click there is
         // still a no-op rather than a crash.
         runtime?.openPluginPanel(pluginId);
+      },
+      showAbout: () => {
+        void showAboutDialog();
+      },
+      updateVersion: updates?.state().ready?.version,
+      installUpdate: () => {
+        updates?.install();
       },
     })
   );
@@ -473,6 +678,10 @@ const createSettingsWindow = async (): Promise<BrowserWindow> => {
   // A reload gets a fresh snapshot for free.
   window.webContents.on("did-finish-load", () => {
     sendPluginStateTo(window);
+    const controller = updates;
+    if (controller !== undefined) {
+      sendUpdateStateTo(window, controller.state());
+    }
   });
   window.once("ready-to-show", () => {
     window.show();
@@ -502,6 +711,7 @@ const openSettingsWindow = async (): Promise<void> => {
     }
     existing.focus();
     pushPluginState();
+    refreshUpdateState();
     return;
   }
 
@@ -666,6 +876,11 @@ const bootstrap = async (): Promise<void> => {
     const videoEvents = createVideoEventBus();
     const mainWindow = createMainWindow(configStore.get("window") ?? {});
 
+    // The update controller exists before any window that renders update state:
+    // the settings window and the music page's toast both read it, and the config
+    // store is the only authority on the toggle.
+    updates = createUpdates(configStore);
+
     const core = createIntegrationCore({
       videoEvents: videoEvents.source,
       webContentsLike: toWebContentsLike(mainWindow.webContents),
@@ -720,17 +935,23 @@ const bootstrap = async (): Promise<void> => {
           // Keep the Plugins checkboxes in sync with the settings window.
           refreshAppMenu();
         },
+        "update-command": handleUpdateCommand,
+        "update-toast-command": handleUpdateToastCommand,
       }
     );
 
     activeBridge = bridge;
     attachSettingsShortcut(mainWindow);
+    // The music window exists before `browser-window-created` is registered, so
+    // it gets its own load hook: a reload must re-render a toast main still has.
+    pushUpdateStateOnLoad(mainWindow);
 
     // Every window the app opens after this point — a plugin's overlay panel
     // included, since panels are BrowserWindows like any other — starts from the
     // current state instead of waiting for the next store change.
     app.on("browser-window-created", (_event, window) => {
       pushSnapshotOnLoad(window);
+      pushUpdateStateOnLoad(window);
     });
 
     core.store.subscribe((state) => {
@@ -777,7 +998,11 @@ const bootstrap = async (): Promise<void> => {
 
     // Update checking comes up after the plugins: it is the least urgent thing
     // the app does, and it must never delay or depend on the shell's startup.
-    startUpdateChecker();
+    // Starting the controller is what arms the delayed check (and honours the
+    // `updates.checkOnStart` setting, or `LOUNGE_FAKE_UPDATE`); a finished
+    // download rebuilds the menu and reaches the toast through
+    // `onUpdateStateChange`.
+    updates.start();
 
     // MPRIS is the app's window onto the desktop session: it starts once the
     // core, the music window and the menu exist.

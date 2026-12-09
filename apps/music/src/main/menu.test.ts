@@ -35,14 +35,22 @@ const input = (
   dispatch: (command: SettingsCommand) => Promise<void> = () =>
     Promise.resolve()
 ) => ({
+  about: {
+    name: "Lounge Music",
+    repository: "https://github.com/erikenz/lounge",
+    version: "0.5.0",
+  },
   // Development default: the View menu's debug entries are on unless a test
   // says otherwise, so every other expectation below reads as in dev.
   debugEntries: true,
   definitions: [definition("a", "Alpha"), definition("b", "Beta")],
   dispatch,
   enabledIds: () => enabled,
+  installUpdate: vi.fn(),
   openPanel: vi.fn(),
   openSettings: vi.fn(),
+  showAbout: vi.fn(),
+  updateVersion: undefined,
 });
 
 type PanelInput = ReturnType<typeof input>;
@@ -94,6 +102,14 @@ const viewSubmenu = (debugEntries: boolean): MenuItemConstructorOptions[] => {
     (item) => item.label === "&View"
   );
   return (view as { submenu: MenuItemConstructorOptions[] }).submenu;
+};
+
+type MenuInput = Parameters<typeof buildAppMenuTemplate>[0];
+
+/** The Lounge submenu (settings, update, About, quit), with overrides applied. */
+const loungeItems = (overrides: Partial<MenuInput> = {}): MenuLike[] => {
+  const [lounge] = buildAppMenuTemplate({ ...input([]), ...overrides });
+  return (lounge as { submenu: MenuLike[] }).submenu;
 };
 
 /** The roles a View submenu carries, separators omitted. */
@@ -203,5 +219,37 @@ describe("buildAppMenuTemplate", () => {
       undefined,
       "toggleDevTools",
     ]);
+  });
+});
+
+describe("the Lounge menu", () => {
+  it("carries an About entry that opens the About dialog", () => {
+    const showAbout = vi.fn();
+    const entry = itemWithLabel(
+      loungeItems({ showAbout }),
+      "About Lounge Music"
+    );
+
+    entry?.click?.();
+
+    expect(showAbout).toHaveBeenCalledOnce();
+  });
+
+  it("offers no restart while no update is downloaded", () => {
+    expect(
+      loungeItems().some((item) => item.label?.startsWith("Restart") === true)
+    ).toBe(false);
+  });
+
+  it("offers the restart, naming the version, once one is downloaded", () => {
+    const installUpdate = vi.fn();
+    const entry = itemWithLabel(
+      loungeItems({ installUpdate, updateVersion: "0.6.0" }),
+      "Restart to update to 0.6.0"
+    );
+
+    entry?.click?.();
+
+    expect(installUpdate).toHaveBeenCalledOnce();
   });
 });

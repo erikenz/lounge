@@ -1,5 +1,5 @@
 /**
- * Update checking: one conservative check per session, no download, no install.
+ * Update checking and installation: one check per session, AppImage only.
  *
  * The release pipeline publishes `latest-linux.yml` next to the artifacts, and
  * `electron-builder` writes `app-update.yml` into the packaged `resources/` from
@@ -7,31 +7,60 @@
  * file is the feed `electron-updater` reads, so this module needs no URL of its
  * own — nothing here is configured by hand.
  *
- * The feed names artifacts as `lounge-music-<version>-<arch>.<ext>`, which is why
- * `build.linux.artifactName` has no spaces: GitHub stores an uploaded asset under
- * its file name, and a release asset with a space in it would not match the URL
- * the feed advertises, so every download would 404.
+ * ## What a check turns into
  *
- * ## Deliberately check-only
+ * A check that finds a newer version downloads it in the background and installs
+ * it when the app quits: the next launch is the new version. Nothing restarts
+ * the app under the user — a relaunch in the middle of a track is the one thing
+ * an update must not do — so `install` exists for a user who wants the new
+ * version now, and both the menu and the corner toast offer it. The download is
+ * differential against the running AppImage, so a small version step costs a
+ * small transfer.
  *
- * `electron-updater` defaults to `autoDownload: true` and
- * `autoInstallOnAppQuit: true`, i.e. a check would silently pull tens of
- * megabytes and replace the app on the next quit. Whether Lounge updates itself
- * is a product decision that has not been taken, so both are switched off here:
- * this pass only *learns* that an update exists and says so in the log. Turning
- * an available update into a download later is a UI decision (a prompt or a
- * settings toggle) and belongs on top of these events, not inside them.
+ * ## The check is optional, the install is not
+ *
+ * `updates.checkOnStart` (config store) decides whether a session checks at all,
+ * and is off only because the user said so. Turning it back on checks
+ * immediately instead of waiting for the next launch: a toggle that appears to do
+ * nothing for a session is a toggle people click twice. Turning it off does not
+ * cancel a download already in flight, and never cancels an install already
+ * waiting — the update was already downloaded, and silently dropping it would
+ * make the toggle a trap.
+ *
+ * ## AppImage only
+ *
+ * `electron-updater`'s `AppImageUpdater` replaces the AppImage file, which needs
+ * no elevation. A deb or pacman install belongs to the system package manager,
+ * where installing means asking for root; that is a different feature with a
+ * different owner, so those builds check nothing. The gate is `process.env
+ * .APPIMAGE`, the variable the AppImage runtime exports and the one
+ * `electron-updater` itself refuses to run without.
+ *
+ * ## The artifact name has no version, on purpose
+ *
+ * `electron-updater` installs by moving the downloaded file over the running
+ * AppImage, and it only does that in place when the running file's name carries
+ * no version; with a version in the name it writes the new file *beside* the old
+ * one, and whatever started the app (a menu entry, a shell alias) keeps starting
+ * the old version. `build.appImage.artifactName` is therefore
+ * `lounge-music-${arch}.AppImage` while deb and pacman keep the versioned name.
+ * See `docs/DECISIONS.md` entry 13.
  *
  * ## Why there is no test
  *
  * This module is glue: every branch either forwards an `electron-updater` event
- * to the console or reads `app.isPackaged`. The logic worth testing lives in
- * `electron-updater` itself; faking its event emitter would only assert that a
- * listener was registered. The check is a no-op outside a packaged build, so the
- * test suite and `pnpm dev` never touch the network through it.
+ * to the console or remembers the downloaded version. The logic worth testing
+ * lives in `electron-updater` itself and in the pure helper it calls
+ * (`release-links`); faking its event emitter here would only assert that a
+ * listener was registered. The check is a no-op outside a packaged AppImage, so
+ * the test suite and `pnpm dev` never touch the network through it, and
+ * `LOUNGE_FAKE_UPDATE` is how the state it publishes gets exercised at all.
  */
+import type { UpdateReady, UpdateState } from "@lounge/ipc";
 import { app } from "electron";
 import { autoUpdater } from "electron-updater";
+
+import { changelogUrl } from "./release-links";
 
 /**
  * Delay before the first (and only) check.
@@ -42,58 +71,187 @@ import { autoUpdater } from "electron-updater";
  */
 export const UPDATE_CHECK_DELAY_MS = 10_000;
 
-/** Set once so a second call (a re-run bootstrap) cannot stack listeners. */
-let started = false;
+export interface UpdateControllerOptions {
+  /**
+   * Version to pretend has already downloaded, for previewing the toast.
+   *
+   * Set from `LOUNGE_FAKE_UPDATE`, and a preview switch only: with a value here
+   * the controller arms nothing, checks nothing and installs nothing — it
+   * publishes the state a finished download would produce, so the toast, the
+   * menu entry and the settings line can be exercised without a release. The two
+   * actions that would leave the app log instead of acting, so a preview cannot
+   * relaunch the app or open a 404 in a browser.
+   */
+  readonly fakeUpdateVersion?: string | undefined;
+  /** Current value of the persisted toggle; the config store stays the truth. */
+  readonly isCheckOnStart: () => boolean;
+  /** Runs whenever the state the windows render changes. */
+  readonly onChange: (state: UpdateState) => void;
+  /** Opens the changelog; injected so this module never imports `shell`. */
+  readonly openExternal: (url: string) => Promise<void>;
+  /** Writes the toggle; a rejection is logged by the caller, not here. */
+  readonly persistCheckOnStart: (enabled: boolean) => void;
+  /** Repository the changelog link points at. */
+  readonly repositoryUrl: string;
+}
 
-const checkOnce = async (): Promise<void> => {
-  try {
-    await autoUpdater.checkForUpdates();
-  } catch (error: unknown) {
-    // A failed check (offline, rate-limited, a GitHub hiccup) is never fatal:
-    // the app is fully usable without it and the next session tries again.
-    console.warn("[lounge-music] update check failed", error);
-  }
-};
+export interface UpdateController {
+  /** Installs the downloaded update and relaunches. No-op before a download. */
+  readonly install: () => void;
+  /** Opens the downloaded version's release notes. No-op before a download. */
+  readonly openChangelog: () => void;
+  readonly setCheckOnStart: (enabled: boolean) => void;
+  /** Arms the session's check. Idempotent. */
+  readonly start: () => void;
+  /** What the settings window and the toast render. */
+  readonly state: () => UpdateState;
+}
 
-/**
- * Starts the session's update check. Idempotent; a no-op outside a packaged app.
- *
- * Called from `bootstrap` after the plugins are enabled. Dev runs are skipped on
- * purpose: there is no `app-update.yml` in an unpackaged tree, and
- * `electron-updater` would throw on load.
- */
-export const startUpdateChecker = (): void => {
-  if (started) {
-    return;
-  }
-  started = true;
+export const createUpdateController = (
+  options: UpdateControllerOptions
+): UpdateController => {
+  let armed = false;
+  /** Whether this install can update itself at all (packaged AppImage). */
+  let active = false;
+  let ready: UpdateReady | null = null;
 
-  if (!app.isPackaged) {
-    console.info("[lounge-music] update check skipped (unpackaged build)");
-    return;
-  }
-
-  // Conservative mode: report, never download or install (see the file header).
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
-
-  autoUpdater.on("update-available", (info) => {
-    console.info(
-      `[lounge-music] update available: ${info.version} (downloading is disabled)`
-    );
+  const state = (): UpdateState => ({
+    checkOnStart: options.isCheckOnStart(),
+    ready,
   });
-  autoUpdater.on("update-not-available", (info) => {
-    console.info(`[lounge-music] up to date (${info.version})`);
-  });
-  autoUpdater.on("update-downloaded", (info) => {
-    console.info(`[lounge-music] update downloaded: ${info.version}`);
-  });
-  autoUpdater.on("error", (error: Error) => {
-    console.warn("[lounge-music] updater error", error.message);
-  });
 
-  // A pending check must not be the reason the process stays alive at quit.
-  setTimeout(() => {
-    void checkOnce();
-  }, UPDATE_CHECK_DELAY_MS).unref();
+  const publish = (): void => {
+    options.onChange(state());
+  };
+
+  const check = async (): Promise<void> => {
+    if (!active) {
+      return;
+    }
+    try {
+      await autoUpdater.checkForUpdates();
+    } catch (error: unknown) {
+      // A failed check (offline, rate-limited, a GitHub hiccup) is never fatal:
+      // the app is fully usable without it and the next session tries again.
+      console.warn("[lounge-music] update check failed", error);
+    }
+  };
+
+  const start = (): void => {
+    if (armed) {
+      return;
+    }
+    armed = true;
+
+    if (options.fakeUpdateVersion !== undefined) {
+      ready = {
+        changelogUrl: changelogUrl(
+          options.repositoryUrl,
+          options.fakeUpdateVersion
+        ),
+        version: options.fakeUpdateVersion,
+      };
+      console.info(
+        `[lounge-music] FAKE UPDATE ${ready.version}: nothing is checked, downloaded or installed`
+      );
+      publish();
+      return;
+    }
+
+    // Dev runs are skipped on purpose: there is no `app-update.yml` in an
+    // unpackaged tree, and `electron-updater` would throw on load.
+    if (!app.isPackaged) {
+      console.info("[lounge-music] update check skipped (unpackaged build)");
+      return;
+    }
+    if (!process.env.APPIMAGE) {
+      console.info(
+        "[lounge-music] update check skipped (not an AppImage install)"
+      );
+      return;
+    }
+
+    active = true;
+
+    // Download in the background, install on quit. Both are `electron-updater`
+    // defaults turned into the product decision: the update never interrupts
+    // playback, and the next launch is the new version.
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    autoUpdater.on("update-available", (info) => {
+      console.info(`[lounge-music] update available: ${info.version}`);
+    });
+    autoUpdater.on("update-not-available", (info) => {
+      console.info(`[lounge-music] up to date (${info.version})`);
+    });
+    autoUpdater.on("update-downloaded", (info) => {
+      ready = {
+        changelogUrl: changelogUrl(options.repositoryUrl, info.version),
+        version: info.version,
+      };
+      console.info(
+        `[lounge-music] update ${info.version} downloaded; it installs on quit or on restart`
+      );
+      publish();
+    });
+    autoUpdater.on("error", (error: Error) => {
+      console.warn("[lounge-music] updater error", error.message);
+    });
+
+    if (!options.isCheckOnStart()) {
+      console.info("[lounge-music] update check disabled in settings");
+      return;
+    }
+
+    // A pending check must not be the reason the process stays alive at quit.
+    setTimeout(() => {
+      void check();
+    }, UPDATE_CHECK_DELAY_MS).unref();
+  };
+
+  const showChangelog = async (url: string): Promise<void> => {
+    try {
+      await options.openExternal(url);
+    } catch (error: unknown) {
+      console.warn("[lounge-music] could not open the changelog", error);
+    }
+  };
+
+  const install = (): void => {
+    if (ready === null) {
+      return;
+    }
+    if (options.fakeUpdateVersion !== undefined) {
+      console.info("[lounge-music] FAKE UPDATE: restart to update is a no-op");
+      return;
+    }
+    console.info(`[lounge-music] installing update ${ready.version}`);
+    autoUpdater.quitAndInstall();
+  };
+
+  const openChangelog = (): void => {
+    if (ready === null) {
+      return;
+    }
+    if (options.fakeUpdateVersion !== undefined) {
+      console.info(
+        `[lounge-music] FAKE UPDATE: changelog would open ${ready.changelogUrl}`
+      );
+      return;
+    }
+    void showChangelog(ready.changelogUrl);
+  };
+
+  const setCheckOnStart = (enabled: boolean): void => {
+    options.persistCheckOnStart(enabled);
+    publish();
+    if (enabled) {
+      // The user just asked for a check; making them restart to get one would
+      // be a worse answer than the request.
+      void check();
+    }
+  };
+
+  return { install, openChangelog, setCheckOnStart, start, state };
 };

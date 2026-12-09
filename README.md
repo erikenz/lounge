@@ -40,9 +40,21 @@ immutable snapshots and receive broadcasts over IPC. No component reaches behind
 | [`notifications`](plugins/notifications) | One desktop toast per track change. |
 | [`sleep-timer`](plugins/sleep-timer) | A countdown in its own panel that pauses playback when it reaches zero. |
 
-**Settings UI** (`Ctrl+,`, or `Cmd+,` on macOS) for app and per-plugin configuration. Plugin config lives under
-`plugins.<id>`, is validated against the plugin's schema on write, and is the only supported configuration path
-for a plugin.
+**Settings UI** (`Ctrl+,`, or `Cmd+,` on macOS) for app and per-plugin configuration. The *App* section holds
+the update toggle; plugin config lives under `plugins.<id>`, is validated against the plugin's schema on write,
+and is the only supported configuration path for a plugin.
+
+**Self-updating AppImage.** Ten seconds after startup a packaged AppImage asks GitHub Releases whether a newer
+version exists; if one does, it downloads the difference in the background and installs it when you quit, so the
+next launch is the new version without a dialog in front of the track that is already playing. When the download
+finishes, a toast in the window's bottom-right corner offers *Restart to update* and *Changelog*, and the Lounge
+menu gains *Restart to update to x.y.z* — the way back if the toast was dismissed. Nothing restarts on its own.
+The check can be turned off in settings (*App → Check for updates on start*); deb and pacman installs update
+through the system package manager instead — see [DECISIONS.md entry 13](docs/DECISIONS.md) and
+[entry 14](docs/DECISIONS.md).
+
+**About** (Lounge menu) names the running version and links to this repository — the quickest way to confirm
+which build you are on.
 
 **Debug overlay** (`LOUNGE_DEBUG_STATE=1`) — a local window showing the current state snapshot, the interpreter's
 endpoint coverage and the parser outputs, without leaving the app.
@@ -69,6 +81,7 @@ Useful flags and run modes:
 | `LOUNGE_DEBUG_STATE=1` | Opens the debug overlay next to the music window. |
 | `LOUNGE_SETTINGS=1` | Opens the settings window on launch (same as `Ctrl+,`). |
 | `LOUNGE_DEBUG_MENU=1` | Keeps the DevTools and force-reload entries in the View menu of a packaged build; unpackaged builds always have them. |
+| `LOUNGE_FAKE_UPDATE=<version>` | Pretends that version was downloaded, so the update toast, the menu entry and the settings line can be previewed. Checks nothing, installs nothing; *Restart* and *Changelog* only log. |
 | `LOUNGE_RECORD_FIXTURES=<dir>` | Records InnerTube traffic into `<dir>`. Set by `lounge-record`, not usually by hand. |
 
 There is no remote debugging port: the interceptor attaches the DevTools Protocol in-process
@@ -84,7 +97,7 @@ undefined and the process dies before anything is drawn. Several terminals set i
 and `start` scripts unset it for you; a packaged AppImage launched from such a shell needs it removed by hand:
 
 ```bash
-env -u ELECTRON_RUN_AS_NODE ./Lounge\ Music.AppImage
+env -u ELECTRON_RUN_AS_NODE ./lounge-music-x86_64.AppImage
 ```
 
 ## Packaging
@@ -99,6 +112,12 @@ Artifacts and `SHA256SUMS` ship with detached GPG signatures (`.sig`) added by C
 built without the signing key and is unsigned; nothing in the release body asserts either way. Releases are
 produced by pushing a `v*` tag, which runs the full turbo gate before packaging and uploads the artifacts to a
 GitHub release — see [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+The AppImage is named `lounge-music-x86_64.AppImage`, deliberately without a version: the self-updater replaces
+that file in place, and it can only do that when the running file's name carries no version — see
+[DECISIONS.md entry 13](docs/DECISIONS.md). The deb and pacman packages keep the version in their file name,
+because the package manager, not the app, owns replacing them. The in-app updater checks the release feed's
+SHA-512 but not the GPG signatures above; those are for verifying a download by hand.
 
 ## Security model
 
@@ -116,7 +135,9 @@ GitHub release — see [`.github/workflows/release.yml`](.github/workflows/relea
   `playbackRate` and `requestPictureInPicture()`. *Keys:* the optional `vim-mode` layer runs its own engine in
   the page and draws its own HUD and hint markers, reading focus and scroll position and rewriting nothing.
   `MediaSession` and `HTMLMediaElement` are standards, not YouTube APIs, and no mechanism here depends on a
-  `ytmusic-*` selector, so a YouTube redesign cannot turn any of them into scraping. In the other direction the
+  `ytmusic-*` selector, so a YouTube redesign cannot turn any of them into scraping. *Update toast:* the one element
+  Lounge adds to the page — a card in a shadow root at the bottom-right, holding no reference to anything the
+  page owns and reading none of its markup (see [DECISIONS.md entry 14](docs/DECISIONS.md)). In the other direction the
   only privileged channel stays narrow: the preload's typed, channel-whitelisted message surface.
 - YouTube data is read with CDP network interception, in-process and local-only. Nothing observed is forwarded,
   replayed or uploaded.
