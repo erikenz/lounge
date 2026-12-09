@@ -71,10 +71,7 @@ import { BrowserWindow, globalShortcut, Notification } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
-import {
-  dispatchPanelCommand as applyPanelCommand,
-  panelCommandHandlers,
-} from "./panel-commands";
+import { dispatchPanelCommand as applyPanelCommand } from "./panel-commands";
 import type { PanelCommandTargets } from "./panel-commands";
 import { PRELOAD_PATH } from "./paths";
 import { buildPluginState } from "./plugin-state";
@@ -837,7 +834,6 @@ export const createMusicPluginRuntime = (
   const targets: PanelCommandTargets = {
     context: (pluginId) => contexts.get(pluginId),
     definition: (pluginId) => definitions.get(pluginId),
-    handler: (pluginId) => panelCommandHandlers.get(pluginId),
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
 
