@@ -19,6 +19,7 @@
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
     "turbo": "2.11.14",
     "ultracite": "8.3.2",
     "vitest": "5.1.2"
