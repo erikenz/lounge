@@ -299,6 +299,15 @@ export type PluginState = z.infer<typeof pluginStateSchema>;
  */
 export const settingsCommandSchema = z.strictObject({
   action: z.enum(["enable", "disable", "set-config"]),
+  /**
+   * Set by a window that spent its warning click on `enable`.
+   *
+   * Only the sending side knows whether the user was shown the DOM-injection
+   * warning, so the confirmation has to travel as a statement of the sender;
+   * main still decides what an unconfirmed enable costs (`settings-commands`).
+   * Omitted by every other action, and by a plain plugin's enable.
+   */
+  confirmedWarning: z.boolean().optional(),
   path: z.string().min(1).optional(),
   pluginId: z.string().min(1),
   value: z.json().optional(),

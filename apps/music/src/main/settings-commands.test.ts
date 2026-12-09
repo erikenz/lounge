@@ -25,6 +25,16 @@ const noOverlays: OverlayWindowFactory = () => {
   throw new Error("settings command tests never open an overlay window");
 };
 
+/**
+ * A definition that declares DOM injection. No first-party plugin does today, and
+ * the capability is the one thing the confirmation rule keys on, so the fixture
+ * is the shipped definition with that one field added.
+ */
+const injecting: PluginDefinition = {
+  ...preciseVolume,
+  capabilities: { dom: true },
+};
+
 interface Harness {
   readonly ctx: PluginContext;
   readonly cleanup: () => Promise<void>;
@@ -99,6 +109,51 @@ describe("settings command dispatch", () => {
     const recording = targetsFor(preciseVolume, ctx, { enabled: false });
 
     await run(recording, { action: "enable", pluginId: preciseVolume.id });
+
+    expect(recording.calls).toStrictEqual([`enable:${preciseVolume.id}`]);
+    await cleanup();
+  });
+
+  it("refuses to enable an injecting plugin unless the warning was confirmed", async () => {
+    const { cleanup, ctx } = await createHarness(injecting);
+
+    for (const command of [
+      { action: "enable", pluginId: injecting.id },
+      { action: "enable", confirmedWarning: false, pluginId: injecting.id },
+    ] satisfies readonly SettingsCommand[]) {
+      const recording = targetsFor(injecting, ctx, { enabled: false });
+
+      // oxlint-disable-next-line no-await-in-loop
+      await expect(run(recording, command)).rejects.toThrow(
+        /needs the warning confirmed/u
+      );
+      expect(recording.calls).toStrictEqual([]);
+    }
+    await cleanup();
+  });
+
+  it("enables an injecting plugin once the window confirms the warning", async () => {
+    const { cleanup, ctx } = await createHarness(injecting);
+    const recording = targetsFor(injecting, ctx, { enabled: false });
+
+    await run(recording, {
+      action: "enable",
+      confirmedWarning: true,
+      pluginId: injecting.id,
+    });
+
+    expect(recording.calls).toStrictEqual([`enable:${injecting.id}`]);
+    await cleanup();
+  });
+
+  it("never asks a plain plugin for a confirmation", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    const recording = targetsFor(preciseVolume, ctx, { enabled: false });
+
+    await run(recording, {
+      action: "enable",
+      pluginId: preciseVolume.id,
+    });
 
     expect(recording.calls).toStrictEqual([`enable:${preciseVolume.id}`]);
     await cleanup();

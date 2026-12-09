@@ -116,6 +116,28 @@ describe("settingsCommandSchema", () => {
       }).success
     ).toBe(false);
   });
+
+  it("carries the warning confirmation as a boolean or not at all", () => {
+    const parsed = settingsCommandSchema.safeParse({
+      action: "enable",
+      confirmedWarning: true,
+      pluginId: "precise-volume",
+    });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toStrictEqual({
+      action: "enable",
+      confirmedWarning: true,
+      pluginId: "precise-volume",
+    });
+    expect(
+      settingsCommandSchema.safeParse({
+        action: "enable",
+        confirmedWarning: "yes",
+        pluginId: "precise-volume",
+      }).success
+    ).toBe(false);
+  });
 });
 
 describe("pluginStateSchema", () => {
