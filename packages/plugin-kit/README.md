@@ -40,14 +40,14 @@ export default {
 
 ## Modules
 
-| Module | Responsibility |
-| --- | --- |
-| `types` | `PluginDefinition`, `PluginContext`, `ComponentConfig`, `SettingsDescriptor` (§3.6) |
-| `settings` | `describeSettings` — the app's read seam for a plugin's settings descriptor |
-| `registry` | id uniqueness, dependency resolution, cycle detection |
-| `runtime` | `enable`/`disable`/`enabled`/`dispose`, dependency-first activation, disposable tracking, persisted enable list |
-| `overlay` | `OverlayWindowLike` seam, `createOverlayWindowFactory`, per-plugin overlay bookkeeping |
-| `context` | plugin-scoped config paths and schema validation |
+| Module     | Responsibility                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| `types`    | `PluginDefinition`, `PluginContext`, `ComponentConfig`, `SettingsDescriptor` (§3.6)                             |
+| `settings` | `describeSettings` — the app's read seam for a plugin's settings descriptor                                     |
+| `registry` | id uniqueness, dependency resolution, cycle detection                                                           |
+| `runtime`  | `enable`/`disable`/`enabled`/`dispose`, dependency-first activation, disposable tracking, persisted enable list |
+| `overlay`  | `OverlayWindowLike` seam, `createOverlayWindowFactory`, per-plugin overlay bookkeeping                          |
+| `context`  | plugin-scoped config paths and schema validation                                                                |
 
 ## API
 

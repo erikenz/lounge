@@ -8,20 +8,20 @@ Plugins are **first-party**: they live in this repository under `plugins/<id>`, 
 
 Twelve plugins ship with the app, in registration order. Together they exercise every surface the contract has: `component`, `overlay`, `config`, `settings`, the panel-command path and each optional seam. The list lives in `firstPartyPluginDefinitions` (`apps/music/src/main/plugins.ts`); this table is the map from that list to what each plugin proves, and the plugin count follows the directories under `plugins/`.
 
-| Plugin id | Contract surface it exercises | Injects into page |
-| --- | --- | --- |
-| `precise-volume` | `component` + `overlay` (video-controlled overlays) + panel commands | no |
-| `skip-clipboard` | `component` + `config` | no |
-| `channel-defaults` | `component` + `overlay` + `config` | no |
-| `volume-step` | `component` + `overlay` + `config` | no |
-| `shortcuts` | `component` + `overlay` + `keys` and `transport` seams | no |
-| `adblocker` | `component` + `overlay` + `requests` seam | no |
-| `picture-in-picture` | `overlay` only + `playback` seam | no |
-| `playback-speed` | `component` + `overlay` + `playback` seam | no |
-| `synced-lyrics` | `component` + `overlay` + `settings` + `inject` seam | no |
-| `vim-mode` | `component` + `settings` + `inject` seam (page-world key engine) | no |
-| `notifications` | `component` + `notify` seam, no overlay | no |
-| `sleep-timer` | `component` + `overlay` + `transport` seam | no |
+| Plugin id            | Contract surface it exercises                                        | Injects into page |
+| -------------------- | -------------------------------------------------------------------- | ----------------- |
+| `precise-volume`     | `component` + `overlay` (video-controlled overlays) + panel commands | no                |
+| `skip-clipboard`     | `component` + `config`                                               | no                |
+| `channel-defaults`   | `component` + `overlay` + `config`                                   | no                |
+| `volume-step`        | `component` + `overlay` + `config`                                   | no                |
+| `shortcuts`          | `component` + `overlay` + `keys` and `transport` seams               | no                |
+| `adblocker`          | `component` + `overlay` + `requests` seam                            | no                |
+| `picture-in-picture` | `overlay` only + `playback` seam                                     | no                |
+| `playback-speed`     | `component` + `overlay` + `playback` seam                            | no                |
+| `synced-lyrics`      | `component` + `overlay` + `settings` + `inject` seam                 | no                |
+| `vim-mode`           | `component` + `settings` + `inject` seam (page-world key engine)     | no                |
+| `notifications`      | `component` + `notify` seam, no overlay                              | no                |
+| `sleep-timer`        | `component` + `overlay` + `transport` seam                           | no                |
 
 The `Injects into page` column is the convention, not decoration: a plugin that declares `capabilities: { dom: true }` is marked `yes` in the table and gets the standard warning in the settings UI. No plugin declares it today, so every row says `no`.
 
@@ -295,17 +295,17 @@ The authority is always the type exported by `@lounge/plugin-kit`, not this exce
 
 ## DO / DON'T
 
-| Do | Don't |
-| --- | --- |
-| Read state from `ctx.stateStore` / `ctx.get` | Import the config store, read `config.json`, or construct your own store |
-| Write through the store's writer | Mutate a snapshot object, or keep state in module scope that nobody cleans up |
-| Render the overlay's video and controls in your own overlay HTML | Inject into the page without declaring `capabilities: { dom: true }` |
-| Own your overlay windows by name via `ctx.overlay` | Reuse a window name twice, share a window with another plugin, or attach to the music window |
-| Return a disposer from `component` and close your handles | Leave listeners, timers or IPC handlers behind when disabled |
-| Validate config through `config.schema` | Accept any JSON and hope; store non-JSON-serialisable values |
-| Consume YouTube data from `ctx.stateStore` | Attach a second CDP session, call YouTube endpoints yourself, or scrape the page |
-| Keep the plugin self-contained in `plugins/<id>` | Reach into another plugin's config or `plugin-storage/<other>.json` |
-| Ship first-party code in this repo | Add a download/registry path, a remote plugin URL, or a postinstall fetch |
+| Do                                                               | Don't                                                                                        |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Read state from `ctx.stateStore` / `ctx.get`                     | Import the config store, read `config.json`, or construct your own store                     |
+| Write through the store's writer                                 | Mutate a snapshot object, or keep state in module scope that nobody cleans up                |
+| Render the overlay's video and controls in your own overlay HTML | Inject into the page without declaring `capabilities: { dom: true }`                         |
+| Own your overlay windows by name via `ctx.overlay`               | Reuse a window name twice, share a window with another plugin, or attach to the music window |
+| Return a disposer from `component` and close your handles        | Leave listeners, timers or IPC handlers behind when disabled                                 |
+| Validate config through `config.schema`                          | Accept any JSON and hope; store non-JSON-serialisable values                                 |
+| Consume YouTube data from `ctx.stateStore`                       | Attach a second CDP session, call YouTube endpoints yourself, or scrape the page             |
+| Keep the plugin self-contained in `plugins/<id>`                 | Reach into another plugin's config or `plugin-storage/<other>.json`                          |
+| Ship first-party code in this repo                               | Add a download/registry path, a remote plugin URL, or a postinstall fetch                    |
 
 ## Checklist before opening a PR
 

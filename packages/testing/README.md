@@ -25,12 +25,12 @@ src/
 
 ## Suites
 
-| File | What it pins |
-| --- | --- |
-| `fixtures.test.ts` | The intent of every fixture (player facts, queue order, counterpart exclusion, lyric sorting, heartbeat id extraction) |
-| `resolver-matrix.test.ts` | The full now-playing scenario matrix: queue anchor, prefetch-is-not-playback, skip forward/back, repeat restart, deferred out-of-order duration match, heartbeat correction/verification/queue-only/unknown/nested-body, continuation append vs replace, lyrics timed/static/none/transcript/cleared, playability and hook-health propagation, authority reasons, idempotent stop |
-| `contracts.test.ts` | Every scenario snapshot validates against `@lounge/ipc`'s `stateSnapshotSchema`; video events map onto `videoEventSchema` |
-| `store-integration.test.ts` | Consumer-side smoke checks: config round-trip through a temp dir, `migrateConfig` chain, plugin storage isolation, exported-API drift |
+| File                        | What it pins                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixtures.test.ts`          | The intent of every fixture (player facts, queue order, counterpart exclusion, lyric sorting, heartbeat id extraction)                                                                                                                                                                                                                                                            |
+| `resolver-matrix.test.ts`   | The full now-playing scenario matrix: queue anchor, prefetch-is-not-playback, skip forward/back, repeat restart, deferred out-of-order duration match, heartbeat correction/verification/queue-only/unknown/nested-body, continuation append vs replace, lyrics timed/static/none/transcript/cleared, playability and hook-health propagation, authority reasons, idempotent stop |
+| `contracts.test.ts`         | Every scenario snapshot validates against `@lounge/ipc`'s `stateSnapshotSchema`; video events map onto `videoEventSchema`                                                                                                                                                                                                                                                         |
+| `store-integration.test.ts` | Consumer-side smoke checks: config round-trip through a temp dir, `migrateConfig` chain, plugin storage isolation, exported-API drift                                                                                                                                                                                                                                             |
 
 ## Wire contract notes
 

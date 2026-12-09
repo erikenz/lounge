@@ -17,12 +17,12 @@ pnpm exec lounge-record --duration 90
 
 Options:
 
-| Flag | Default | Meaning |
-| --- | --- | --- |
-| `--out <dir>` | `packages/testing/fixtures/recorded` | Where fixtures are written (relative to cwd). |
-| `--app <path>` | `apps/music` | Electron app directory, must contain `package.json`. |
-| `--duration <s>` | unset | Stop automatically after N seconds, else run till ^C. |
-| `-h`, `--help` | — | Usage text. |
+| Flag             | Default                              | Meaning                                               |
+| ---------------- | ------------------------------------ | ----------------------------------------------------- |
+| `--out <dir>`    | `packages/testing/fixtures/recorded` | Where fixtures are written (relative to cwd).         |
+| `--app <path>`   | `apps/music`                         | Electron app directory, must contain `package.json`.  |
+| `--duration <s>` | unset                                | Stop automatically after N seconds, else run till ^C. |
+| `-h`, `--help`   | —                                    | Usage text.                                           |
 
 Anything invalid (unknown flag, missing value, non-positive duration) exits with code `2` and prints the usage text. A leak found in the recording exits with code `1`.
 

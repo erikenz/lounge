@@ -10,10 +10,10 @@ One desktop toast per track change.
 
 ## Config
 
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `showAuthor` | boolean | `true` | Put the channel in the notification body. |
-| `enabled` | boolean | `true` | Mute track toasts without disabling the plugin. |
+| Key          | Type    | Default | Meaning                                         |
+| ------------ | ------- | ------- | ----------------------------------------------- |
+| `showAuthor` | boolean | `true`  | Put the channel in the notification body.       |
+| `enabled`    | boolean | `true`  | Mute track toasts without disabling the plugin. |
 
 `settings` describes both to the app's settings UI as booleans ("Show track notifications", "Include the channel in the notification").
 

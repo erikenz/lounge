@@ -23,6 +23,6 @@
     "@lounge/store": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4"
+    "@types/node": "24.19.4"
   }
 }

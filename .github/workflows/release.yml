@@ -41,19 +41,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The default token stays on disk after checkout; the release job has
+          # contents: write, so drop it as soon as the tree is in place.
+          persist-credentials: false
 
       # pnpm/action-setup v6.1.1
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
-          version: 12.23.0
+          version: 12.28.0
 
       # actions/setup-node v7.2.0
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
-          cache: pnpm
+          # setup-node v7 caches packages by default; a poisoned cache entry
+          # could taint the build that becomes the published release. The job
+          # is gated on a tag, so a cold pnpm store is an acceptable cost.
+          package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

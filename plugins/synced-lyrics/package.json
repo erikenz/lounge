@@ -20,9 +20,9 @@
   },
   "dependencies": {
     "@lounge/plugin-kit": "workspace:*",
-    "zod": "^4.6.7"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4"
+    "@types/node": "24.19.4"
   }
 }

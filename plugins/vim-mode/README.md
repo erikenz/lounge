@@ -10,11 +10,11 @@ Vim-style keyboard navigation for the music page: scroll, jump, and hint-focus l
 
 ## Modes and keys
 
-| Mode | Meaning |
-| --- | --- |
-| **NORMAL** | vim keys are active; handled keys are swallowed |
+| Mode       | Meaning                                                                   |
+| ---------- | ------------------------------------------------------------------------- |
+| **NORMAL** | vim keys are active; handled keys are swallowed                           |
 | **INSERT** | focus is in a text field; the engine swallows **nothing**, only Esc exits |
-| **HINT** | markers over focusable elements; a label focuses (or clicks) its target |
+| **HINT**   | markers over focusable elements; a label focuses (or clicks) its target   |
 
 Defaults (every one is configurable under `keymap.<action>`):
 
@@ -35,10 +35,10 @@ Keys with Ctrl, Alt or Meta held are never touched — `Ctrl+J`, `Alt+Left` and 
 
 ## Hint action (`hintAction`)
 
-| Value | Behaviour |
-| --- | --- |
-| `focus` (**default**) | a label focuses its target; the next Enter belongs to the user |
-| `click` | a label focuses **and** clicks links (`a[href]`), `button` and `role="button"` |
+| Value                 | Behaviour                                                                      |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `focus` (**default**) | a label focuses its target; the next Enter belongs to the user                 |
+| `click`               | a label focuses **and** clicks links (`a[href]`), `button` and `role="button"` |
 
 Text fields, `textarea` and `select` are only ever focused: clicking into a field is not the action the user asked for, and it is the same split Vimium makes. A label whose element left the document mid-hint-mode (the page re-rendered a row) is a no-op rather than an error.
 
