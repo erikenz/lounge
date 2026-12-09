@@ -94,11 +94,20 @@ const toWireTrack = (track: CoreTrack): WireTrack | null => {
   };
 };
 
-/** Core lyrics match the wire contract; only the line array is `readonly` vs mutable. */
-const toWireLyrics = (lyrics: CoreLyrics): WireLyrics | null =>
-  lyrics?.kind === "timed"
-    ? { kind: "timed", lines: [...lyrics.lines] }
-    : lyrics;
+const toWireLyrics = (lyrics: CoreLyrics): WireLyrics | null => {
+  if (lyrics === null || lyrics.kind !== "timed") {
+    return lyrics;
+  }
+  // The wire schema demands integer milliseconds; round like every other time
+  // value this adapter normalises instead of trusting core to emit integers.
+  return {
+    kind: "timed",
+    lines: lyrics.lines.map((line) => ({
+      ...line,
+      startTimeMs: Math.round(line.startTimeMs),
+    })),
+  };
+};
 
 /** Epoch milliseconds on the wire: integer, non-negative, or null. */
 const toTimestamp = (value: number | null): number | null => {
