@@ -373,6 +373,22 @@ describe("toStateSnapshot pass-through shapes", () => {
     expect(lines).not.toBe(lyrics.lines);
   });
 
+  it("rounds fractional timed-lyric milliseconds to the wire integer", () => {
+    // The wire schema demands z.int(); core could hand back a fractional ms
+    // without the adapter silently becoming a boundary that rejects valid state.
+    const lyrics: Lyrics = {
+      kind: "timed",
+      lines: [{ startTimeMs: 4200.6, text: "First" }],
+    };
+
+    const snapshot = toStateSnapshot(coreState({ lyrics }));
+
+    expect(snapshot.lyrics).toStrictEqual({
+      kind: "timed",
+      lines: [{ startTimeMs: 4201, text: "First" }],
+    });
+  });
+
   it("passes static lyrics through verbatim", () => {
     const snapshot = toStateSnapshot(
       coreState({ lyrics: { kind: "static", text: "One block of text" } })

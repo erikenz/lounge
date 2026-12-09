@@ -138,4 +138,44 @@ describe("integration core", () => {
     expect(fake.attachCalls()).toBe(2);
     expect(core.interceptor.isAttached()).toBe(true);
   });
+
+  it("retargets onto a fresh page and keeps the store live", () => {
+    const fake = createFakeWebContents();
+    const video = createVideoSource();
+    const core = createIntegrationCore({
+      webContentsLike: fake.webContents,
+      videoEvents: video.source,
+    });
+
+    deliver(fake, "player-1", PLAYER_URL, basicPlayer);
+    deliver(fake, "next-1", NEXT_URL, initialNext);
+    const before = core.store.get();
+    expect(before.track?.videoId).toBe("dQw4w9WgXcQ");
+
+    // The app replaces the window: the interceptor follows, the store does
+    // not — it is what the plugin runtime, MPRIS and the volume loop hold.
+    const next = createFakeWebContents();
+    core.retarget(next.webContents);
+    expect(fake.detachCalls()).toBe(1);
+    expect(next.attachCalls()).toBe(1);
+    expect(core.store.get()).toBe(before);
+
+    // Facts from the new page land in the same store: the same resolve
+    // sequence that switches a track on first load switches it here.
+    deliver(next, "player-2", PLAYER_URL, {
+      videoDetails: {
+        videoId: "kXYiU_JCYtU",
+        title: "Sample Song 2",
+        author: "Example Artist 2",
+        lengthSeconds: 185,
+      },
+    });
+    video.emit({ type: "play", at: 5000, currentTime: 0, freshStart: true });
+    video.emit({ type: "loadedmetadata", at: 5100, duration: 185 });
+    expect(core.store.get().track?.videoId).toBe("kXYiU_JCYtU");
+
+    // And stop detaches from the retargeted page, not the dead one.
+    core.stop();
+    expect(next.detachCalls()).toBe(1);
+  });
 });

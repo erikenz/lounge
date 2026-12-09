@@ -108,14 +108,15 @@ const FEED_SIGNATURE_SUFFIX = ".ed25519";
  * The key a release feed must be signed with, base64 (DER/SPKI), or the empty
  * string for "no anchor configured".
  *
- * Empty today: generating the key, signing the feed with it in the release
- * workflow and publishing `latest-linux.yml.ed25519` beside it is the maintainer
- * half of issue #47. Filling this in is the only change that turns verification
- * on — the path it enables is here and tested, so an empty key means "nothing is
- * checked", which the log states on every check instead of implying a signature
- * nobody verified.
+ * Pinned (issue #57): the maintainer half is live — `release.yml` signs every
+ * `latest-linux*.yml` with the matching private key (`openssl pkeyutl -sign
+ * -rawin`, repo secret `ED25519_PRIVATE_KEY`) and publishes the `.ed25519`
+ * sidecar as a release asset. From the build that carries this key on, a feed
+ * that does not verify is refused (fail-closed, DECISIONS 17). Rotation is a
+ * re-pin: a new keypair, a new value here, and the release line that embeds it.
  */
-export const UPDATE_FEED_PUBLIC_KEY = "";
+export const UPDATE_FEED_PUBLIC_KEY =
+  "MCowBQYDK2VwAyEAImt3fJ44gDxZIJvsBHgeeaaydEiENWipScnM3ovtfOU=";
 
 /**
  * How long after the ready push an `install` is honored.
@@ -190,7 +191,9 @@ const readUrl = async (url: string): Promise<Uint8Array> => {
  * a feed someone else controls looks like.
  */
 const isFeedTrusted = async (info: UpdateDownloadedEvent): Promise<boolean> => {
-  if (UPDATE_FEED_PUBLIC_KEY === "") {
+  // `.length` instead of `=== ""`: the pinned key is a string literal, and the
+  // empty-string branch stays for a host that pins no key (tests, forks).
+  if (UPDATE_FEED_PUBLIC_KEY.length === 0) {
     console.info(
       "[lounge-music] no update feed key is pinned: the feed's signature is not checked (issue #47)"
     );

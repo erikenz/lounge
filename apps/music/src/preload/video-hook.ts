@@ -118,7 +118,8 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
   let attachedElement: HTMLVideoElement | null = null;
   let listenerCleanups: (() => void)[] = [];
   let probeCleanups: (() => void)[] = [];
-  let lastHealth: boolean | null = null;
+  /** Last delivered health transition; the reason participates in the dedupe. */
+  let lastHealth: { hooked: boolean; reason: string | undefined } | null = null;
   let lastTimeupdateAt = 0;
   let lastHref = "";
   let misses = 0;
@@ -142,10 +143,13 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
   };
 
   const reportHealth = (hooked: boolean, reason?: string): void => {
-    if (lastHealth === hooked) {
+    // Dedupe on the reason too: while still unhooked, a different reason (e.g.
+    // "not found" after "removed") is a new fact main should see, not a repeat.
+    const last = lastHealth;
+    if (last !== null && last.hooked === hooked && last.reason === reason) {
       return;
     }
-    lastHealth = hooked;
+    lastHealth = { hooked, reason };
     try {
       options.emitHealth(
         reason === undefined ? { hooked } : { hooked, reason }
@@ -221,6 +225,9 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
   const attach = (video: HTMLVideoElement): void => {
     attachedElement = video;
     misses = 0;
+    // The new element's first timeupdate must not be swallowed by the previous
+    // element's throttle window.
+    lastTimeupdateAt = 0;
 
     bind(video, "play", () => {
       const currentTime = optionalSeconds(video.currentTime) ?? 0;
@@ -325,6 +332,11 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
         }
         return;
       }
+      // Known quirk, pinned in the tests: while the old element is still what
+      // querySelector returns (detached but not yet replaced), this detaches as
+      // "replaced" and immediately re-hooks that same disconnected node. It is
+      // harmless — every listener is cleaned up in `detach`, and the next poll
+      // re-hooks the live element — so the poll does not fight it.
       if (video !== attachedElement || !video.isConnected) {
         if (attachedElement) {
           detach("video element replaced");

@@ -295,3 +295,16 @@ Decision, in three parts:
 3. **The feed has a signature the app checks.** electron-updater verifies only the feed-carried `sha512` and offers no update-manifest key in electron-builder 26, so `updater.ts` pins an Ed25519 public key and refuses to treat a download as `ready` until a sidecar `latest-linux.yml.ed25519` verifies with Node's crypto (fail-closed once a key is pinned: a refusal also clears `autoInstallOnAppQuit`, or the refusal would be cosmetic). No key pinned means one explicit log line and the old behavior — the pin, and producing the sidecar signature in the release workflow, are maintainer tasks tracked outside the code.
 
 Consequences: the two-click flow, the toast and the menu keep their UX, but their authority now lives in main. The cost is key custody again (entry 16's trade-off, extended to the feed): a leaked key is a re-pin, and an unsigned feed is a visible refusal rather than a silent acceptance.
+
+## 18. Revision of the macOS-activate core rebuild: the interceptor re-targets, the core persists
+
+**Accepted. Replaces the rebuild-on-activate fix (#45's follow-up) with retargeting: the integration core survives a music-window close + activate, and the fresh window is handed to its interceptor instead of building a second core.**
+
+Context: `activate` used to rebuild the core because the first core's CDP interceptor was bound to the closed window's `webContents`. The rebuild left three holders bound to the first core's store — the plugin runtime, MPRIS (its store and its `raise` closure over the first window), and the window-geometry binding — so plugin state and MPRIS read a dead store for the rest of the session, and geometry stopped persisting.
+
+Decision, in two parts:
+
+1. **The interceptor gains `retarget`** (and the core exposes it): detach from the dead target, rebind the debugger, re-attach and re-enable the Network domain on the fresh page. The store, the resolver and every subscriber built on them stay live — exactly what makes the store holders valid without re-pointing. The volume loop (#51) and the push service (#52) hold no per-core wiring that a rebuild would have stranded, and the store the plugins, MPRIS and the loop write through never changes identity.
+2. **The per-window seams are rebound per window, not per core**: geometry persistence moves into `bindWindowGeometry`, called for every music window, and MPRIS's `raise` reads the app's tracked music window per call instead of closing over the one it started with.
+
+Consequences: after close + activate, plugin state, MPRIS and the volume loop read the live core's store with no re-pointing logic to forget, and the store's state (track, queue, volume) survives the window swap instead of resetting. The cost: a retargeted core keeps the previous session's state on a fresh page until the new page's own facts arrive, which is the same behavior a reload already has.

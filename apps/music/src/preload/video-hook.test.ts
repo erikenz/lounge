@@ -303,6 +303,23 @@ describe("startVideoHook attach and health", () => {
     expect(harness.healths).toHaveLength(1);
   });
 
+  it("reports a changed unhooked reason instead of deduping on the boolean", () => {
+    const video = createVideo();
+    const harness = createHarness(video);
+
+    harness.document.video = null;
+    // One tick detaches ("removed"); ten more empty polls reach the failure
+    // threshold, whose reason differs and must be delivered so main never
+    // displays a stale reason.
+    harness.tick(11);
+
+    expect(harness.healths).toStrictEqual([
+      { hooked: true },
+      { hooked: false, reason: "video element removed" },
+      { hooked: false, reason: "video element not found" },
+    ]);
+  });
+
   it("re-hooks when the page swaps in a new element", () => {
     const first = createVideo();
     const harness = createHarness(first);
@@ -451,6 +468,26 @@ describe("startVideoHook event mapping", () => {
     expect(harness.events).toStrictEqual([
       { currentTime: 5, duration: 100, type: "timeupdate" },
       { currentTime: 5, duration: 100, type: "timeupdate" },
+    ]);
+  });
+
+  it("resets the timeupdate throttle window when a new element is attached", () => {
+    const first = createVideo({ currentTime: 5, duration: 100 });
+    const harness = createHarness(first);
+    const second = createVideo({ currentTime: 9, duration: 100 });
+
+    harness.clock.at = 1000;
+    first.dispatch("timeupdate");
+    // Element swap mid-window: the new element's first timeupdate must not be
+    // swallowed by the old element's throttle window.
+    harness.document.video = second.element;
+    harness.clock.at = 1300;
+    harness.tick();
+    second.dispatch("timeupdate");
+
+    expect(harness.events).toStrictEqual([
+      { currentTime: 5, duration: 100, type: "timeupdate" },
+      { currentTime: 9, duration: 100, type: "timeupdate" },
     ]);
   });
 

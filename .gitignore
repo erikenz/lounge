@@ -8,3 +8,7 @@ coverage/
 
 # Real recorded traffic is personal session data - local only, never committed.
 packages/testing/fixtures/recorded/
+
+# Private key material (the update-feed signing key is a repo secret; the file
+# itself must never land in a checkout, not even untracked).
+*.key

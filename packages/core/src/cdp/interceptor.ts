@@ -51,6 +51,15 @@ export interface NetworkInterceptor {
   start: () => void;
   /** Idempotent teardown. */
   stop: () => void;
+  /**
+   * Points the interceptor at a fresh page: same handlers, new debugger.
+   *
+   * For a window the app has replaced (macOS activate): the old target is
+   * gone, so this detaches from it, rebinds the debugger, and re-attaches on
+   * the new page — without the callers having to rebuild everything wired to
+   * this interceptor's events.
+   */
+  retarget: (target: WebContentsLike) => void;
   isAttached: () => boolean;
   onRequest: (handler: RequestHandler) => () => void;
   onResponse: (handler: ResponseHandler) => () => void;
@@ -166,8 +175,8 @@ export const createNetworkInterceptor = (
   let attached = false;
   let listening = false;
   let stopped = false;
-
-  const debuggerLike: CdpDebuggerLike = target.debugger;
+  /** Rebound by `retarget`; every read and write goes through it. */
+  let debuggerLike: CdpDebuggerLike = target.debugger;
 
   const emitRequest = (event: NetworkRequestEvent): void => {
     for (const handler of new Set(requestHandlers)) {
@@ -388,5 +397,22 @@ export const createNetworkInterceptor = (
 
   const isAttached = (): boolean => attached;
 
-  return { start, stop, isAttached, onRequest, onResponse, getCoverage };
+  const retarget = (next: WebContentsLike): void => {
+    // `stop` detaches from the dead target (swallowing the throw its destroyed
+    // webContents raises) and unbinds the listeners; `start` re-attaches and
+    // re-enables the Network domain on the fresh page.
+    stop();
+    debuggerLike = next.debugger;
+    start();
+  };
+
+  return {
+    getCoverage,
+    isAttached,
+    onRequest,
+    onResponse,
+    retarget,
+    start,
+    stop,
+  };
 };
