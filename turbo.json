@@ -27,6 +27,11 @@
       "dependsOn": ["test", "^build"],
       "outputs": ["dist/**", "out/**"]
     },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "outputs": []
+    },
     "e2e": {
       "dependsOn": ["build"],
       "cache": false,
