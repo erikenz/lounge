@@ -60,7 +60,7 @@ describe("createPluginStorage", () => {
 
     const reloaded = await open();
     expect(reloaded.get("theme")).toBe("dark");
-    expect(reloaded.get<string[]>("recent")).toEqual(["a", "b"]);
+    expect(reloaded.get("recent")).toEqual(["a", "b"]);
 
     expect(storage.delete("theme")).toBe(true);
     expect(storage.delete("theme")).toBe(false);

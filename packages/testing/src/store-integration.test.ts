@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { UntrustedRecord } from "@lounge/core";
 import * as storeApi from "@lounge/store";
 import {
   CONFIG_VERSION,
@@ -60,7 +61,7 @@ describe("config store round-trip", () => {
 
     const onDisk = JSON.parse(
       await readFile(first.filePath, "utf-8")
-    ) as Record<string, unknown>;
+    ) as UntrustedRecord;
     expect(onDisk["volume"]).toBe(0.42);
     expect(configSchema.safeParse(onDisk).success).toBe(true);
 

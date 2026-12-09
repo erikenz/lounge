@@ -367,8 +367,7 @@ export const startVideoHook = (options: VideoHookOptions): VideoHook => {
    * existed cannot be read back, so the answer is whatever the page has recorded
    * right now.
    */
-  const requestTransport =
-    options.requestTransport === undefined ? null : options.requestTransport;
+  const requestTransport = options.requestTransport ?? null;
 
   if (options.subscribeCommands) {
     try {

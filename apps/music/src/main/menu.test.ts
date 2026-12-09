@@ -84,11 +84,7 @@ const pluginItems = (
 
 /** The "Open … panel" entries, in menu order. */
 const panelItems = (openPanel?: PanelInput["openPanel"]): MenuLike[] => {
-  const submenu = submenuOf(
-    buildAppMenuTemplate(
-      panelInput(openPanel) as Parameters<typeof buildAppMenuTemplate>[0]
-    )
-  );
+  const submenu = submenuOf(buildAppMenuTemplate(panelInput(openPanel)));
   return submenu.filter((item) => item.label?.startsWith("Open ") === true);
 };
 

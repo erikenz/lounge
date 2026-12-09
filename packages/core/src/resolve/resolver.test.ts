@@ -9,6 +9,7 @@ import basicPlayer from "../../fixtures/player-basic.json";
 import frameworkUpdatesPlayer from "../../fixtures/player-framework-updates.json";
 import transcriptCues from "../../fixtures/transcript-cues.json";
 import type { JsonValue } from "../json";
+import { MAX_QUEUE_ITEMS } from "../parse/parse-next";
 import { createNowPlayingResolver } from "./resolver";
 import type { ResolverEffect, VideoEvent } from "./resolver";
 
@@ -20,6 +21,7 @@ const URLs = {
   continuation:
     "https://music.youtube.com/youtubei/v1/next?prettyPrint=false&continuation=abc123",
   browse: "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
+  lyrics: "https://music.youtube.com/youtubei/v1/get_lyrics?prettyPrint=false",
   transcript:
     "https://music.youtube.com/youtubei/v1/get_transcript?prettyPrint=false",
 };
@@ -36,11 +38,41 @@ const ofType = <T extends EffectType>(
   );
 
 const response = (
-  endpoint: "player" | "next" | "browse" | "get_transcript",
+  endpoint: "player" | "next" | "browse" | "get_lyrics" | "get_transcript",
   url: string,
   payload: JsonValue,
   requestId = `${endpoint}-1`
 ) => ({ endpoint, requestId, url, responseJson: payload });
+
+/** The two endpoints that answer with a lyrics surface. */
+const lyricsRequest = (
+  requestId: string,
+  endpoint: "browse" | "get_lyrics" = "get_lyrics"
+) => ({
+  endpoint,
+  requestId,
+  url: endpoint === "browse" ? URLs.browse : URLs.lyrics,
+});
+
+const lyricsResponse = (
+  requestId: string,
+  endpoint: "browse" | "get_lyrics" = "get_lyrics",
+  payload: JsonValue = timedLyrics
+) =>
+  response(
+    endpoint,
+    endpoint === "browse" ? URLs.browse : URLs.lyrics,
+    payload,
+    requestId
+  );
+
+/** A forward skip, as the heartbeat reports it once audio has moved. */
+const heartbeat = (videoId: string, requestId = "heartbeat-2") => ({
+  endpoint: "heartbeat" as const,
+  requestId,
+  url: URLs.heartbeat,
+  requestJson: { videoId, sequenceNumber: 2 },
+});
 
 const play = (freshStart: boolean, at = 1): VideoEvent => ({
   type: "play",
@@ -380,6 +412,47 @@ describe("now-playing resolver: queue", () => {
     expect(resolver.getQueue()).toEqual([]);
     expect(resolver.getCurrentVideoId()).toBeNull();
   });
+
+  it("caps a huge queue response at the queue limit", () => {
+    const resolver = createNowPlayingResolver();
+    const contents = Array.from({ length: 500 }, (_, index) => ({
+      playlistPanelVideoRenderer: {
+        videoId: `cap-${index}`,
+        title: { runs: [{ text: `Sample Song ${index}` }] },
+      },
+    }));
+
+    const effects = resolver.handleResponse(
+      response("next", URLs.next, { contents })
+    );
+    const queue = ofType(effects, "queue")[0]?.queue ?? [];
+
+    expect(queue).toHaveLength(MAX_QUEUE_ITEMS);
+    expect(queue[0]?.videoId).toBe("cap-0");
+    expect(resolver.getQueue()).toHaveLength(MAX_QUEUE_ITEMS);
+  });
+
+  it("does not grow past the queue limit when continuations keep arriving", () => {
+    const resolver = createAnchored();
+    const contents = Array.from({ length: 500 }, (_, index) => ({
+      playlistPanelVideoRenderer: {
+        videoId: `more-${index}`,
+        title: { runs: [{ text: `Sample Song ${index}` }] },
+      },
+    }));
+
+    resolver.handleResponse(
+      response("next", URLs.continuation, { contents }, "cont-1")
+    );
+    resolver.handleResponse(
+      response("next", URLs.continuation, { contents }, "cont-2")
+    );
+
+    const queue = resolver.getQueue();
+    expect(queue).toHaveLength(MAX_QUEUE_ITEMS);
+    // The head is what is playing / next up, so it is the part that survives.
+    expect(queue[0]?.videoId).toBe("dQw4w9WgXcQ");
+  });
 });
 
 describe("now-playing resolver: lyrics", () => {
@@ -423,6 +496,53 @@ describe("now-playing resolver: lyrics", () => {
       response("browse", URLs.browse, noLyrics)
     );
     expect(ofType(effects, "lyrics")[0]?.lyrics).toBeNull();
+  });
+
+  it("drops a lyrics response whose request belonged to the previous track", () => {
+    const resolver = createAnchored();
+    resolver.handleRequest(lyricsRequest("lyrics-1"));
+    // The panel was opened for the track that just left; the response lands
+    // after the skip, so its lyrics describe a track that is no longer current.
+    resolver.handleRequest(heartbeat("kXYiU_JCYtU"));
+
+    expect(resolver.handleResponse(lyricsResponse("lyrics-1"))).toEqual([]);
+  });
+
+  it("drops a browse lyrics payload issued for the previous track", () => {
+    const resolver = createAnchored();
+    resolver.handleRequest(lyricsRequest("browse-1", "browse"));
+    resolver.handleRequest(heartbeat("kXYiU_JCYtU"));
+
+    expect(
+      resolver.handleResponse(
+        lyricsResponse("browse-1", "browse", staticLyrics)
+      )
+    ).toEqual([]);
+  });
+
+  it("still applies lyrics requested for the track that is now current", () => {
+    const resolver = createAnchored();
+    resolver.handleRequest(lyricsRequest("lyrics-1"));
+    resolver.handleRequest(heartbeat("kXYiU_JCYtU"));
+    resolver.handleRequest(lyricsRequest("lyrics-2"));
+
+    const effects = resolver.handleResponse(lyricsResponse("lyrics-2"));
+    expect(ofType(effects, "lyrics")).toHaveLength(1);
+  });
+
+  it("applies lyrics again after the stale payload was dropped", () => {
+    const resolver = createAnchored();
+    resolver.handleRequest(lyricsRequest("lyrics-1"));
+    resolver.handleRequest(heartbeat("kXYiU_JCYtU"));
+    expect(resolver.handleResponse(lyricsResponse("lyrics-1"))).toEqual([]);
+
+    const effects = resolver.handleResponse(
+      lyricsResponse("lyrics-2", "get_lyrics", staticLyrics)
+    );
+    expect(ofType(effects, "lyrics")[0]?.lyrics).toEqual({
+      kind: "static",
+      text: "Static line one\nStatic line two",
+    });
   });
 });
 

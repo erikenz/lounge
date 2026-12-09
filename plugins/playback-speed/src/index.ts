@@ -111,7 +111,7 @@ const openPanel = (ctx: PluginContext): void => {
 
 /** Startup: only a user who asked for the panel gets it. */
 const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
     openPanel(ctx);
   }
   return Promise.resolve();
@@ -144,6 +144,7 @@ const plugin: PluginDefinition = {
     }),
   },
   description: "Sets playback speed from presets and on every track start.",
+  handlePanelCommand,
   id: "playback-speed",
   name: "Playback speed",
   openPanel,
@@ -169,6 +170,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's actions: the app hands one panel command to this handler.
+// The panel's actions: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { SET_SPEED_ACTION } from "./commands";
-export { handlePanelCommand };

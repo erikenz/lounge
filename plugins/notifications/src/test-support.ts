@@ -103,7 +103,21 @@ export const createTestContext = async (
   };
 };
 
-/** A track start as the integration core publishes it. */
+/** A track start as the integration core publishes it: playing, not paused. */
 export const startTrack = (stateStore: LoungeStore, next: Track): void => {
-  stateStore.update({ track: next });
+  stateStore.update({
+    playback: { ...stateStore.get().playback, paused: false },
+    track: next,
+  });
+};
+
+/**
+ * The queue anchor a cold launch restores: the track is seeded while playback
+ * stays paused, exactly as the core does before anything has played.
+ */
+export const seedQueueAnchor = (
+  stateStore: LoungeStore,
+  anchor: Track
+): void => {
+  stateStore.update({ track: anchor });
 };

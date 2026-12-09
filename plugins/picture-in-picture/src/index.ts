@@ -48,7 +48,7 @@ const openPanel = (ctx: PluginContext): void => {
 
 /** Startup: only a user who asked for the panel gets it. */
 const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
     openPanel(ctx);
   }
   return Promise.resolve();
@@ -72,6 +72,7 @@ const plugin: PluginDefinition = {
     schema: z.object({ [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false) }),
   },
   description: "Puts the playing video into a picture-in-picture window.",
+  handlePanelCommand,
   id: "picture-in-picture",
   name: "Picture in picture",
   openPanel,
@@ -89,6 +90,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's actions: the app hands one panel command to this handler.
+// The panel's actions: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { ENTER_PIP_ACTION } from "./commands";
-export { handlePanelCommand };

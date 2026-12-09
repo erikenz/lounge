@@ -14,7 +14,11 @@ import type {
 } from "@lounge/plugin-kit";
 import { z } from "zod";
 
-import { CANCEL_ACTION, subscribeToCommands } from "./commands";
+import {
+  CANCEL_ACTION,
+  handlePanelCommand,
+  subscribeToCommands,
+} from "./commands";
 import { renderSleepTimerPanelHtml } from "./panel";
 import {
   createCountdown,
@@ -87,6 +91,7 @@ const plugin: PluginDefinition = {
     }),
   },
   description: "Counts down and pauses playback when the timer reaches zero.",
+  handlePanelCommand,
   id: "sleep-timer",
   name: "Sleep timer",
   overlay,
@@ -105,6 +110,3 @@ const plugin: PluginDefinition = {
 };
 
 export default plugin;
-
-// The panel's only write path: the app hands one panel command to this handler.
-export { CANCEL_ACTION, handlePanelCommand, START_ACTION } from "./commands";

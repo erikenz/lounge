@@ -4,6 +4,7 @@ import { createFakeWebContents } from "../test-support/fake-web-contents";
 import {
   CDP_PROTOCOL_VERSION,
   MAX_POST_DATA_SIZE,
+  MAX_RESPONSE_BODY_SIZE,
   createNetworkInterceptor,
 } from "./interceptor";
 import type {
@@ -28,6 +29,9 @@ const requestWillBeSent = (
   requestId,
   request: { url, method: postData ? "POST" : "GET", postData },
 });
+
+/** A valid JSON string body of exactly `size` characters. */
+const jsonBodyOfSize = (size: number): string => `"${"x".repeat(size - 2)}"`;
 
 describe("network interceptor", () => {
   it("attaches with CDP 1.3 and enables Network with a large post-data budget", () => {
@@ -132,6 +136,54 @@ describe("network interceptor", () => {
 
     expect(onResponse).toHaveBeenCalledTimes(1);
     expect(onResponse.mock.calls[0]?.[0]?.responseJson).toBeUndefined();
+  });
+
+  it("refuses a response body over the size cap instead of parsing it", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onResponse = vi.fn<(event: NetworkResponseEvent) => void>();
+    interceptor.onResponse(onResponse);
+    interceptor.start();
+    fake.setResponseBody(jsonBodyOfSize(MAX_RESPONSE_BODY_SIZE + 1));
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", PLAYER_URL, JSON.stringify({ videoId: "abc" }))
+    );
+    fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
+
+    expect(onResponse).toHaveBeenCalledTimes(1);
+    expect(onResponse.mock.calls[0]?.[0]?.responseJson).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[core] refusing oversized response body",
+      {
+        endpoint: "player",
+        length: MAX_RESPONSE_BODY_SIZE + 1,
+        limit: MAX_RESPONSE_BODY_SIZE,
+      }
+    );
+  });
+
+  it("parses a body that is exactly at the size cap", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onResponse = vi.fn<(event: NetworkResponseEvent) => void>();
+    interceptor.onResponse(onResponse);
+    interceptor.start();
+    fake.setResponseBody(jsonBodyOfSize(MAX_RESPONSE_BODY_SIZE));
+
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("req-1", PLAYER_URL)
+    );
+    fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
+
+    expect(onResponse.mock.calls[0]?.[0]?.responseJson).toBe(
+      "x".repeat(MAX_RESPONSE_BODY_SIZE - 2)
+    );
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it("counts unmatched InnerTube traffic as coverage without parsing it", () => {
@@ -273,8 +325,9 @@ describe("network interceptor", () => {
     const interceptor = createNetworkInterceptor(fake.webContents);
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
     const seen: string[] = [];
+    const bomb = new Error("handler bomb");
     interceptor.onRequest(() => {
-      throw new Error("handler bomb");
+      throw bomb;
     });
     interceptor.onRequest((event) => seen.push(event.endpoint));
     interceptor.start();
@@ -292,7 +345,7 @@ describe("network interceptor", () => {
     expect(errorSpy).toHaveBeenCalledWith("[core] network handler failed", {
       channel: "request",
       endpoint: "heartbeat",
-      error: expect.any(Error),
+      error: bomb,
     });
     // The pending request was still recorded, so its response can arrive.
     expect(fake.sentMethods()).not.toContain("Network.getResponseBody");

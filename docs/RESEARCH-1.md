@@ -40,15 +40,15 @@ Non-negotiables, learned the hard way:
 
 Classification is pure (`classifyEndpoint(url, requestJson)`) and ordered, because `/youtubei/v1/player/heartbeat` contains `/youtubei/v1/player`:
 
-| Endpoint | Marker | Body read | Purpose |
-| --- | --- | --- | --- |
-| `heartbeat` | `/youtubei/v1/player/heartbeat` | request only | authoritative "what is actually playing" |
-| `player` | `/youtubei/v1/player` | response | track facts: videoDetails, playability |
-| `next` | `/youtubei/v1/next` | response | queue items, continuation |
-| `browse` | `/youtubei/v1/browse` | response | lyrics (current delivery path) |
-| `get_lyrics` | `/youtubei/v1/get_lyrics` | response | lyrics (legacy/alternate path) |
-| `get_transcript` | `/youtubei/v1/get_transcript` | response | transcript; recorded, not yet surfaced |
-| `other` | any `/youtubei/` | none | counted for coverage only |
+| Endpoint         | Marker                          | Body read    | Purpose                                  |
+| ---------------- | ------------------------------- | ------------ | ---------------------------------------- |
+| `heartbeat`      | `/youtubei/v1/player/heartbeat` | request only | authoritative "what is actually playing" |
+| `player`         | `/youtubei/v1/player`           | response     | track facts: videoDetails, playability   |
+| `next`           | `/youtubei/v1/next`             | response     | queue items, continuation                |
+| `browse`         | `/youtubei/v1/browse`           | response     | lyrics (current delivery path)           |
+| `get_lyrics`     | `/youtubei/v1/get_lyrics`       | response     | lyrics (legacy/alternate path)           |
+| `get_transcript` | `/youtubei/v1/get_transcript`   | response     | transcript; recorded, not yet surfaced   |
+| `other`          | any `/youtubei/`                | none         | counted for coverage only                |
 
 Fallback: a URL under `/youtubei/` that matches no marker is classified as `heartbeat` if its request JSON carries a `videoId`, otherwise `other`. Other `/youtubei/v1/*` POSTs therefore do not become noise in the coverage report if they are heartbeats on another path.
 

@@ -74,7 +74,7 @@ const readJson = async (
   if (!response.ok) {
     throw new Error(`LRCLIB answered HTTP ${response.status}`);
   }
-  return response.json();
+  return await response.json();
 };
 
 /**
@@ -129,8 +129,15 @@ export const fetchTimedLyrics = async (
     clearTimeout(timer);
   }
 
+  if (failure instanceof Error) {
+    throw failure;
+  }
   if (failure !== undefined) {
-    throw failure instanceof Error ? failure : new Error(String(failure));
+    // LRCLIB's own failures are `Error`s; only a caller's custom `fetch` can
+    // reject with something else, and that value has no message to inherit.
+    throw new Error(
+      typeof failure === "string" ? failure : "LRCLIB lookup failed"
+    );
   }
   return null;
 };

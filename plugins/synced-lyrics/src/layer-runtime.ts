@@ -208,15 +208,16 @@ export const installLyricsLayer = (
   // SAFETY: the page globals this script owns are untyped by construction — the
   // script runs in YouTube's world, where nothing declares them. Reading and
   // writing them through one `Record` keeps every access in a single place.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions, anti-slop/no-unsafe-dictionary-type -- SAFETY: see above; the page globals are untyped by construction, so `unknown` values in one `Record` are the deliberately narrowest honest contract.
   const scope = globalThis as unknown as Record<string, unknown>;
 
   /** The tab content container, whichever of the two names exists. */
   const paneOf = (): HTMLElement | null => {
-    const byId = document.querySelector(PANE_SELECTOR) as HTMLElement | null;
+    const byId = document.querySelector<HTMLElement>(PANE_SELECTOR);
     if (byId !== null) {
       return byId;
     }
-    return document.querySelector(PANE_TAG_SELECTOR) as HTMLElement | null;
+    return document.querySelector<HTMLElement>(PANE_TAG_SELECTOR);
   };
 
   /** Whether the page says the lyrics tab is the selected one. */
@@ -485,7 +486,7 @@ export const installLyricsLayer = (
         showActive(-1);
         return;
       }
-      const video = document.querySelector("video") as HTMLVideoElement | null;
+      const video = document.querySelector<HTMLVideoElement>("video");
       const timeMs =
         video === null ? Number.NaN : Math.round(video.currentTime * 1000);
       showActive(handle.hooks.computeActiveLineIndex(startTimesMs, timeMs));

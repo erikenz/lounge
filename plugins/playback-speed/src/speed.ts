@@ -40,13 +40,13 @@ export const clampRate = (value: number): number => {
 
 /** The configured default rate, falling back to 1x on junk. */
 export const readDefaultRate = (ctx: PluginContext): number => {
-  const stored = ctx.get<unknown>(DEFAULT_RATE_PATH);
+  const stored = ctx.get(DEFAULT_RATE_PATH);
   return isRate(stored) ? stored : DEFAULT_RATE;
 };
 
 /** The rate this plugin last applied, or `undefined` when it never did. */
 export const readAppliedRate = (ctx: PluginContext): number | undefined => {
-  const stored = ctx.get<unknown>(APPLIED_RATE_PATH);
+  const stored = ctx.get(APPLIED_RATE_PATH);
   return isRate(stored) ? stored : undefined;
 };
 

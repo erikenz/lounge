@@ -174,7 +174,7 @@ const signatureOf = (state: StoreState, config: SyncedLyricsConfig): string =>
     config.knownLanguages,
     config.targetLang,
     config.translate,
-    state.track === null ? null : state.track,
+    state.track ?? null,
     state.lyrics,
   ]);
 
@@ -208,6 +208,7 @@ export const createPageLyrics = (
     // SAFETY: the real store's snapshot is a superset of `StoreState` (it also
     // carries playback and the queue), and a plugin may not depend on the app's
     // state types. Reading the two fields below is all this module ever does.
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the app's snapshot is a superset of `StoreState`; only two fields are ever read.
     const stateStore = ctx.stateStore as unknown as PageStateStore;
     const fetchLyrics: LyricsFetch | undefined =
       options.fetch ??

@@ -70,6 +70,16 @@ export interface MprisService {
 }
 
 /**
+ * One value a `PropertiesChanged` signal carries for this player: the status
+ * string, the volume, the capability flags, or the metadata dictionary.
+ */
+type MprisPropertyValue =
+  | boolean
+  | number
+  | ReturnType<typeof toMetadataDict>
+  | string;
+
+/**
  * The changed subset of two property sets, keyed by bus property name.
  *
  * Only what actually moved is emitted: a `timeupdate` changes `Position` alone,
@@ -79,8 +89,8 @@ export interface MprisService {
 const toChangedProperties = (
   previous: MprisProperties,
   next: MprisProperties
-): Record<string, unknown> => {
-  const changed: Record<string, unknown> = {};
+): Record<string, MprisPropertyValue> => {
+  const changed: Record<string, MprisPropertyValue> = {};
 
   if (previous.playbackStatus !== next.playbackStatus) {
     changed.PlaybackStatus = next.playbackStatus;

@@ -135,7 +135,10 @@ export const installVimEngine = (
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
       return true;
     }
-    return (element as HTMLElement).isContentEditable === true;
+    // `isContentEditable` is declared on `HTMLElement`, but the page can hand
+    // this a non-HTML node, so the property is read structurally instead of by
+    // instance: a plain-object element carries it just as well as a real one.
+    return "isContentEditable" in element && element.isContentEditable === true;
   };
 
   /**
@@ -359,7 +362,7 @@ export const installVimEngine = (
    */
   const activateHint = (element: HTMLElement): void => {
     setMode("normal");
-    if (element.isConnected === false) {
+    if (!element.isConnected) {
       return;
     }
     element.focus();
@@ -537,11 +540,7 @@ export const installVimEngine = (
     // Cmd+K — never to the vim layer, which only owns unmodified keys. Vimium
     // filters modifiers the same way (`KeyboardUtils.getKeyChar`). Shift is not
     // filtered: it is how `G` and `?` are typed.
-    if (
-      event.ctrlKey === true ||
-      event.altKey === true ||
-      event.metaKey === true
-    ) {
+    if (event.ctrlKey || event.altKey || event.metaKey) {
       return;
     }
 

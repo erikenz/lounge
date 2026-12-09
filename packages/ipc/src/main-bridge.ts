@@ -20,10 +20,7 @@ export interface IpcMainLike {
 }
 
 /** An `ipcMain.handle` listener, narrowed to the arguments the bridge reads. */
-export type IpcInvokeListener = (
-  event: unknown,
-  payload: unknown
-) => Promise<unknown> | unknown;
+export type IpcInvokeListener = (event: unknown, payload: unknown) => unknown;
 
 /**
  * The `webContents` surface the bridge sends on. Passing the target per call
@@ -36,9 +33,13 @@ export interface IpcSenderLike {
 /**
  * `void`, spelled as a return type because the linter (rightly) refuses `void`
  * as a free-standing type constituent. Channels without a `response` schema
- * expect their handler to return nothing.
+ * expect their handler to return nothing — but `dispatch` awaits whatever a
+ * handler returns, so a handler that does its work asynchronously may hand back
+ * a promise of nothing (its failure still lands in the `IpcResult` envelope).
  */
-export type NoHandlerResult = ReturnType<() => void>;
+export type NoHandlerResult =
+  | ReturnType<() => void>
+  | Promise<ReturnType<() => void>>;
 
 /**
  * What a handler must return: the validated response type, or nothing when the

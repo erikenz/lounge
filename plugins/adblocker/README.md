@@ -26,8 +26,8 @@ Blocked by default:
 
 ## Config
 
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
+| Key         | Type    | Default | Meaning                                               |
+| ----------- | ------- | ------- | ----------------------------------------------------- |
 | `telemetry` | boolean | `false` | Also block `*://*.youtube.com/youtubei/v1/log_event*` |
 
 The telemetry pattern is **not an ad**: it is YouTube's own event logging, off by default because it shares a host with playback traffic.

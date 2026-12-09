@@ -37,8 +37,8 @@ export interface PluginStorageOptions {
 export interface PluginStorage {
   readonly pluginId: string;
   readonly filePath: string;
-  get: <T = JsonValue>(key: string) => T | undefined;
-  set: <T>(key: string, value: T) => void;
+  get: (key: string) => JsonValue | undefined;
+  set: (key: string, value: unknown) => void;
   delete: (key: string) => boolean;
   all: () => Record<string, JsonValue>;
   clear: () => void;
@@ -128,14 +128,14 @@ export const createPluginStorage = async (
   return {
     pluginId,
     filePath,
-    get: <T = JsonValue>(key: string): T | undefined => {
+    get: (key: string): JsonValue | undefined => {
       const safeKey = assertStorageKey(key);
       if (!Object.hasOwn(entries, safeKey)) {
         return;
       }
-      return entries[safeKey] as T;
+      return entries[safeKey];
     },
-    set: <T>(key: string, value: T) => {
+    set: (key: string, value: unknown) => {
       assertWritable();
       const safeKey = assertStorageKey(key);
       entries = { ...entries, [safeKey]: toPluginValue(value) };

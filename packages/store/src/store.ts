@@ -11,6 +11,7 @@ import type { z } from "zod";
 
 import type { AtomicWriteDeps } from "./atomic";
 import { StoreError } from "./errors";
+import { toJsonValue } from "./json-value";
 import { createConsoleLogger } from "./logger";
 import type { Logger } from "./logger";
 import {
@@ -85,7 +86,7 @@ export interface ConfigStore {
   readonly filePath: string;
   get: <P extends ConfigPath>(path: P) => PathValue<P> | undefined;
   set: <P extends ConfigPath>(path: P, value: PathValue<P>) => void;
-  getPluginConfig: <T = JsonValue>(pluginId: string) => T | undefined;
+  getPluginConfig: (pluginId: string) => JsonValue | undefined;
   setPluginConfig: <T>(pluginId: string, value: T, schema?: z.ZodType<T>) => T;
   /** Snapshot of the whole config (a defensive clone). */
   all: () => LoungeConfig;
@@ -187,11 +188,7 @@ export const createConfigStore = async (
     }
     const segments = splitConfigPath(configPath);
     assertWritablePath(segments);
-    const candidate = writeConfigPath(
-      clone(config) as Record<string, unknown>,
-      segments,
-      value
-    );
+    const candidate = writeConfigPath(clone(config), segments, value);
     commit(candidate);
   };
 
@@ -201,10 +198,11 @@ export const createConfigStore = async (
     return readConfigPath(config, segments);
   };
 
-  const getPluginConfig = <T = JsonValue>(pluginId: string): T | undefined => {
+  const getPluginConfig = (pluginId: string): JsonValue | undefined => {
     const id = assertPluginId(pluginId);
-    const value = config.plugins[id];
-    return value === undefined ? undefined : (clone(value) as T);
+    // The root schema keeps `plugins` opaque, so a read hands back the plain-JSON
+    // copy of whatever its owner stored (or `undefined` when it has no JSON copy).
+    return toJsonValue(config.plugins[id]);
   };
 
   const setPluginConfig = <T>(

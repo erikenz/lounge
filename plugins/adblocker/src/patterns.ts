@@ -42,7 +42,7 @@ export const TELEMETRY_PATTERN = "*://*.youtube.com/youtubei/v1/log_event*";
 
 /** The configured telemetry switch; anything but `true` is off. */
 export const readTelemetry = (ctx: PluginContext): boolean =>
-  ctx.get<unknown>(TELEMETRY_PATH) === true;
+  ctx.get(TELEMETRY_PATH) === true;
 
 /** The patterns to block for one switch position. */
 export const blockedPatterns = (telemetry: boolean): readonly string[] =>

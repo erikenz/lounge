@@ -14,7 +14,7 @@ import {
   readString,
   readText,
 } from "../json";
-import type { JsonValue } from "../json";
+import type { JsonValue, UntrustedRecord } from "../json";
 import type { Thumbnail, Track } from "../types";
 
 export interface ParsedNext {
@@ -24,7 +24,17 @@ export interface ParsedNext {
 
 const CONTINUATION_MARKER = "continuation=";
 
-const toThumbnails = (record: Record<string, unknown>): Thumbnail[] => {
+/**
+ * Upper bound on queue items taken from one `/next` response.
+ *
+ * The queue is a bounded, ordered window: it is read from now playing down, so
+ * the tail is past anything a reader can reach. Stopping at the limit keeps a
+ * crafted or corrupted payload from building an arbitrarily large track list
+ * that would then be merged into the state snapshot broadcast to every window.
+ */
+export const MAX_QUEUE_ITEMS = 200;
+
+const toThumbnails = (record: UntrustedRecord): Thumbnail[] => {
   const thumbnails: Thumbnail[] = [];
   for (const entry of deepFindAll(record, "thumbnail")) {
     if (!isRecord(entry)) {
@@ -59,7 +69,7 @@ const toThumbnails = (record: Record<string, unknown>): Thumbnail[] => {
   return thumbnails;
 };
 
-const readLengthSeconds = (record: Record<string, unknown>): number => {
+const readLengthSeconds = (record: UntrustedRecord): number => {
   const numeric = readNumber(record, "lengthSeconds");
   if (numeric !== null) {
     return numeric;
@@ -90,7 +100,7 @@ const toTrack = (renderer: unknown): Track | null => {
   };
 };
 
-const safeRecord = (value: unknown): Record<string, unknown> =>
+const safeRecord = (value: unknown): UntrustedRecord =>
   isRecord(value) ? value : {};
 
 /**
@@ -126,6 +136,9 @@ const collectQueueItems = (responseJson: JsonValue): Track[] => {
     responseJson,
     "playlistPanelVideoRenderer"
   )) {
+    if (items.length >= MAX_QUEUE_ITEMS) {
+      break;
+    }
     if (excluded.has(renderer)) {
       continue;
     }

@@ -6,7 +6,7 @@
  * failure handling; the filesystem write is injected.
  */
 
-import type { JsonValue } from "@lounge/core";
+import type { JsonValue, UntrustedRecord } from "@lounge/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -18,8 +18,7 @@ import type { FixtureValue } from "./fixture-sink";
 
 const REDACTED = "[redacted]";
 
-const record = (value: Record<string, unknown>): FixtureValue =>
-  value as FixtureValue;
+const record = (value: UntrustedRecord): FixtureValue => value as FixtureValue;
 
 describe("redactFixture", () => {
   it("strips Authorization and Cookie header values", () => {
@@ -85,7 +84,7 @@ describe("toFixtureRecord", () => {
     expect(
       toFixtureRecord({
         endpoint: "heartbeat",
-        requestJson: { playback: true } as JsonValue,
+        requestJson: { playback: true },
         url: "https://music.youtube.com/youtubei/v1/player",
       })
     ).toEqual({
@@ -138,7 +137,7 @@ describe("createFixtureSink", () => {
       // Silence the expected report.
     });
 
-    const poison: Record<string, unknown> = {
+    const poison: UntrustedRecord = {
       toJSON: () => {
         throw new Error("not serialisable");
       },
@@ -147,6 +146,7 @@ describe("createFixtureSink", () => {
     expect(() =>
       sink.record({
         endpoint: "player",
+        // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the `unknown` hop is the point — the object is deliberately NOT JSON, and the sink must reject it rather than receive a truthful `JsonValue`.
         requestJson: poison as unknown as JsonValue,
         url: "https://music.youtube.com/youtubei/v1/player",
       })

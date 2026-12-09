@@ -9,9 +9,13 @@
  * 2. the plugin must be enabled (a panel only exists while it is),
  * 3. `set-config` is generic — the plugin's own config schema validates the
  *    merged document inside `ctx.set`,
- * 4. every other action belongs to the plugin: its `handlePanelCommand` decides
- *    what the action means, and applies it with the same writers its component
- *    uses.
+ * 4. every other action belongs to the plugin: the `handlePanelCommand` its
+ *    definition declares decides what the action means, and applies it with the
+ *    same writers its component uses.
+ *
+ * That handler comes off the registered {@link PluginDefinition}, so this module
+ * keeps no table of plugin ids and imports no plugin package: a new panel action
+ * ships with its plugin and nothing app-side has to be kept in step.
  *
  * Nothing here imports Electron, so the whole validation order is unit-testable,
  * and a rejection is always a throw: `main-bridge` turns it into the bridge's
@@ -20,49 +24,10 @@
  */
 import type { PluginCommand } from "@lounge/ipc";
 import { pluginConfigWriteSchema } from "@lounge/ipc";
-import channelDefaults, {
-  handlePanelCommand as channelDefaultsCommand,
-} from "@lounge/plugin-channel-defaults";
-import type {
-  PanelCommandHandler,
-  PluginContext,
-  PluginDefinition,
-} from "@lounge/plugin-kit";
-import pictureInPicture, {
-  handlePanelCommand as pictureInPictureCommand,
-} from "@lounge/plugin-picture-in-picture";
-import playbackSpeed, {
-  handlePanelCommand as playbackSpeedCommand,
-} from "@lounge/plugin-playback-speed";
-import preciseVolume, {
-  handlePanelCommand as preciseVolumeCommand,
-} from "@lounge/plugin-precise-volume";
-import skipClipboard, {
-  handlePanelCommand as skipClipboardCommand,
-} from "@lounge/plugin-skip-clipboard";
-import volumeStep, {
-  handlePanelCommand as volumeStepCommand,
-} from "@lounge/plugin-volume-step";
+import type { PluginContext, PluginDefinition } from "@lounge/plugin-kit";
 
 /** Action every registered plugin accepts: write one config path. */
 export const SET_CONFIG_ACTION = "set-config";
-
-/**
- * Panel command handler per first-party plugin, in registration order: one map,
- * every plugin that owns panel actions.
- *
- * A plugin that is not in here still accepts `set-config`; it just has no actions
- * of its own.
- */
-export const panelCommandHandlers: ReadonlyMap<string, PanelCommandHandler> =
-  new Map([
-    [preciseVolume.id, preciseVolumeCommand],
-    [skipClipboard.id, skipClipboardCommand],
-    [channelDefaults.id, channelDefaultsCommand],
-    [volumeStep.id, volumeStepCommand],
-    [pictureInPicture.id, pictureInPictureCommand],
-    [playbackSpeed.id, playbackSpeedCommand],
-  ]);
 
 /**
  * What {@link dispatchPanelCommand} needs to resolve one command.
@@ -71,14 +36,12 @@ export const panelCommandHandlers: ReadonlyMap<string, PanelCommandHandler> =
  * runtime, real stores or Electron.
  */
 export interface PanelCommandTargets {
-  /** Registered definition, or `undefined`. */
+  /** Registered definition, or `undefined`. Its handler is the plugin's own. */
   readonly definition: (pluginId: string) => PluginDefinition | undefined;
   /** Whether the plugin is running right now. */
   readonly isEnabled: (pluginId: string) => boolean;
   /** The live context the plugin's component was built with. */
   readonly context: (pluginId: string) => PluginContext | undefined;
-  /** The plugin's own panel-command handler, if it has one. */
-  readonly handler: (pluginId: string) => PanelCommandHandler | undefined;
 }
 
 /** Rejection with a message the bridge envelope carries back to the panel. */
@@ -101,7 +64,9 @@ export const dispatchPanelCommand = (
 ): void => {
   const { action, pluginId, value } = command;
 
-  if (targets.definition(pluginId) === undefined) {
+  const definition = targets.definition(pluginId);
+
+  if (definition === undefined) {
     return rejectCommand(`plugin "${pluginId}" is not registered`);
   }
 
@@ -127,7 +92,7 @@ export const dispatchPanelCommand = (
     return;
   }
 
-  const handler = targets.handler(pluginId);
+  const handler = definition.handlePanelCommand;
 
   if (handler === undefined) {
     return rejectCommand(

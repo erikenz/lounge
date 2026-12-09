@@ -11,6 +11,13 @@
  * 3. `set-config` writes through that plugin's real `ctx.set`, so the plugin's
  *    config schema stays the only validator of the value and the config path.
  *
+ * `enable` on a plugin that declares DOM injection additionally requires the
+ * `confirmedWarning` flag: the settings window asks for that second click
+ * (`renderer/settings/enabling.ts`) and reports it here, but the consent itself
+ * is enforced here rather than trusted from the window — DECISIONS entry 12
+ * makes the warning a precondition of enabling, and a document that invokes
+ * `settings-command` directly never showed one.
+ *
  * Nothing here imports Electron, so the whole validation order is unit-testable,
  * and a rejection is always a throw: `main-bridge` turns it into the bridge's
  * `{ ok: false, error }` envelope rather than letting an untyped error cross the
@@ -21,6 +28,7 @@
  * generic path `panel-commands` already applies with `ctx.set`.
  */
 import type { SettingsCommand } from "@lounge/ipc";
+import { injectsIntoPage } from "@lounge/plugin-kit";
 import type { PluginContext, PluginDefinition } from "@lounge/plugin-kit";
 
 /** Action that writes one plugin-scoped config path. */
@@ -84,8 +92,9 @@ export const dispatchSettingsCommand = async (
   command: SettingsCommand
 ): Promise<void> => {
   const { action, pluginId } = command;
+  const definition = targets.definition(pluginId);
 
-  if (targets.definition(pluginId) === undefined) {
+  if (definition === undefined) {
     return rejectCommand(`plugin "${pluginId}" is not registered`);
   }
 
@@ -94,6 +103,13 @@ export const dispatchSettingsCommand = async (
       // Already running: nothing to do, and no second component run.
       if (targets.isEnabled(pluginId)) {
         return;
+      }
+      // The warning is a precondition, not a formality: an injecting plugin is
+      // enabled only by a caller that says the user saw it.
+      if (injectsIntoPage(definition) && command.confirmedWarning !== true) {
+        return rejectCommand(
+          `plugin "${pluginId}" injects into the page and needs the warning confirmed before it is enabled`
+        );
       }
       await targets.enable(pluginId);
       return;

@@ -47,7 +47,7 @@ export const OPEN_PANEL_ACTION = "open-panel";
  * event. The store is never written from the subscription, so there is no loop.
  */
 const component = (ctx: PluginContext): PluginDisposer => {
-  const stored = ctx.get<number>("volume");
+  const stored = ctx.get("volume");
   if (typeof stored === "number") {
     const remembered = roundLevel(stored);
     if (Math.abs(remembered - readVolume(ctx)) > VOLUME_EPSILON) {
@@ -85,7 +85,7 @@ const openPanel = (ctx: PluginContext): void => {
 
 /** Startup: only a user who asked for the panel gets it. */
 const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
     openPanel(ctx);
   }
   return Promise.resolve();
@@ -118,6 +118,7 @@ const plugin: PluginDefinition = {
     }),
   },
   description: "Fine-grained volume panel that remembers the last level.",
+  handlePanelCommand,
   id: "precise-volume",
   name: "Precise volume",
   openPanel,
@@ -143,6 +144,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's write path: the app hands one panel command to this handler.
+// The panel's write path: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { SET_VOLUME_ACTION } from "./commands";
-export { handlePanelCommand };

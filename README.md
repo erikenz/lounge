@@ -25,31 +25,31 @@ immutable snapshots and receive broadcasts over IPC. No component reaches behind
 
 **Twelve first-party plugins**, each one small enough to read in a sitting:
 
-| Plugin | What it does |
-| --- | --- |
-| [`precise-volume`](plugins/precise-volume) | 0.01-step volume slider with a numeric readout in its own overlay window, remembering the level you left it at. |
-| [`skip-clipboard`](plugins/skip-clipboard) | Copies `title — author` of the current track and keeps a small local skip list. |
-| [`channel-defaults`](plugins/channel-defaults) | Remembers a volume per channel and applies it whenever that channel comes up. |
-| [`volume-step`](plugins/volume-step) | Nudges the volume by a fixed step and shows where it landed. |
-| [`shortcuts`](plugins/shortcuts) | Global media keys for play/pause, next and previous. |
-| [`adblocker`](plugins/adblocker) | Blocks a short, conservative list of ad and tracker request patterns — never a media request. |
-| [`picture-in-picture`](plugins/picture-in-picture) | One panel button that asks the page's `<video>` element for picture-in-picture. |
-| [`playback-speed`](plugins/playback-speed) | Five speed presets, plus a default rate applied to every track. |
-| [`synced-lyrics`](plugins/synced-lyrics) | Lyrics that follow playback with the current line highlighted, in an in-page layer or its own window. |
-| [`vim-mode`](plugins/vim-mode) | Vim-style keyboard navigation — scroll, jump, hint-focus links and inputs — through a key layer it installs in the page. |
-| [`notifications`](plugins/notifications) | One desktop toast per track change. |
-| [`sleep-timer`](plugins/sleep-timer) | A countdown in its own panel that pauses playback when it reaches zero. |
+| Plugin                                             | What it does                                                                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [`precise-volume`](plugins/precise-volume)         | 0.01-step volume slider with a numeric readout in its own overlay window, remembering the level you left it at.          |
+| [`skip-clipboard`](plugins/skip-clipboard)         | Copies `title — author` of the current track and keeps a small local skip list.                                          |
+| [`channel-defaults`](plugins/channel-defaults)     | Remembers a volume per channel and applies it whenever that channel comes up.                                            |
+| [`volume-step`](plugins/volume-step)               | Nudges the volume by a fixed step and shows where it landed.                                                             |
+| [`shortcuts`](plugins/shortcuts)                   | Global media keys for play/pause, next and previous.                                                                     |
+| [`adblocker`](plugins/adblocker)                   | Blocks a short, conservative list of ad and tracker request patterns — never a media request.                            |
+| [`picture-in-picture`](plugins/picture-in-picture) | One panel button that asks the page's `<video>` element for picture-in-picture.                                          |
+| [`playback-speed`](plugins/playback-speed)         | Five speed presets, plus a default rate applied to every track.                                                          |
+| [`synced-lyrics`](plugins/synced-lyrics)           | Lyrics that follow playback with the current line highlighted, in an in-page layer or its own window.                    |
+| [`vim-mode`](plugins/vim-mode)                     | Vim-style keyboard navigation — scroll, jump, hint-focus links and inputs — through a key layer it installs in the page. |
+| [`notifications`](plugins/notifications)           | One desktop toast per track change.                                                                                      |
+| [`sleep-timer`](plugins/sleep-timer)               | A countdown in its own panel that pauses playback when it reaches zero.                                                  |
 
-**Settings UI** (`Ctrl+,`, or `Cmd+,` on macOS) for app and per-plugin configuration. The *App* section holds
+**Settings UI** (`Ctrl+,`, or `Cmd+,` on macOS) for app and per-plugin configuration. The _App_ section holds
 the update toggle; plugin config lives under `plugins.<id>`, is validated against the plugin's schema on write,
 and is the only supported configuration path for a plugin.
 
 **Self-updating AppImage.** Ten seconds after startup a packaged AppImage asks GitHub Releases whether a newer
 version exists; if one does, it downloads the difference in the background and installs it when you quit, so the
 next launch is the new version without a dialog in front of the track that is already playing. When the download
-finishes, a toast in the window's bottom-right corner offers *Restart to update* and *Changelog*, and the Lounge
-menu gains *Restart to update to x.y.z* — the way back if the toast was dismissed. Nothing restarts on its own.
-The check can be turned off in settings (*App → Check for updates on start*); deb and pacman installs update
+finishes, a toast in the window's bottom-right corner offers _Restart to update_ and _Changelog_, and the Lounge
+menu gains _Restart to update to x.y.z_ — the way back if the toast was dismissed. Nothing restarts on its own.
+The check can be turned off in settings (_App → Check for updates on start_); deb and pacman installs update
 through the system package manager instead — see [DECISIONS.md entry 13](docs/DECISIONS.md) and
 [entry 14](docs/DECISIONS.md).
 
@@ -65,8 +65,8 @@ see [DECISIONS.md entry 6](docs/DECISIONS.md).
 
 ## Development quickstart
 
-Requirements: **Node >= 22** (CI pins 22; development is done on 26) and **pnpm 12** (the repo pins
-`pnpm@12.23.0` via `packageManager`).
+Requirements: **Node >= 22** (CI pins 22; development is done on 26) and **pnpm 12** (the exact
+version is pinned via `packageManager` in `package.json`).
 
 ```bash
 pnpm install
@@ -76,13 +76,14 @@ pnpm -F lounge-music start             # run the built app
 
 Useful flags and run modes:
 
-| Env / flag | Effect |
-| --- | --- |
-| `LOUNGE_DEBUG_STATE=1` | Opens the debug overlay next to the music window. |
-| `LOUNGE_SETTINGS=1` | Opens the settings window on launch (same as `Ctrl+,`). |
-| `LOUNGE_DEBUG_MENU=1` | Keeps the DevTools and force-reload entries in the View menu of a packaged build; unpackaged builds always have them. |
-| `LOUNGE_FAKE_UPDATE=<version>` | Pretends that version was downloaded, so the update toast, the menu entry and the settings line can be previewed. Checks nothing, installs nothing; *Restart* and *Changelog* only log. |
-| `LOUNGE_RECORD_FIXTURES=<dir>` | Records InnerTube traffic into `<dir>`. Set by `lounge-record`, not usually by hand. |
+| Env / flag                     | Effect                                                                                                                                                                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOUNGE_DEBUG_STATE=1`         | Opens the debug overlay next to the music window.                                                                                                                                       |
+| `LOUNGE_SETTINGS=1`            | Opens the settings window on launch (same as `Ctrl+,`).                                                                                                                                 |
+| `LOUNGE_DEBUG_MENU=1`          | Keeps the DevTools and force-reload entries in the View menu of a packaged build; unpackaged builds always have them.                                                                   |
+| `LOUNGE_FAKE_UPDATE=<version>` | Pretends that version was downloaded, so the update toast, the menu entry and the settings line can be previewed. Checks nothing, installs nothing; _Restart_ and _Changelog_ only log. |
+| `LOUNGE_RECORD_FIXTURES=<dir>` | Records InnerTube traffic into `<dir>`. Set by `lounge-record`, not usually by hand. Ignored in a packaged build.                                                                       |
+| `LOUNGE_LOAD_EXTENSIONS=<dir>` | Comma-separated unpacked Chrome extension directories to load into the music session. Ignored in a packaged build.                                                                      |
 
 There is no remote debugging port: the interceptor attaches the DevTools Protocol in-process
 (`webContents.debugger`), so no external CDP client can reach the signed-in session. Traffic is captured instead
@@ -117,35 +118,38 @@ The AppImage is named `lounge-music-x86_64.AppImage`, deliberately without a ver
 that file in place, and it can only do that when the running file's name carries no version — see
 [DECISIONS.md entry 13](docs/DECISIONS.md). The deb and pacman packages keep the version in their file name,
 because the package manager, not the app, owns replacing them. The in-app updater checks the release feed's
-SHA-512 but not the GPG signatures above; those are for verifying a download by hand.
+SHA-512, and — once a feed signing key is pinned in `apps/music/src/main/updater.ts` — the feed's own Ed25519
+signature (`latest-linux.yml.ed25519`) before it offers the download; with no key pinned it checks only the
+checksum and says so in its log. The GPG signatures above are never checked in-app; they are for verifying a
+download by hand.
 
 ## Security model
 
 - The music window is a sandboxed renderer with `contextIsolation` on and `nodeIntegration` off; no Node API is
   reachable from the loaded page.
 - **What touches the page.** Lounge reads no YouTube markup, CSS or selectors and depends on nothing internal
-  to the page; what it uses are web standards. *Transport:* the preload serializes one self-contained function
+  to the page; what it uses are web standards. _Transport:_ the preload serializes one self-contained function
   into the page's main world (`webFrame.executeJavaScript`) before the page's own scripts run, wrapping
   `navigator.mediaSession.setActionHandler` so play/pause/next/previous call the handlers the page itself
   registered — every call is still forwarded to the real API, so the page keeps its own media-key behaviour,
   and the request/answer round trip is one `data-` attribute plus one custom event on `documentElement`
-  carrying plain JSON. *Playback:* from the isolated world the video hook finds the page's `<video>` element
+  carrying plain JSON. _Playback:_ from the isolated world the video hook finds the page's `<video>` element
   (`document.querySelector("video")`) and listens to its standard media events (`play`, `pause`, `timeupdate`,
   `volumechange`, `durationchange`, `seeked`), writing back only the element's standard `volume`, `currentTime`,
-  `playbackRate` and `requestPictureInPicture()`. *Keys:* the optional `vim-mode` layer runs its own engine in
+  `playbackRate` and `requestPictureInPicture()`. _Keys:_ the optional `vim-mode` layer runs its own engine in
   the page and draws its own HUD and hint markers, reading focus and scroll position and rewriting nothing.
   `MediaSession` and `HTMLMediaElement` are standards, not YouTube APIs, and no mechanism here depends on a
-  `ytmusic-*` selector, so a YouTube redesign cannot turn any of them into scraping. *Update toast:* the one element
+  `ytmusic-*` selector, so a YouTube redesign cannot turn any of them into scraping. _Update toast:_ the one element
   Lounge adds to the page — a card in a shadow root at the bottom-right, holding no reference to anything the
   page owns and reading none of its markup (see [DECISIONS.md entry 14](docs/DECISIONS.md)). In the other direction the
   only privileged channel stays narrow: the preload's typed, channel-whitelisted message surface.
 - YouTube data is read with CDP network interception, in-process and local-only. Nothing observed is forwarded,
   replayed or uploaded.
-- **Two documents, not one.** The music window shows the music page, and — because YouTube Music's *Sign in*
+- **Two documents, not one.** The music window shows the music page, and — because YouTube Music's _Sign in_
   button is an ordinary link out of the app — Google's own sign-in pages (`accounts.google.com`,
   `accounts.youtube.com`, the consent interstitials, and `www.youtube.com/signin` on that path only). A navigation
   is allowed between those two and nowhere else, a sign-in popup is taken over by the music window instead of
-  opened as an extra window, and an abandoned sign-in has a way back (*View → Back to YouTube Music*). See
+  opened as an extra window, and an abandoned sign-in has a way back (_View → Back to YouTube Music_). See
   [DECISIONS.md entry 15](docs/DECISIONS.md).
 - Plugins are first-party, in-repo and bundled at build time. There is no dynamic loading, no registry and no
   download-at-runtime path.

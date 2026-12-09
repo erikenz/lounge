@@ -12,6 +12,7 @@ import {
   splitDottedPath,
   writeDottedPath,
 } from "./dotted-path";
+import type { ConfigRecord } from "./dotted-path";
 import { StoreError } from "./errors";
 import type { JsonValue } from "./schema";
 
@@ -58,10 +59,10 @@ export const readConfigPath = (
 
 /** Immutably set a value at a dotted path, creating intermediate objects. */
 export const writeConfigPath = (
-  root: Record<string, unknown>,
+  root: ConfigRecord,
   segments: readonly string[],
   value: unknown
-): Record<string, unknown> => {
+): ConfigRecord => {
   if (segments.length === 0) {
     throw new StoreError("invalid-path", "Config path must not be empty");
   }
@@ -77,7 +78,7 @@ export const assertPluginId = (pluginId: string): string => {
   ) {
     throw new StoreError(
       "invalid-plugin-id",
-      `Invalid plugin id: "${String(pluginId)}" (expected /^[a-z0-9][a-z0-9._-]*$/i)`
+      `Invalid plugin id: "${pluginId}" (expected /^[a-z0-9][a-z0-9._-]*$/i)`
     );
   }
   return pluginId;
@@ -107,7 +108,7 @@ export const assertFileName = (fileName: string): string => {
   if (invalid) {
     throw new StoreError(
       "invalid-path",
-      `Invalid config file name: "${String(fileName)}"`
+      `Invalid config file name: "${fileName}"`
     );
   }
   return fileName;

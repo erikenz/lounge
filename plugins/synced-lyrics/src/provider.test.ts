@@ -17,10 +17,7 @@ interface Answer {
 }
 
 /** A `/api/get` record shape, trimmed to what the parser reads. */
-const record = (
-  syncedLyrics: string | null,
-  duration = 214
-): Record<string, unknown> => ({
+const record = (syncedLyrics: string | null, duration = 214) => ({
   artistName: "Rick Astley",
   duration,
   plainLyrics: "plain",
@@ -60,6 +57,18 @@ const query = {
   durationSeconds: 214,
   title: "Never Gonna Give You Up",
 };
+
+/**
+ * A `fetch` that rejects with `value` verbatim.
+ *
+ * Only a caller's own `fetch` can do that — LRCLIB's own tiers always surface an
+ * `Error` — so this is the one stand-in for a non-`Error` rejection.
+ */
+const rejectingWith =
+  (value: unknown): LyricsFetch =>
+  () =>
+    // oxlint-disable-next-line prefer-promise-reject-errors -- a non-Error rejection is exactly the case under test.
+    Promise.reject(value);
 
 describe("fetchTimedLyrics", () => {
   it("answers from the exact lookup and stops there", async () => {
@@ -205,6 +214,17 @@ describe("fetchTimedLyrics", () => {
     await expect(
       fetchTimedLyrics(query, { fetch: lrclib.fetch })
     ).rejects.toThrow(/no route/u);
+  });
+
+  it("keeps a thrown string, and falls back for a thrown object", async () => {
+    // A caller's own `fetch` is the only thing that can reject with a
+    // non-`Error`; the message must not become `[object Object]`.
+    await expect(
+      fetchTimedLyrics(query, { fetch: rejectingWith("offline") })
+    ).rejects.toThrow("offline");
+    await expect(
+      fetchTimedLyrics(query, { fetch: rejectingWith({ cause: "dns" }) })
+    ).rejects.toThrow("LRCLIB lookup failed");
   });
 
   it("gives up at the deadline instead of waiting forever", async () => {

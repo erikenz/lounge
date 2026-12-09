@@ -140,9 +140,19 @@ export const configSchema = z.object({
   [TRANSLATE_PATH]: z.boolean().default(false),
 });
 
+/**
+ * One stored-config value map, as the fakes in the tests hand it to a reader.
+ *
+ * `ctx.get` cannot know a path's type, so the stored value is `unknown` until
+ * the schema below narrows it — the `unknown` value type here is that contract,
+ * not an assumption about what was written.
+ */
+// oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- `unknown` IS the contract: a config path's type is known only to its owner.
+export type StoredConfig = Record<string, unknown>;
+
 /** The read side of a plugin context (`ctx.get`). */
 export interface ConfigReader {
-  readonly get: <T = unknown>(path: string) => T | undefined;
+  readonly get: (path: string) => unknown;
 }
 
 /**
@@ -155,12 +165,12 @@ export interface ConfigReader {
  * is normalised rather than rejected: a junk entry only loses that entry.
  */
 export const readConfig = (ctx: ConfigReader): SyncedLyricsConfig => {
-  const display = ctx.get<unknown>(DISPLAY_PATH);
-  const fontSize = ctx.get<unknown>(FONT_SIZE_PATH);
-  const knownLanguages = ctx.get<unknown>(KNOWN_LANGUAGES_PATH);
-  const provider = ctx.get<unknown>(PROVIDER_PATH);
-  const translate = ctx.get<unknown>(TRANSLATE_PATH);
-  const targetLang = ctx.get<unknown>(TARGET_LANG_PATH);
+  const display = ctx.get(DISPLAY_PATH);
+  const fontSize = ctx.get(FONT_SIZE_PATH);
+  const knownLanguages = ctx.get(KNOWN_LANGUAGES_PATH);
+  const provider = ctx.get(PROVIDER_PATH);
+  const translate = ctx.get(TRANSLATE_PATH);
+  const targetLang = ctx.get(TARGET_LANG_PATH);
 
   return {
     display: DISPLAY_MODES.find((mode) => mode === display) ?? DEFAULT_DISPLAY,

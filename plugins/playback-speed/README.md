@@ -10,10 +10,10 @@ Five speed presets, plus a default rate applied to every track.
 
 ## Config
 
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `defaultRate` | 0.25..4 | `1` | Applied on enable and on every track start. |
-| `rate` | 0.25..4, opt. | — | Last rate this plugin applied (bookkeeping, not a setting). |
+| Key           | Type          | Default | Meaning                                                     |
+| ------------- | ------------- | ------- | ----------------------------------------------------------- |
+| `defaultRate` | 0.25..4       | `1`     | Applied on enable and on every track start.                 |
+| `rate`        | 0.25..4, opt. | —       | Last rate this plugin applied (bookkeeping, not a setting). |
 
 `settings` describes `defaultRate` to the settings UI (`type: "number"`, 0.25..4, step 0.05, label "Default playback speed").
 

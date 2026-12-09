@@ -328,12 +328,13 @@ describe("plugin runtime", () => {
 
   it("isolates a throwing disposer: disable still returns, overlay closed, error logged", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const teardownBomb = new Error("teardown bomb");
     const { fake, runtime } = await setup([
       {
         component: (ctx) => {
           ctx.overlay("panel", { height: 100, width: 200 });
           return () => {
-            throw new Error("teardown bomb");
+            throw teardownBomb;
           };
         },
         id: "clock",
@@ -350,7 +351,7 @@ describe("plugin runtime", () => {
     expect(runtime.enabled()).toEqual([]);
     expect(errorSpy).toHaveBeenCalledWith(
       "[plugin-kit] plugin teardown failed",
-      { error: expect.any(Error), pluginId: "clock" }
+      { error: teardownBomb, pluginId: "clock" }
     );
   });
 
@@ -392,12 +393,13 @@ describe("plugin runtime", () => {
 
   it("rolls a failed enable back even when its disposer throws", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const teardownBomb = new Error("teardown bomb");
     const { fake, runtime, store } = await setup([
       {
         component: (ctx) => {
           ctx.overlay("panel", { height: 100, width: 200 });
           return () => {
-            throw new Error("teardown bomb");
+            throw teardownBomb;
           };
         },
         id: "broken",
@@ -416,7 +418,7 @@ describe("plugin runtime", () => {
     expect(readEnabledPluginIds(store)).toEqual([]);
     expect(errorSpy).toHaveBeenCalledWith(
       "[plugin-kit] plugin teardown failed",
-      { error: expect.any(Error), pluginId: "broken" }
+      { error: teardownBomb, pluginId: "broken" }
     );
   });
 });

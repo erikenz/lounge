@@ -10,13 +10,19 @@ import type { PluginContext } from "@lounge/plugin-kit";
 export const ENABLED_PATH = "enabled";
 export const SHOW_AUTHOR_PATH = "showAuthor";
 
+/** A stored switch, on unless the user stored an explicit `false`. */
+const readSwitch = (ctx: PluginContext, path: string): boolean => {
+  const stored = ctx.get(path);
+  return typeof stored === "boolean" ? stored : true;
+};
+
 /** Whether a track change is allowed to produce a toast. */
 export const readEnabled = (ctx: PluginContext): boolean =>
-  ctx.get<boolean>(ENABLED_PATH) ?? true;
+  readSwitch(ctx, ENABLED_PATH);
 
 /** Whether the channel goes into the body. */
 export const readShowAuthor = (ctx: PluginContext): boolean =>
-  ctx.get<boolean>(SHOW_AUTHOR_PATH) ?? true;
+  readSwitch(ctx, SHOW_AUTHOR_PATH);
 
 /**
  * The toast body: the channel, or an empty string when the user turned it off.

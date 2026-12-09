@@ -22,6 +22,7 @@ import type { LoungeStore } from "@lounge/core";
 import type { ConfigStore, JsonValue } from "@lounge/store";
 
 import type { OverlayHandle, OverlayOptions } from "./overlay";
+import type { PanelCommandHandler } from "./panel-command";
 
 /**
  * Minimal structural schema shape: `{ success: true, data }` on success.
@@ -33,9 +34,16 @@ export interface ConfigSchemaLike {
   safeParse: (value: unknown) => { success: boolean; data?: JsonValue };
 }
 
-/** Editor-tab basic config schema for a plugin. */
+/**
+ * Editor-tab basic config schema for a plugin.
+ *
+ * `schema` is required, not optional: it is the only validator on the plugin
+ * config boundary, so declaring a config block without one is a compile error
+ * instead of a silently unvalidated slice (see `ctx.set` and
+ * `parsePluginConfig`).
+ */
 export interface ComponentConfig {
-  readonly schema?: ConfigSchemaLike;
+  readonly schema: ConfigSchemaLike;
 }
 
 /**
@@ -156,6 +164,17 @@ export interface PluginDefinition {
    * plugin with an opener can actually be opened from the menu.
    */
   readonly openPanel?: PluginPanelOpener;
+  /**
+   * Handles one command from this plugin's own panel; absent when it owns no
+   * panel action of its own.
+   *
+   * The handler is part of the definition, not of an app-side table: the app
+   * resolves it off the *registered* definition, so a panel's actions travel
+   * with the plugin that owns them and cannot fall out of step with it. A plugin
+   * that omits it still accepts the generic `set-config` action; anything else
+   * is rejected with "accepts no panel action".
+   */
+  readonly handlePanelCommand?: PanelCommandHandler;
   readonly config?: ComponentConfig;
   /**
    * Editable settings for the app's settings UI (extension, data only).
@@ -289,7 +308,7 @@ export interface NotifySeam {
 /** What every plugin receives. */
 export interface PluginContext {
   /** Read a plugin-scoped config value (`"theme"`, `"editor.fontSize"`). */
-  get: <T = unknown>(path: string) => T | undefined;
+  get: (path: string) => JsonValue | undefined;
   /** Write a plugin-scoped config value; validated by the plugin's schema. */
   set: (path: string, value: unknown) => void;
   /** Open an OS overlay window owned by this plugin. */

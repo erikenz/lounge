@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 
+import type { ConfigRecord } from "./dotted-path";
 import { StoreError } from "./errors";
+import { toJsonValue } from "./json-value";
 import { createSilentLogger } from "./logger";
 import { migrateConfig } from "./migrate";
-import type { Migrator, PluginConfigStore, VersionedConfig } from "./migrate";
+import type { Migrator, PluginConfigStore } from "./migrate";
+import type { JsonValue } from "./schema";
 
 const createMemoryStore = (
-  initial: Record<string, unknown> = {}
-): PluginConfigStore & { snapshot: () => Record<string, unknown> } => {
+  initial: ConfigRecord = {}
+): PluginConfigStore & { snapshot: () => ConfigRecord } => {
   const data = structuredClone(initial);
   return {
-    getPluginConfig: <T = unknown>(pluginId: string): T | undefined =>
-      data[pluginId] as T | undefined,
+    getPluginConfig: (pluginId: string): JsonValue | undefined =>
+      toJsonValue(data[pluginId]),
     setPluginConfig: <T>(pluginId: string, value: T): T => {
       data[pluginId] = structuredClone(value);
       return value;
@@ -120,7 +123,7 @@ describe("migrateConfig", () => {
   it("refuses a migration that does not bump the version", () => {
     const store = createMemoryStore({ alpha: { version: 1 } });
     const migrations: Migrator = {
-      1: (old) => ({ ...old }) as VersionedConfig,
+      1: (old) => ({ ...old }),
     };
 
     try {

@@ -6,6 +6,8 @@
  * structural interface is all the interceptor is allowed to know about it.
  */
 
+import type { UntrustedRecord } from "../json";
+
 export type CdpMessageListener = (
   event: unknown,
   method: string,
@@ -29,7 +31,7 @@ export interface CdpDebuggerLike {
   detach: (callback?: (error?: Error | null) => void) => void;
   send: (
     method: string,
-    params?: Record<string, unknown>,
+    params?: UntrustedRecord,
     callback?: (error: Error | null, result?: unknown) => void
   ) => void;
   on: CdpDebuggerListen;

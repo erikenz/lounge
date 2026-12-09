@@ -46,19 +46,35 @@
  * `lounge-music-${arch}.AppImage` while deb and pacman keep the versioned name.
  * See `docs/DECISIONS.md` entry 13.
  *
- * ## Why there is no test
+ * ## What an update has to prove
  *
- * This module is glue: every branch either forwards an `electron-updater` event
- * to the console or remembers the downloaded version. The logic worth testing
- * lives in `electron-updater` itself and in the pure helper it calls
- * (`release-links`); faking its event emitter here would only assert that a
- * listener was registered. The check is a no-op outside a packaged AppImage, so
- * the test suite and `pnpm dev` never touch the network through it, and
- * `LOUNGE_FAKE_UPDATE` is how the state it publishes gets exercised at all.
+ * `electron-updater` checks the downloaded file against the feed's `sha512`, but
+ * the feed arrives over the same connection as the checksum it carries, so on its
+ * own it proves the file matches the feed and nothing about who wrote the feed.
+ * The app therefore carries its own anchor: {@link UPDATE_FEED_PUBLIC_KEY}, an
+ * Ed25519 key a release feed must be signed with. A download becomes `ready` only
+ * after the feed it came from verified; a feed that does not verify is logged and
+ * never offered, so neither the toast nor the menu can install it.
+ *
+ * The install itself is time-boxed for the page's sake: `install` is a command
+ * the music page can send, so it is honored only within
+ * {@link INSTALL_WINDOW_MS} of the ready push.
+ *
+ * ## What is tested
+ *
+ * The signature and URL helpers ({@link verifyFeedSignature}, {@link feedUrlFor})
+ * are pure and covered by `updater.test.ts`; faking the `electron-updater` event
+ * emitter would only assert that a listener was registered. The check is a no-op
+ * outside a packaged AppImage, so the test suite and `pnpm dev` never touch the
+ * network through it, and `LOUNGE_FAKE_UPDATE` is how the state it publishes gets
+ * exercised at all.
  */
+import { createPublicKey, verify as verifyBytes } from "node:crypto";
+
 import type { UpdateReady, UpdateState } from "@lounge/ipc";
 import { app } from "electron";
 import { autoUpdater } from "electron-updater";
+import type { UpdateDownloadedEvent } from "electron-updater";
 
 import { changelogUrl } from "./release-links";
 
@@ -70,6 +86,143 @@ import { changelogUrl } from "./release-links";
  * delay the first window or a first track.
  */
 export const UPDATE_CHECK_DELAY_MS = 10_000;
+
+/**
+ * The document `electron-updater` reads the version and the file checksums from,
+ * and therefore the document a release signature has to cover.
+ */
+const FEED_FILE = "latest-linux.yml";
+
+/**
+ * Suffix of the detached Ed25519 signature over {@link FEED_FILE}.
+ *
+ * Deliberately not `.sig`: CI already publishes GPG signatures under that name
+ * for a person running `gpg --verify` (README), and checking one of those
+ * in-process would mean shipping an OpenPGP parser. Ed25519 verification is part
+ * of `node:crypto`, and the key that does it is pinned in the app instead of
+ * downloaded beside the signature it checks.
+ */
+const FEED_SIGNATURE_SUFFIX = ".ed25519";
+
+/**
+ * The key a release feed must be signed with, base64 (DER/SPKI), or the empty
+ * string for "no anchor configured".
+ *
+ * Empty today: generating the key, signing the feed with it in the release
+ * workflow and publishing `latest-linux.yml.ed25519` beside it is the maintainer
+ * half of issue #47. Filling this in is the only change that turns verification
+ * on — the path it enables is here and tested, so an empty key means "nothing is
+ * checked", which the log states on every check instead of implying a signature
+ * nobody verified.
+ */
+export const UPDATE_FEED_PUBLIC_KEY = "";
+
+/**
+ * How long after the ready push an `install` is honored.
+ *
+ * `install` reaches this module from the in-page toast, so it arrives on a
+ * channel the music page — and any script that gets into it — can invoke. That
+ * makes it plausible only while the page was just told an update is ready: later
+ * than that it is a page asking to restart the app, and the update installs on
+ * quit anyway.
+ */
+export const INSTALL_WINDOW_MS = 5 * 60_000;
+
+/**
+ * Whether `signature` is a valid Ed25519 signature over `feed` by `publicKey`.
+ *
+ * An empty key, a key that is not a public key, and a signature of the wrong size
+ * all answer false: this decides whether an update is offered at all, so every
+ * input it cannot positively verify has to mean "no".
+ */
+export const verifyFeedSignature = (
+  publicKey: string,
+  feed: Uint8Array,
+  signature: Uint8Array
+): boolean => {
+  if (publicKey === "") {
+    return false;
+  }
+
+  try {
+    const key = createPublicKey({
+      format: "der",
+      key: Buffer.from(publicKey, "base64"),
+      type: "spki",
+    });
+
+    // Ed25519 hashes the message itself, so there is no separate digest.
+    return verifyBytes(null, feed, key, signature);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The feed URL for the release an update artifact came from.
+ *
+ * Derived from the artifact URL `electron-updater` resolved rather than rebuilt
+ * from a version: the signature has to cover the very document the updater read,
+ * and the feed is published in the release directory beside the artifacts.
+ */
+export const feedUrlFor = (artifactUrl: string): string => {
+  const url = new URL(artifactUrl);
+  url.pathname = url.pathname.replace(/[^/]*$/u, FEED_FILE);
+  return url.toString();
+};
+
+/** Reads one release asset as bytes. */
+const readUrl = async (url: string): Promise<Uint8Array> => {
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`GET ${url} answered ${response.status}`);
+  }
+
+  return new Uint8Array(await response.arrayBuffer());
+};
+
+/**
+ * Whether the release behind one downloaded update may be offered at all.
+ *
+ * With no pinned key nothing is checked and the log says so; with one, an
+ * unreadable or unsigned feed is a refusal — a missing signature is exactly what
+ * a feed someone else controls looks like.
+ */
+const isFeedTrusted = async (info: UpdateDownloadedEvent): Promise<boolean> => {
+  if (UPDATE_FEED_PUBLIC_KEY === "") {
+    console.info(
+      "[lounge-music] no update feed key is pinned: the feed's signature is not checked (issue #47)"
+    );
+    return true;
+  }
+
+  const artifact = info.files[0]?.url;
+
+  if (artifact === undefined) {
+    console.warn(
+      "[lounge-music] update refused: the update info names no artifact"
+    );
+    return false;
+  }
+
+  const feedUrl = feedUrlFor(artifact);
+
+  try {
+    const [feed, signature] = await Promise.all([
+      readUrl(feedUrl),
+      readUrl(`${feedUrl}${FEED_SIGNATURE_SUFFIX}`),
+    ]);
+
+    return verifyFeedSignature(UPDATE_FEED_PUBLIC_KEY, feed, signature);
+  } catch (error: unknown) {
+    console.warn(
+      "[lounge-music] update feed signature could not be read",
+      error
+    );
+    return false;
+  }
+};
 
 export interface UpdateControllerOptions {
   /**
@@ -98,6 +251,8 @@ export interface UpdateControllerOptions {
 export interface UpdateController {
   /** Installs the downloaded update and relaunches. No-op before a download. */
   readonly install: () => void;
+  /** Same install for trusted callers (the menu): no toast time window. */
+  readonly installNow: () => void;
   /** Opens the downloaded version's release notes. No-op before a download. */
   readonly openChangelog: () => void;
   readonly setCheckOnStart: (enabled: boolean) => void;
@@ -114,6 +269,8 @@ export const createUpdateController = (
   /** Whether this install can update itself at all (packaged AppImage). */
   let active = false;
   let ready: UpdateReady | null = null;
+  /** When `ready` was published; `install` is only honored soon after. */
+  let readyAt: number | null = null;
 
   const state = (): UpdateState => ({
     checkOnStart: options.isCheckOnStart(),
@@ -137,6 +294,36 @@ export const createUpdateController = (
     }
   };
 
+  /**
+   * Publishes one downloaded update as `ready`, if its release verified.
+   *
+   * Async because verification reads two more assets; only the state it publishes
+   * is visible to the toast, the menu and `install`, so nothing can act on an
+   * update before this decides.
+   */
+  const offerReady = async (info: UpdateDownloadedEvent): Promise<void> => {
+    if (!(await isFeedTrusted(info))) {
+      // The file is already on disk and `autoInstallOnAppQuit` would install it
+      // at quit without asking again, so a refusal has to turn that off as well:
+      // otherwise this would only hide the button, not the problem.
+      autoUpdater.autoInstallOnAppQuit = false;
+      console.warn(
+        `[lounge-music] update ${info.version} refused: the feed's signature did not verify`
+      );
+      return;
+    }
+
+    ready = {
+      changelogUrl: changelogUrl(options.repositoryUrl, info.version),
+      version: info.version,
+    };
+    readyAt = Date.now();
+    console.info(
+      `[lounge-music] update ${info.version} downloaded; it installs on quit or on restart`
+    );
+    publish();
+  };
+
   const start = (): void => {
     if (armed) {
       return;
@@ -151,6 +338,7 @@ export const createUpdateController = (
         ),
         version: options.fakeUpdateVersion,
       };
+      readyAt = Date.now();
       console.info(
         `[lounge-music] FAKE UPDATE ${ready.version}: nothing is checked, downloaded or installed`
       );
@@ -186,14 +374,7 @@ export const createUpdateController = (
       console.info(`[lounge-music] up to date (${info.version})`);
     });
     autoUpdater.on("update-downloaded", (info) => {
-      ready = {
-        changelogUrl: changelogUrl(options.repositoryUrl, info.version),
-        version: info.version,
-      };
-      console.info(
-        `[lounge-music] update ${info.version} downloaded; it installs on quit or on restart`
-      );
-      publish();
+      void offerReady(info);
     });
     autoUpdater.on("error", (error: Error) => {
       console.warn("[lounge-music] updater error", error.message);
@@ -219,6 +400,25 @@ export const createUpdateController = (
   };
 
   const install = (): void => {
+    if (ready === null) {
+      return;
+    }
+    if (options.fakeUpdateVersion !== undefined) {
+      console.info("[lounge-music] FAKE UPDATE: restart to update is a no-op");
+      return;
+    }
+    // The toast reaches this from the page, so a restart is honored only while
+    // the announcement the toast shows is still current.
+    if (readyAt === null || Date.now() - readyAt > INSTALL_WINDOW_MS) {
+      console.warn(
+        "[lounge-music] ignored a restart request: no update was announced recently (it still installs on quit)"
+      );
+      return;
+    }
+    installNow();
+  };
+
+  const installNow = (): void => {
     if (ready === null) {
       return;
     }
@@ -253,5 +453,5 @@ export const createUpdateController = (
     }
   };
 
-  return { install, openChangelog, setCheckOnStart, start, state };
+  return { install, installNow, openChangelog, setCheckOnStart, start, state };
 };

@@ -19,7 +19,7 @@ export const MAX_CAPACITY = 1000;
 
 /** The configured cap, falling back to {@link SKIP_LIST_CAPACITY}. */
 export const readCapacity = (ctx: PluginContext): number => {
-  const cap = ctx.get<number>(CAP_PATH);
+  const cap = ctx.get(CAP_PATH);
   if (typeof cap !== "number" || !Number.isFinite(cap)) {
     return SKIP_LIST_CAPACITY;
   }
@@ -28,7 +28,7 @@ export const readCapacity = (ctx: PluginContext): number => {
 
 /** The stored list, defensively normalised: anything else counts as empty. */
 export const readSkipList = (ctx: PluginContext): readonly string[] => {
-  const stored = ctx.get<unknown>(SKIPPED_PATH);
+  const stored: unknown = ctx.get(SKIPPED_PATH);
   return isStringArray(stored) ? [...stored] : [];
 };
 

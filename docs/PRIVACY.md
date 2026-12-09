@@ -4,11 +4,11 @@ Short version: Lounge is a client-side shell around a website you are already si
 
 ## The arc
 
-| Stage | What is stored | Where |
-| --- | --- | --- |
-| v0.1 | Settings and local storage only | Your device |
-| v1.0 | Zero server-side storage. Same local data as v0.1, plus plugin config | Your device |
-| Later (not scheduled) | A supervised lightweight service, per user, potentially | Your device, your data |
+| Stage                 | What is stored                                                        | Where                  |
+| --------------------- | --------------------------------------------------------------------- | ---------------------- |
+| v0.1                  | Settings and local storage only                                       | Your device            |
+| v1.0                  | Zero server-side storage. Same local data as v0.1, plus plugin config | Your device            |
+| Later (not scheduled) | A supervised lightweight service, per user, potentially               | Your device, your data |
 
 There has never been a version of this app that sends user data to us, and v1.0.0 is the version that makes that explicit.
 
@@ -84,12 +84,12 @@ The fixture recorder is opt-in and local: setting `LOUNGE_RECORD_FIXTURES=<dir>`
 
 ## Summary
 
-| Question | Answer |
-| --- | --- |
-| Do you collect data? | No. No accounts, no analytics, no analytics data. |
-| Do you run a server that stores user data? | No. Client-only. |
-| What can be stored? | Only local, user-created data: playback state, plugin config, plugin storage. |
-| Is any of it shared? | No. |
-| Is there telemetry in your code? | No. CDP interception is local and in-process. |
-| Can I delete it? | Yes: `config.json`, `plugin-storage/`, or the whole user data directory. |
-| Who governs the YouTube side? | Google/YouTube's own privacy policy. |
+| Question                                   | Answer                                                                        |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| Do you collect data?                       | No. No accounts, no analytics, no analytics data.                             |
+| Do you run a server that stores user data? | No. Client-only.                                                              |
+| What can be stored?                        | Only local, user-created data: playback state, plugin config, plugin storage. |
+| Is any of it shared?                       | No.                                                                           |
+| Is there telemetry in your code?           | No. CDP interception is local and in-process.                                 |
+| Can I delete it?                           | Yes: `config.json`, `plugin-storage/`, or the whole user data directory.      |
+| Who governs the YouTube side?              | Google/YouTube's own privacy policy.                                          |

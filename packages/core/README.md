@@ -10,16 +10,16 @@ Integration layer for Lounge, an Electron shell around YouTube Music.
 
 ## Modules
 
-| Module | Responsibility |
-| --- | --- |
-| `cdp/interceptor` | CDP 1.3 interceptor: `Network.enable` with `maxPostDataSize: 1_000_000`, request bodies at `requestWillBeSent`, response bodies at `loadingFinished`, coverage counting for unwatched `/youtubei/*` traffic |
-| `cdp/endpoints` | Pure endpoint classification (`player`, `next`, `browse`, `get_lyrics`, `get_transcript`, `heartbeat`, `other`) |
-| `deep-find` | `deepFindAll` / `deepFind` / `deepFindRecord`: the resilience mechanism |
-| `parse/*` | `parsePlayer`, `parseNext`, `parseBrowseLyrics` — typed results or empty, never throwing |
-| `resolve/recent-tracks` | Facts store: last 10 player responses, duration lookup |
-| `resolve/resolver` | Now-playing state machine (authority order below) |
-| `state/store` | Tiny subscribe/emit store with immutable typed snapshots |
-| `integration-core` | Wires interceptor + parsers + resolver + store; single writer |
+| Module                  | Responsibility                                                                                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cdp/interceptor`       | CDP 1.3 interceptor: `Network.enable` with `maxPostDataSize: 1_000_000`, request bodies at `requestWillBeSent`, response bodies at `loadingFinished`, coverage counting for unwatched `/youtubei/*` traffic |
+| `cdp/endpoints`         | Pure endpoint classification (`player`, `next`, `browse`, `get_lyrics`, `get_transcript`, `heartbeat`, `other`)                                                                                             |
+| `deep-find`             | `deepFindAll` / `deepFind` / `deepFindRecord`: the resilience mechanism                                                                                                                                     |
+| `parse/*`               | `parsePlayer`, `parseNext`, `parseBrowseLyrics` — typed results or empty, never throwing                                                                                                                    |
+| `resolve/recent-tracks` | Facts store: last 10 player responses, duration lookup                                                                                                                                                      |
+| `resolve/resolver`      | Now-playing state machine (authority order below)                                                                                                                                                           |
+| `state/store`           | Tiny subscribe/emit store with immutable typed snapshots                                                                                                                                                    |
+| `integration-core`      | Wires interceptor + parsers + resolver + store; single writer                                                                                                                                               |
 
 ## Now-playing authority order
 

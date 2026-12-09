@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { deepFind, deepFindAll, deepFindRecord } from "./deep-find";
+import type { JsonValue } from "./json";
 
 describe("deepFindAll", () => {
   it("finds a key nested in objects and arrays at any depth", () => {
@@ -60,7 +61,7 @@ describe("deepFindAll", () => {
   });
 
   it("ignores matches deeper than the recursion guard", () => {
-    let payload: Record<string, unknown> = { target: "reachable" };
+    let payload: JsonValue = { target: "reachable" };
     for (let index = 0; index < 200; index += 1) {
       payload = { nested: payload };
     }

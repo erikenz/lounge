@@ -36,7 +36,7 @@ const readAccelerator = (
   path: string,
   fallback: string
 ): string => {
-  const stored = ctx.get<unknown>(path);
+  const stored = ctx.get(path);
   if (typeof stored !== "string") {
     return fallback;
   }

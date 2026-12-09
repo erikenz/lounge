@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import continuationFixture from "../../fixtures/next-continuation.json";
 import deepShapeFixture from "../../fixtures/next-deep-shape.json";
 import initialFixture from "../../fixtures/next-initial.json";
-import { parseNext } from "./parse-next";
+import { MAX_QUEUE_ITEMS, parseNext } from "./parse-next";
 
 const INITIAL_URL =
   "https://music.youtube.com/youtubei/v1/next?prettyPrint=false";
@@ -99,6 +99,25 @@ describe("parseNext", () => {
       "repeatMe",
       "repeatMe",
     ]);
+  });
+
+  it("stops parsing at the queue limit instead of reading the whole payload", () => {
+    const parsed = parseNext(
+      {
+        contents: Array.from({ length: 500 }, (_, index) =>
+          queueEntry(`cap-${index}`)
+        ),
+      },
+      INITIAL_URL
+    );
+
+    // The window starts at now playing, so the head survives and the tail (past
+    // anything a reader can reach) is what gets cut.
+    expect(parsed.queueItems).toHaveLength(MAX_QUEUE_ITEMS);
+    expect(parsed.queueItems[0]?.videoId).toBe("cap-0");
+    expect(parsed.queueItems.at(-1)?.videoId).toBe(
+      `cap-${MAX_QUEUE_ITEMS - 1}`
+    );
   });
 
   it("continues past an empty thumbnail record and normalises URLs", () => {

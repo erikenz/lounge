@@ -182,6 +182,7 @@ export const loadFixture = <Name extends FixtureName>(
 ): FixturesByName[Name] =>
   // SAFETY: the fixture bytes are plain JSON (see `readFixture`), so the narrow
   // shape is a documented view of data this package owns and tests below.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above; the `unknown` hop is what stops the fixture's own type from standing in for the parsed shape.
   readFixture(name) as unknown as FixturesByName[Name];
 
 /** True when `value` is a known fixture name. */

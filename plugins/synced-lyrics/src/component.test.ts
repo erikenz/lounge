@@ -107,9 +107,7 @@ const track = (videoId: string, author = "Rick Astley"): TestTrack => ({
 });
 
 /** A `/api/get` answer carrying one timed line. */
-const timedRecord = (
-  lrc = "[00:18.83]We're no strangers to love"
-): Record<string, unknown> => ({
+const timedRecord = (lrc = "[00:18.83]We're no strangers to love") => ({
   duration: 214,
   plainLyrics: null,
   syncedLyrics: lrc,
@@ -168,8 +166,10 @@ const createHarness = (
   // implements — with the real store's immutability and notification order.
   // Its return type is `PluginDisposer | undefined | void`; this component
   // always returns its disposer.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above; the second hop narrows the component's `void`-capable return, which this component never takes.
   const dispose = component(ctx as unknown as PluginContext) as () => void;
 
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above.
   return { calls, ctx: ctx as unknown as PluginContext, dispose, logs, store };
 };
 

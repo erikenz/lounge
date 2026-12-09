@@ -6,11 +6,11 @@ Lyrics that follow the music, with the current line highlighted, plus an optiona
 
 `display` picks the surface. The two page surfaces apply immediately (see "Switching surface while it runs"); everything else is read on enable like every other setting:
 
-| `display` | Surface |
-| --- | --- |
+| `display`         | Surface                                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `"tab"` (default) | Inside YouTube's own **LYRICS tab** (`src/page.ts`, `src/layer-runtime.ts`): the layer is a child of the tab's content container, so nothing else on the page is covered, and the lyrics disappear with the tab. A picker on top switches between our timed rows and YouTube's own text. |
-| `"page"` | The fixed box: a translucent layer on the right of the video. Nothing floating over the queue tab, but it does sit on top of the page. Also where tab mode falls back to. |
-| `"window"` | The original OS overlay panel (`src/panel.ts`, `src/panel-runtime.ts`), a `data:` document in a window you can move and float. |
+| `"page"`          | The fixed box: a translucent layer on the right of the video. Nothing floating over the queue tab, but it does sit on top of the page. Also where tab mode falls back to.                                                                                                                |
+| `"window"`        | The original OS overlay panel (`src/panel.ts`, `src/panel-runtime.ts`), a `data:` document in a window you can move and float.                                                                                                                                                           |
 
 The in-page layer is one self-contained script injected through `ctx.inject.page` — the plugin's only sanctioned way into the page. It creates `<div id="lounge-lyrics">` plus one `<style data-lounge="lyrics">` and removes both on teardown. Its only reads are `document.querySelector("video").currentTime`, which is how the highlight follows the music without the app pushing a position sixty times a second, and the structure it anchors into. A `MutationObserver` on `document.body` asks one question — is my node still there? — and rebuilds the layer after the page removes it on a re-render or a navigation.
 
@@ -40,11 +40,11 @@ Everything the layer draws is computed in the **main process** and shipped as on
 
 The app has most of the lyrics already: the integration core turns YouTube's timed transcript cues into `lyrics: { kind: "timed", lines: [{ text, startTimeMs }] }` and a description shelf into `{ kind: "static", text }`. The panel subscribes to the `state-snapshot` push every window gets and renders whatever is in `state.lyrics`:
 
-| `state.lyrics` | Panel |
-| --- | --- |
-| `null` | "No lyrics". |
-| `{kind:"static"}` | The text as one scrollable block, nothing highlighted. |
-| `{kind:"timed"}` | One row per line; the line whose `startTimeMs` has passed (the last one at or before `playback.currentTime`) is highlighted and scrolled into view. |
+| `state.lyrics`    | Panel                                                                                                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `null`            | "No lyrics".                                                                                                                                        |
+| `{kind:"static"}` | The text as one scrollable block, nothing highlighted.                                                                                              |
+| `{kind:"timed"}`  | One row per line; the line whose `startTimeMs` has passed (the last one at or before `playback.currentTime`) is highlighted and scrolled into view. |
 
 The highlight moves only when the active line changes, and the rows are rebuilt only when the lyric set itself changes: a snapshot arrives on every playback tick, so anything else would fight the scroll position several times a second.
 
@@ -101,14 +101,14 @@ The lyrics lookup is separate and is not translated content: it sends a track's 
 
 ## Settings
 
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `display` | `select` | `"tab"` | Where the lyrics live: `tab` (inside YouTube's lyrics tab), `page` (the fixed box over the page) or `window` (the floating overlay panel). Changing it while the plugin runs moves the lyrics to the new surface. |
-| `provider` | `select` | `"lrclib"` | Where timed lyrics come from. LRCLIB is the only implementation. |
-| `translate` | `boolean` | `false` | Translate lyrics (sends lyric text to Google Translate). |
-| `targetLang` | `string` | `"en"` | Target language tag (`en`, `pt-BR`, `zh-Hans`); validated by the schema. |
-| `knownLanguages` | `string` (stored as `string[]`) | `""` (`[]`) | Languages you already understand, comma-separated (`en, es, DE`). Split, lowercased, filtered to two-letter codes, duplicated-collapsed and capped at 8 on the way in; the panel reads the array. |
-| `fontSize` | `number` | `14` | Lyric line size in the panel, in whole CSS pixels (10–28, step 1). The original line under a translation renders at 0.8×. Baked in at panel open, like the translation settings. |
+| Key              | Type                            | Default     | Meaning                                                                                                                                                                                                           |
+| ---------------- | ------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display`        | `select`                        | `"tab"`     | Where the lyrics live: `tab` (inside YouTube's lyrics tab), `page` (the fixed box over the page) or `window` (the floating overlay panel). Changing it while the plugin runs moves the lyrics to the new surface. |
+| `provider`       | `select`                        | `"lrclib"`  | Where timed lyrics come from. LRCLIB is the only implementation.                                                                                                                                                  |
+| `translate`      | `boolean`                       | `false`     | Translate lyrics (sends lyric text to Google Translate).                                                                                                                                                          |
+| `targetLang`     | `string`                        | `"en"`      | Target language tag (`en`, `pt-BR`, `zh-Hans`); validated by the schema.                                                                                                                                          |
+| `knownLanguages` | `string` (stored as `string[]`) | `""` (`[]`) | Languages you already understand, comma-separated (`en, es, DE`). Split, lowercased, filtered to two-letter codes, duplicated-collapsed and capped at 8 on the way in; the panel reads the array.                 |
+| `fontSize`       | `number`                        | `14`        | Lyric line size in the panel, in whole CSS pixels (10–28, step 1). The original line under a translation renders at 0.8×. Baked in at panel open, like the translation settings.                                  |
 
 ## Contract notes
 

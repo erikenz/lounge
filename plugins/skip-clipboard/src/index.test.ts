@@ -1,7 +1,7 @@
 import type { Track } from "@lounge/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import plugin, { handlePanelCommand, OPEN_PANEL_ACTION } from "./index";
+import plugin, { OPEN_PANEL_ACTION } from "./index";
 import { readSkipList, recordSkip } from "./skip-list";
 import { createTestContext } from "./test-support";
 
@@ -130,9 +130,10 @@ describe("skip-clipboard overlay", () => {
   it("opens on demand and ignores a second request", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
+    // Reached the way the app reaches it: off the plugin's own definition.
     expect(() => {
-      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
-      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
     }).not.toThrow();
     expect(overlays).toHaveLength(1);
 

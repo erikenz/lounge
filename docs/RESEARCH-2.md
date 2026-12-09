@@ -31,16 +31,16 @@ Facts verified against the upstream repository (MIT, TypeScript, Electron + Vite
 
 ## Comparison
 
-| Axis | Upstream YouTube Music | Lounge v1.0.0 |
-| --- | --- | --- |
-| Plugin origin | Mostly in-tree; community patches applied to source | In-tree only, reviewed in this repo |
-| Distribution | Registry catalogue + rebuild/fork | Ships with the app release |
-| Plugin authority | Full main process, Electron `BrowserWindow`, page DOM, native menu | Store reads/writes, `ctx.get`/`ctx.set`, one overlay window |
-| YouTube page DOM | Read and written by plugins | Never touched; network-derived state only |
-| Config | Main-process file via IPC, per-plugin settings UI | `plugins.<id>` in `@lounge/store`, editor-tab basic form, `ctx.get`/`ctx.set` |
-| Enable/disable | Runtime | Runtime |
-| Code changes | Rebuild (or dev server) | Reload the app |
-| Trust model | Trust the patch (and its source) | Trust the repo you already audited |
+| Axis             | Upstream YouTube Music                                             | Lounge v1.0.0                                                                 |
+| ---------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Plugin origin    | Mostly in-tree; community patches applied to source                | In-tree only, reviewed in this repo                                           |
+| Distribution     | Registry catalogue + rebuild/fork                                  | Ships with the app release                                                    |
+| Plugin authority | Full main process, Electron `BrowserWindow`, page DOM, native menu | Store reads/writes, `ctx.get`/`ctx.set`, one overlay window                   |
+| YouTube page DOM | Read and written by plugins                                        | Never touched; network-derived state only                                     |
+| Config           | Main-process file via IPC, per-plugin settings UI                  | `plugins.<id>` in `@lounge/store`, editor-tab basic form, `ctx.get`/`ctx.set` |
+| Enable/disable   | Runtime                                                            | Runtime                                                                       |
+| Code changes     | Rebuild (or dev server)                                            | Reload the app                                                                |
+| Trust model      | Trust the patch (and its source)                                   | Trust the repo you already audited                                            |
 
 ## Why the divergence
 

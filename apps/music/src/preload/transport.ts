@@ -27,21 +27,18 @@ export interface TransportVideoTarget {
 }
 
 /** Wire action to the media-session action that serves it. */
+const SESSION_ACTION_OF: Readonly<
+  Record<TransportCommand["action"], MediaSessionActionName>
+> = {
+  next: "nexttrack",
+  pause: "pause",
+  play: "play",
+  previous: "previoustrack",
+};
+
 const sessionActionOf = (
   action: TransportCommand["action"]
-): MediaSessionActionName => {
-  switch (action) {
-    case "next": {
-      return "nexttrack";
-    }
-    case "previous": {
-      return "previoustrack";
-    }
-    default: {
-      return action;
-    }
-  }
-};
+): MediaSessionActionName => SESSION_ACTION_OF[action];
 
 /** What {@link applyTransportCommand} may act on; either half may be absent. */
 export interface TransportTargets {

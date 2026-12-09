@@ -12,7 +12,7 @@
 
 import { deepFindAll } from "../deep-find";
 import { isRecord, readNumber, readText } from "../json";
-import type { JsonValue } from "../json";
+import type { JsonValue, UntrustedRecord } from "../json";
 import type { TimedLyric } from "../types";
 import { NO_LYRICS } from "./parse-lyrics";
 import type { ParsedLyrics } from "./parse-lyrics";
@@ -31,7 +31,7 @@ const CUE_RENDERER_KEYS = [
  * `readNumber` returns `null` for a blank string, so a junk offset drops the
  * line instead of placing it at the start of the track.
  */
-const readStartMs = (record: Record<string, unknown>): number | null => {
+const readStartMs = (record: UntrustedRecord): number | null => {
   for (const key of ["startMs", "startTimeMs"]) {
     const parsed = readNumber(record, key);
     if (parsed !== null) {

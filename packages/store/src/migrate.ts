@@ -12,11 +12,13 @@
  */
 import type { ZodType } from "zod";
 
+import type { ConfigRecord } from "./dotted-path";
 import { StoreError } from "./errors";
 import { createConsoleLogger } from "./logger";
 import type { Logger } from "./logger";
+import type { JsonValue } from "./schema";
 
-export type VersionedConfig = { version: number } & Record<string, unknown>;
+export type VersionedConfig = { version: number } & ConfigRecord;
 
 export interface MigrationContext {
   pluginId: string;
@@ -35,7 +37,7 @@ export type Migrator = Record<number, Migration>;
 
 /** The slice of the config store migrations need. */
 export interface PluginConfigStore {
-  getPluginConfig: <T = unknown>(pluginId: string) => T | undefined;
+  getPluginConfig: (pluginId: string) => JsonValue | undefined;
   setPluginConfig: <T>(pluginId: string, value: T, schema?: ZodType<T>) => T;
 }
 
@@ -44,9 +46,9 @@ const isVersionedConfig = (value: unknown): value is VersionedConfig =>
   value !== null &&
   !Array.isArray(value) &&
   "version" in value &&
-  typeof (value as { version: unknown }).version === "number" &&
-  Number.isInteger((value as { version: number }).version) &&
-  (value as { version: number }).version >= 1;
+  typeof value.version === "number" &&
+  Number.isInteger(value.version) &&
+  value.version >= 1;
 
 const latestVersion = (migrations: Migrator): number => {
   const fromVersions = Object.keys(migrations)

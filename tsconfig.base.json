@@ -14,6 +14,8 @@
     "useDefineForClassFields": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "paths": {}
+    "paths": {
+      "@lounge/store": ["./packages/store/src/index.ts"]
+    }
   }
 }

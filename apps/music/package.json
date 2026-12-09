@@ -36,16 +36,16 @@
     "@lounge/plugin-vim-mode": "workspace:*",
     "@lounge/plugin-volume-step": "workspace:*",
     "@lounge/store": "workspace:*",
-    "dbus-next": "^0.10.2",
-    "electron-updater": "^6.8.11"
+    "dbus-next": "0.10.2",
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
-    "electron": "^45.6.1",
-    "electron-builder": "^26.18.0",
-    "electron-vite": "^6.0.0",
-    "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "@types/node": "24.19.4",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
   },
   "build": {
     "appId": "com.loungemusic.app",

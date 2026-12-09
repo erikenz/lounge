@@ -1,3 +1,4 @@
+import type { UntrustedRecord } from "@lounge/core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,9 +11,8 @@ import {
 import { DEFAULT_KEYMAP, VIM_ACTIONS } from "./keymap";
 
 /** A `ctx.get` stand-in over one flat path map. */
-const reader = (values: Readonly<Record<string, unknown>>) => ({
-  get: <T = unknown>(path: string): T | undefined =>
-    values[path] as T | undefined,
+const reader = (values: Readonly<UntrustedRecord>) => ({
+  get: (path: string): unknown => values[path],
 });
 
 describe("configSchema", () => {

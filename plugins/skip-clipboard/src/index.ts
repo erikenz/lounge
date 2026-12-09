@@ -60,7 +60,7 @@ const component = (ctx: PluginContext): PluginDisposer => {
 };
 
 const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
     openPanel(ctx);
   }
   return Promise.resolve();
@@ -111,6 +111,7 @@ const plugin: PluginDefinition = {
     }),
   },
   description: "Copy title — author and keep a local skip list.",
+  handlePanelCommand,
   id: "skip-clipboard",
   name: "Skip clipboard",
   openPanel,
@@ -136,6 +137,6 @@ const plugin: PluginDefinition = {
 
 export default plugin;
 
-// The panel's write path: the app hands one panel command to this handler.
+// The panel's write path: the definition above carries the handler, so the app
+// keeps no table of its own.
 export { RECORD_SKIP_ACTION } from "./commands";
-export { handlePanelCommand };

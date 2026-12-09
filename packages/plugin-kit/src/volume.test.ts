@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createPluginContext } from "./context";
 import { createOverlayService } from "./overlay";
+import { looseSchema } from "./test-support/loose-schema";
 import { createTempConfigStore } from "./test-support/temp-store";
 import type { TempConfigStore } from "./test-support/temp-store";
 import {
@@ -26,7 +27,11 @@ const setup = async () => {
   stores.push(temp);
   return {
     ctx: createPluginContext(
-      { id: "volume-plugin", name: "Volume plugin" },
+      {
+        config: { schema: looseSchema },
+        id: "volume-plugin",
+        name: "Volume plugin",
+      },
       {
         configStore: temp.store,
         overlays: createOverlayService(() => {

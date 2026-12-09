@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import plugin, { handlePanelCommand, OPEN_PANEL_ACTION } from "./index";
+import plugin, { OPEN_PANEL_ACTION } from "./index";
 import {
   clampLevel,
   DEFAULT_STEP,
@@ -91,15 +91,15 @@ describe("volume-step plugin", () => {
     const { cleanup, ctx, dispose, stateStore } = await setup();
 
     writeVolume(ctx, 0.62);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.62, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     const { playback } = stateStore.get();
     stateStore.update({ playback: { ...playback, volume: 0.6204 } });
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.62, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     dispose?.();
     writeVolume(ctx, 0.1);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.62, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     await cleanup();
   });
@@ -131,9 +131,10 @@ describe("volume-step plugin", () => {
   it("opens the panel from the open-panel command, twice without a second window", async () => {
     const { cleanup, ctx, overlays } = await setup();
 
+    // Reached the way the app reaches it: off the plugin's own definition.
     expect(() => {
-      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
-      handlePanelCommand(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
     }).not.toThrow();
     expect(overlays).toHaveLength(1);
 

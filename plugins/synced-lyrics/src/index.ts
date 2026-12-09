@@ -242,9 +242,7 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
   /** The in-pane layer takes over again; the panel is already gone. */
   const showPage = (): void => {
     panel.close();
-    if (disposePage === undefined) {
-      disposePage = createPageLyricsLayer(ctx);
-    }
+    disposePage ??= createPageLyricsLayer(ctx);
   };
 
   /**

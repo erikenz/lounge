@@ -37,17 +37,17 @@ const DEBOUNCE_MS = 250;
 
 const api: LoungeMusicApi | undefined = window.lounge;
 
-const byId = <T extends HTMLElement>(id: string): T => {
-  const element = document.querySelector<T>(`#${id}`);
+const byId = (id: string): HTMLElement => {
+  const element = document.querySelector<HTMLElement>(`#${id}`);
   if (!element) {
     throw new Error(`settings element #${id} is missing`);
   }
   return element;
 };
 
-const statusLine = byId<HTMLParagraphElement>("status");
-const list = byId<HTMLDivElement>("plugins");
-const appList = byId<HTMLDivElement>("app");
+const statusLine = byId("status");
+const list = byId("plugins");
+const appList = byId("app");
 
 /** Focus marker per control, so a rebuild can put the caret back. */
 const focusId = (pluginId: string, key?: string): string =>
@@ -127,9 +127,25 @@ const sendConfig = (
   void sendCommand({ action: "set-config", path, pluginId, value });
 };
 
-const sendEnabled = (pluginId: string, enabled: boolean): void => {
+const sendEnabled = (
+  pluginId: string,
+  enabled: boolean,
+  confirmedWarning: boolean
+): void => {
   showStatus(enabled ? `disabling ${pluginId}…` : `enabling ${pluginId}…`);
-  void sendCommand({ action: enabled ? "disable" : "enable", pluginId });
+
+  if (enabled) {
+    void sendCommand({ action: "disable", pluginId });
+    return;
+  }
+
+  // Main refuses an injecting plugin's enable without this flag, so it goes out
+  // only when a click really confirmed the warning; a plain plugin says nothing.
+  void sendCommand(
+    confirmedWarning
+      ? { action: "enable", confirmedWarning: true, pluginId }
+      : { action: "enable", pluginId }
+  );
 };
 
 /** Sends one update action; a refusal is reported, never swallowed. */
@@ -432,10 +448,12 @@ const toggle = (entry: PluginStateEntry): HTMLElement => {
       rebuild();
       return;
     }
-    // Disabling — or an enable that arrives while the button was armed —
-    // clears the arm, so the next enable always asks again.
+    // Main refuses to enable an injecting plugin unless this click is the one
+    // that confirmed the warning, so the arm is read here before it is dropped:
+    // the next enable starts unarmed and asks again.
+    const confirmedWarning = armed.has(entry.id);
     armed.delete(entry.id);
-    sendEnabled(entry.id, entry.enabled);
+    sendEnabled(entry.id, entry.enabled, confirmedWarning);
   });
   return button;
 };
