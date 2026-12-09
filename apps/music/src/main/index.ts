@@ -483,7 +483,10 @@ const pushPluginState = (): void => {
 };
 
 /** Pushes the update state to one window that renders it. */
-const sendUpdateStateTo = (target: SnapshotWindowLike, state: UpdateState): void => {
+const sendUpdateStateTo = (
+  target: SnapshotWindowLike,
+  state: UpdateState
+): void => {
   const bridge = activeBridge;
 
   if (

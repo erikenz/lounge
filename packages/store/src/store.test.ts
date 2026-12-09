@@ -12,6 +12,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import type { ConfigRecord } from "./dotted-path";
 import { StoreError } from "./errors";
 import { createSilentLogger } from "./logger";
 import {
@@ -35,8 +36,8 @@ const fileExists = async (target: string): Promise<boolean> => {
   }
 };
 
-const readConfig = async (): Promise<Record<string, unknown>> =>
-  JSON.parse(await readFile(filePath, "utf-8")) as Record<string, unknown>;
+const readConfig = async (): Promise<ConfigRecord> =>
+  JSON.parse(await readFile(filePath, "utf-8")) as ConfigRecord;
 
 const openStore = (): Promise<ConfigStore> =>
   createConfigStore({
@@ -153,10 +154,23 @@ describe("createConfigStore", () => {
 
     const snapshot = store.all();
     snapshot.window.width = 9999;
-    (snapshot.plugins as Record<string, unknown>).injected = true;
+    snapshot.plugins.injected = true;
 
     expect(store.get("window.width")).toBe(400);
     expect(store.getPluginConfig("injected")).toBeUndefined();
+    await store.dispose();
+  });
+
+  it("hands getPluginConfig a JSON copy, not the stored object", async () => {
+    const store = await openStore();
+    store.setPluginConfig("alpha", { theme: "dark" });
+
+    const read = store.getPluginConfig("alpha");
+    expect(read).toEqual({ theme: "dark" });
+
+    // Mutating what was read must not reach the stored config.
+    Object.assign(read ?? {}, { theme: "neon" });
+    expect(store.getPluginConfig("alpha")).toEqual({ theme: "dark" });
     await store.dispose();
   });
 

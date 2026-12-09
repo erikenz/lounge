@@ -414,7 +414,8 @@ export const runLayerScript = (
     };
   };
 
-  const sandbox = {
+  // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- `unknown` IS the contract: the sandbox is a bag of page globals the serialized layer reaches by name, and nothing here types them.
+  const sandbox: Record<string, unknown> = {
     MutationObserver: MutationObserverStub,
     clearInterval: (id: number) => {
       timers.delete(id);
@@ -481,7 +482,7 @@ export const runLayerScript = (
     },
     clockRunning: () => timers.size > 0,
     frame: tick,
-    global: (name) => (sandbox as Record<string, unknown>)[name],
+    global: (name) => sandbox[name],
     inject: (next) => {
       new Script(next).runInNewContext(sandbox);
     },
@@ -520,7 +521,7 @@ export const runLayerScript = (
       }
     },
     setBridge: (invoke) => {
-      (sandbox as Record<string, unknown>).lounge = { invoke };
+      sandbox.lounge = { invoke };
     },
     setPaneType: (value) => {
       if (value === null) {
@@ -532,10 +533,7 @@ export const runLayerScript = (
     style: styleNode,
     styleText: () => styleNode()?.textContent ?? "",
     teardown: () => {
-      const { __loungeLyricsTeardown: teardown } = sandbox as Record<
-        string,
-        unknown
-      >;
+      const { __loungeLyricsTeardown: teardown } = sandbox;
       if (typeof teardown === "function") {
         (teardown as () => void)();
       }
@@ -549,7 +547,7 @@ export const runLayerScript = (
     translationTexts: () => rows().map((row) => childText(row, "translation")),
     warnings: () => warnings,
     writeGlobal: (name, value) => {
-      (sandbox as Record<string, unknown>)[name] = value;
+      sandbox[name] = value;
     },
   };
 };

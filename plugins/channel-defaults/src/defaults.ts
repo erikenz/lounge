@@ -31,7 +31,7 @@ export const MAX_CHANNELS = 50;
 export const readDefaults = (
   ctx: PluginContext
 ): Readonly<Record<string, number>> => {
-  const stored = ctx.get<unknown>(DEFAULTS_PATH);
+  const stored = ctx.get(DEFAULTS_PATH);
   const defaults: Record<string, number> = {};
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) {
     return defaults;
@@ -69,7 +69,7 @@ export const setChannelDefault = (
 
 /** Authors that have been played, in the order they were first seen. */
 export const readChannels = (ctx: PluginContext): readonly string[] => {
-  const stored = ctx.get<unknown>(CHANNELS_PATH);
+  const stored: unknown = ctx.get(CHANNELS_PATH);
   return isStringArray(stored) ? [...stored] : [];
 };
 

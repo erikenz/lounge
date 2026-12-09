@@ -518,8 +518,14 @@ export const createNowPlayingResolver = (
       case "get_transcript": {
         return handleTranscriptResponse(event);
       }
-      default: {
+      case "heartbeat":
+      case "other": {
         return [];
+      }
+      default: {
+        // A new endpoint must be handled here, not silently ignored.
+        const unhandled: never = event.endpoint;
+        return unhandled;
       }
     }
   };

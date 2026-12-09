@@ -7,6 +7,7 @@
  * reference.
  */
 
+import { isRecord } from "../json";
 import type { LoungeState } from "../types";
 
 export type StateListener = (state: LoungeState) => void;
@@ -36,15 +37,7 @@ const valuesEqual = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right)) {
     return true;
   }
-  if (
-    typeof left !== "object" ||
-    typeof right !== "object" ||
-    left === null ||
-    right === null
-  ) {
-    return false;
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
+  if (!isRecord(left) || !isRecord(right)) {
     return false;
   }
   const leftEntries = Object.entries(left);
@@ -52,9 +45,7 @@ const valuesEqual = (left: unknown, right: unknown): boolean => {
   if (leftEntries.length !== rightEntries.length) {
     return false;
   }
-  return leftEntries.every(([key, value]) =>
-    Object.is(value, (right as Record<string, unknown>)[key])
-  );
+  return leftEntries.every(([key, value]) => Object.is(value, right[key]));
 };
 
 export const createLoungeStore = (

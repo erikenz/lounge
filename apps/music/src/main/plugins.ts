@@ -27,6 +27,7 @@
  * and the registry snapshot it renders (`pluginState`).
  */
 
+import { isRecord } from "@lounge/core";
 import type { LoungeStore } from "@lounge/core";
 import type {
   LoungeChannels,
@@ -140,9 +141,6 @@ const OVERLAY_GEOMETRY_CONFIG_ID = "overlay-geometry";
 
 /** A move/resize burst writes once, ~a third of a second after it settles. */
 const GEOMETRY_DEBOUNCE_MS = 400;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -389,6 +387,27 @@ const createTransportSeam = (
 };
 
 /**
+ * The slice of a `BrowserWindow` the page-inject seam drives.
+ *
+ * The same structural seam `./transport` and `./snapshot-targets` use: the seam
+ * only ever asks whether the window is a live music page, injects one script
+ * into it, and hooks that window's own reload, so that is all it names instead
+ * of a whole `BrowserWindow`.
+ */
+interface InjectableWindow {
+  readonly isDestroyed: () => boolean;
+  readonly webContents: {
+    /** A reload keeps the id, which is what the seam keys its memory on. */
+    readonly id: number;
+    readonly getURL: () => string;
+    readonly isDestroyed: () => boolean;
+    readonly executeJavaScript: (script: string) => Promise<unknown>;
+    readonly on: (event: "did-finish-load", listener: () => void) => void;
+    readonly once: (event: "destroyed", listener: () => void) => void;
+  };
+}
+
+/**
  * Runs one page-world script in one window, logging instead of throwing.
  *
  * A window destroyed mid-teardown, or a page that refuses the script, must not
@@ -396,7 +415,7 @@ const createTransportSeam = (
  * tried, not that the page accepted.
  */
 const injectIntoWindow = async (
-  window: BrowserWindow,
+  window: InjectableWindow,
   script: string
 ): Promise<void> => {
   try {
@@ -411,7 +430,7 @@ interface RememberedPage {
   /** The newest script each plugin delivered there, keyed by plugin id. */
   readonly scripts: Map<string, string>;
   /** The window it was delivered to, for the re-run after a reload. */
-  readonly window: BrowserWindow;
+  readonly window: InjectableWindow;
 }
 
 /**
@@ -494,7 +513,7 @@ export const createPageInjectHost = (): MusicPageInjectHost => {
    * A window that is gone is dropped from both maps, so a reopened music window
    * starts clean and nothing accumulates across window lifetimes.
    */
-  const watch = (window: BrowserWindow, id: number): void => {
+  const watch = (window: InjectableWindow, id: number): void => {
     if (watched.has(id)) {
       return;
     }

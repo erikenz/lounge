@@ -195,7 +195,7 @@ describe("installPageTransport", () => {
       Promise.resolve(
         // The serialized source may only touch its parameters and globals; if it
         // captured anything module-scoped, this would throw.
-        // oxlint-disable-next-line no-new-func -- evaluating the serialized installer IS the assertion.
+        // oxlint-disable-next-line no-new-func, typescript/no-implied-eval, typescript/no-unsafe-call -- evaluating the serialized installer IS the assertion.
         new Function("document", "navigator", source)(world.document, {
           mediaSession: world.session,
         })

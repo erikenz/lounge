@@ -308,7 +308,7 @@ export interface NotifySeam {
 /** What every plugin receives. */
 export interface PluginContext {
   /** Read a plugin-scoped config value (`"theme"`, `"editor.fontSize"`). */
-  get: <T = unknown>(path: string) => T | undefined;
+  get: (path: string) => JsonValue | undefined;
   /** Write a plugin-scoped config value; validated by the plugin's schema. */
   set: (path: string, value: unknown) => void;
   /** Open an OS overlay window owned by this plugin. */

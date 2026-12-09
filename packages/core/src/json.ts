@@ -20,11 +20,22 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue | undefined };
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
+/**
+ * One parsed-but-untrusted record: a plain object whose values are still
+ * `unknown` because nothing has narrowed them yet.
+ *
+ * Spelled once, and named, so the parsers can take "one response record" as a
+ * parameter without restating the shape — and so the `unknown` value type is
+ * visible as the deliberate contract it is rather than an accident at each seam.
+ */
+// oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- `unknown` IS the contract: this is the untrusted-payload record every parser narrows from.
+export type UntrustedRecord = Record<string, unknown>;
+
+export const isRecord = (value: unknown): value is UntrustedRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export const readString = (
-  record: Record<string, unknown>,
+  record: UntrustedRecord,
   key: string
 ): string | null => {
   const value = record[key];
@@ -32,7 +43,7 @@ export const readString = (
 };
 
 export const readNumber = (
-  record: Record<string, unknown>,
+  record: UntrustedRecord,
   key: string
 ): number | null => {
   const value = record[key];
@@ -52,14 +63,14 @@ export const readNumber = (
 };
 
 export const readArray = (
-  record: Record<string, unknown>,
+  record: UntrustedRecord,
   key: string
 ): readonly unknown[] => {
   const value = record[key];
   return Array.isArray(value) ? value : [];
 };
 
-export const readRecord = (value: unknown): Record<string, unknown> | null =>
+export const readRecord = (value: unknown): UntrustedRecord | null =>
   isRecord(value) ? value : null;
 
 /**

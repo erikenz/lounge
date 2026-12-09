@@ -47,7 +47,7 @@ export const OPEN_PANEL_ACTION = "open-panel";
  * event. The store is never written from the subscription, so there is no loop.
  */
 const component = (ctx: PluginContext): PluginDisposer => {
-  const stored = ctx.get<number>("volume");
+  const stored = ctx.get("volume");
   if (typeof stored === "number") {
     const remembered = roundLevel(stored);
     if (Math.abs(remembered - readVolume(ctx)) > VOLUME_EPSILON) {
@@ -85,7 +85,7 @@ const openPanel = (ctx: PluginContext): void => {
 
 /** Startup: only a user who asked for the panel gets it. */
 const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
     openPanel(ctx);
   }
   return Promise.resolve();

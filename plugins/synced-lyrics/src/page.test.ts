@@ -12,6 +12,7 @@ import { Script } from "node:vm";
 import type { PluginContext } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
+import type { StoredConfig } from "./config";
 import {
   createPageLyrics,
   renderLyricsPageScript,
@@ -84,7 +85,7 @@ interface Harness {
 
 const createHarness = (
   options: {
-    readonly config?: Record<string, unknown>;
+    readonly config?: StoredConfig;
     readonly fetch?: LyricsFetch;
     readonly inject?: boolean;
     readonly initial?: Partial<TestState>;
@@ -101,8 +102,7 @@ const createHarness = (
   const config = options.config ?? {};
 
   const ctx = {
-    get: <T = unknown>(path: string): T | undefined =>
-      config[path] as T | undefined,
+    get: (path: string): unknown => config[path],
     stateStore: {
       get: () => state,
       subscribe: (listener: (next: TestState) => void) => {
@@ -136,6 +136,7 @@ const createHarness = (
 
   // SAFETY: the fake context carries exactly what this module reads — `get`,
   // `stateStore` (get/subscribe) and, unless a test omits it, `inject.page`.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above; the fake carries exactly what this module reads.
   const dispose = create(full as unknown as PluginContext);
 
   return {

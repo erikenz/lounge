@@ -41,6 +41,7 @@ export const requestPopout = (): void => {
   // SAFETY: `lounge` is the app's preload bridge, which nothing in the page's
   // type world declares. Every member below is feature-checked before use, so a
   // missing or half-built bridge is a no-op rather than a crash.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the preload bridge is invisible to the page's type world; every member is feature-checked below.
   const bridge = (globalThis as unknown as { lounge?: PageBridge }).lounge;
   const invoke = bridge?.invoke;
   if (typeof invoke !== "function") {

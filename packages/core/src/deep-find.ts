@@ -8,6 +8,7 @@
  */
 
 import { isRecord } from "./json";
+import type { UntrustedRecord } from "./json";
 
 export type KeyMatcher = string | ((key: string) => boolean);
 
@@ -54,16 +55,14 @@ export const deepFindAll = (root: unknown, matcher: KeyMatcher): unknown[] => {
 };
 
 /** First match for `matcher`, or `undefined`. */
-export const deepFind = (
-  root: unknown,
-  matcher: KeyMatcher
-): unknown | undefined => deepFindAll(root, matcher).at(0);
+export const deepFind = (root: unknown, matcher: KeyMatcher): unknown =>
+  deepFindAll(root, matcher).at(0);
 
 /** First match for `matcher` that is a plain object. */
 export const deepFindRecord = (
   root: unknown,
   matcher: KeyMatcher
-): Record<string, unknown> | null => {
+): UntrustedRecord | null => {
   for (const match of deepFindAll(root, matcher)) {
     if (isRecord(match)) {
       return match;

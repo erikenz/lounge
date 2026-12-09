@@ -48,7 +48,7 @@ describe("precise-volume component", () => {
 
     writeVolume(ctx, 0.74);
     expect(stateStore.get().playback.volume).toBeCloseTo(0.74, 5);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.74, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.74, 5);
 
     dispose?.();
     await cleanup();
@@ -67,7 +67,7 @@ describe("precise-volume component", () => {
     // A whole panel step does move the stored value.
     stateStore.update({ playback: { ...playback, volume: 0.52 } });
     expect(setter).toHaveBeenCalledTimes(1);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.52, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.52, 5);
 
     dispose?.();
     await cleanup();
@@ -79,7 +79,7 @@ describe("precise-volume component", () => {
     dispose?.();
     writeVolume(ctx, 0.31);
 
-    expect(ctx.get<number>("volume")).toBeUndefined();
+    expect(ctx.get("volume")).toBeUndefined();
 
     await cleanup();
   });

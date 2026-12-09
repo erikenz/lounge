@@ -1,5 +1,9 @@
 import { createNowPlayingResolver } from "@lounge/core";
-import type { LoungeState, NetworkEndpoint } from "@lounge/core";
+import type {
+  LoungeState,
+  NetworkEndpoint,
+  ResolverEffect,
+} from "@lounge/core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { loadFixture, loadFixtureJson } from "./fixtures";
@@ -32,6 +36,12 @@ const open = (): Harness => {
   openHarnesses.push(harness);
   return harness;
 };
+
+/** The `track` effects in one batch, narrowed to the switch they record. */
+const isTrackEffect = (
+  effect: ResolverEffect
+): effect is Extract<ResolverEffect, { type: "track" }> =>
+  effect.type === "track";
 
 afterEach(() => {
   for (const harness of openHarnesses.splice(0)) {
@@ -629,13 +639,10 @@ describe("state propagation", () => {
     const anchored = resolver.handleResponse(
       networkResponse(playlist, NEXT_URL, loadFixtureJson("next/initial-queue"))
     );
-    expect(anchored).toContainEqual(
-      expect.objectContaining({
-        reason: "queue-anchor",
-        track: expect.objectContaining({ videoId: CANONICAL_ID }),
-        type: "track",
-      })
-    );
+    const anchoredTracks = anchored.filter(isTrackEffect);
+    expect(anchoredTracks).toHaveLength(1);
+    expect(anchoredTracks[0]?.reason).toBe("queue-anchor");
+    expect(anchoredTracks[0]?.track.videoId).toBe(CANONICAL_ID);
 
     resolver.handleResponse(
       networkResponse(
@@ -667,13 +674,10 @@ describe("state propagation", () => {
         loadFixtureJson("heartbeat/playing")
       )
     );
-    expect(corrected.filter((effect) => effect.type === "track")).toEqual([
-      expect.objectContaining({
-        reason: "heartbeat",
-        track: expect.objectContaining({ videoId: CANONICAL_ID }),
-        type: "track",
-      }),
-    ]);
+    const correctedTracks = corrected.filter(isTrackEffect);
+    expect(correctedTracks).toHaveLength(1);
+    expect(correctedTracks[0]?.reason).toBe("heartbeat");
+    expect(correctedTracks[0]?.track.videoId).toBe(CANONICAL_ID);
     expect(resolver.getCurrentVideoId()).toBe(CANONICAL_ID);
   });
 

@@ -116,10 +116,14 @@ const toRecord = (value: unknown): LrclibRecord | null => {
   if (typeof value !== "object" || value === null) {
     return null;
   }
-  const { duration, syncedLyrics: synced } = value as Record<string, unknown>;
+  // Read the two fields by name rather than through a dictionary type: `in`
+  // narrows to exactly the property asked for, and the value stays `unknown`
+  // until the checks below accept it.
+  const synced = "syncedLyrics" in value ? value.syncedLyrics : undefined;
   if (typeof synced !== "string") {
     return null;
   }
+  const duration = "duration" in value ? value.duration : undefined;
   return {
     duration:
       typeof duration === "number" && Number.isFinite(duration)

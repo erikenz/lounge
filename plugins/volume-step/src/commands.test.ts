@@ -14,7 +14,7 @@ describe("volume-step panel commands", () => {
     handlePanelCommand(ctx, NUDGE_ACTION, 1);
 
     expect(stateStore.get().playback.volume).toBeCloseTo(0.55, 5);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.55, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.55, 5);
 
     handlePanelCommand(ctx, NUDGE_ACTION, -1);
 

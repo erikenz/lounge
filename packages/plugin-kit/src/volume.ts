@@ -41,7 +41,7 @@ export const readVolume = (ctx: PluginContext): number =>
  * stays in the plugin even though the read does not.
  */
 export const readStep = (ctx: PluginContext, fallback: number): number => {
-  const step = ctx.get<number>("step");
+  const step = ctx.get("step");
   if (typeof step !== "number" || !Number.isFinite(step) || step <= 0) {
     return fallback;
   }

@@ -75,7 +75,7 @@ export const configSchema = z.object({
 
 /** The read side of a plugin context (`ctx.get`). */
 export interface ConfigReader {
-  readonly get: <T = unknown>(path: string) => T | undefined;
+  readonly get: (path: string) => unknown;
 }
 
 /**
@@ -85,7 +85,7 @@ export interface ConfigReader {
  * silently turn stray hint keystrokes into real page actions.
  */
 const readHintAction = (ctx: ConfigReader): HintAction => {
-  const stored = ctx.get<unknown>(hintActionPath);
+  const stored = ctx.get(hintActionPath);
   return (
     HINT_ACTIONS.find((action) => action === stored) ?? DEFAULT_HINT_ACTION
   );
@@ -100,7 +100,7 @@ const readHintAction = (ctx: ConfigReader): HintAction => {
 export const readConfig = (ctx: ConfigReader): VimModeConfig => {
   const overrides: KeymapOverrides = {};
   for (const action of VIM_ACTIONS) {
-    const stored = ctx.get<unknown>(keymapPath(action));
+    const stored = ctx.get(keymapPath(action));
     if (typeof stored === "string") {
       overrides[action] = stored;
     }

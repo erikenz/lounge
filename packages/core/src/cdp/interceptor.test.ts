@@ -325,8 +325,9 @@ describe("network interceptor", () => {
     const interceptor = createNetworkInterceptor(fake.webContents);
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
     const seen: string[] = [];
+    const bomb = new Error("handler bomb");
     interceptor.onRequest(() => {
-      throw new Error("handler bomb");
+      throw bomb;
     });
     interceptor.onRequest((event) => seen.push(event.endpoint));
     interceptor.start();
@@ -344,7 +345,7 @@ describe("network interceptor", () => {
     expect(errorSpy).toHaveBeenCalledWith("[core] network handler failed", {
       channel: "request",
       endpoint: "heartbeat",
-      error: expect.any(Error),
+      error: bomb,
     });
     // The pending request was still recorded, so its response can arrive.
     expect(fake.sentMethods()).not.toContain("Network.getResponseBody");

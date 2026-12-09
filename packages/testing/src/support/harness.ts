@@ -83,9 +83,8 @@ export const createFakeCdp = (): FakeCdp => {
     send: (method, params, done) => {
       sent.push(method);
       if (method === RESPONSE_BODY_METHOD) {
-        const requestId = String(
-          (params as { requestId?: unknown } | undefined)?.requestId ?? ""
-        );
+        const requestId =
+          typeof params?.requestId === "string" ? params.requestId : "";
         const body = bodies.get(requestId) ?? pendingBodies.get(requestId);
         if (body === null || body === undefined) {
           done?.(new Error("No data found"));

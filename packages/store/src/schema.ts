@@ -62,7 +62,7 @@ export const configSchema = z.object({
 export type LoungeConfig = z.infer<typeof configSchema>;
 
 /** A caller-supplied root schema (e.g. `configSchema.extend({ ... })`). */
-export type ConfigSchema = z.ZodType<LoungeConfig, unknown>;
+export type ConfigSchema = z.ZodType<LoungeConfig>;
 
 /** A fresh defaults object; callers own the returned value. */
 export const createDefaultConfig = (): LoungeConfig => ({

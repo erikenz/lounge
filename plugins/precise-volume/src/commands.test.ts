@@ -12,7 +12,7 @@ describe("precise-volume panel commands", () => {
     handlePanelCommand(ctx, SET_VOLUME_ACTION, 0.42);
 
     expect(stateStore.get().playback.volume).toBeCloseTo(0.42, 5);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.42, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.42, 5);
 
     if (typeof disposer === "function") {
       disposer();

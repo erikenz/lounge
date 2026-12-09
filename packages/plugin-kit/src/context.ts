@@ -202,10 +202,13 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
   } = deps;
   const pluginId = definition.id;
 
-  const get = <T = JsonValue>(path: string): T | undefined => {
+  // No type parameter: `ctx.get` cannot know a path's value type, and letting
+  // callers name one would turn every read into an unchecked assertion. The
+  // stored value is `unknown` until the caller narrows it.
+  const get = (path: string): JsonValue | undefined => {
     const segments = splitPluginConfigPath(path);
     const stored = configStore.getPluginConfig(pluginId);
-    return readPluginConfigPath(stored, segments) as T | undefined;
+    return readPluginConfigPath(stored, segments);
   };
 
   const set = (path: string, value: unknown): void => {

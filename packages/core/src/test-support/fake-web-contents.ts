@@ -11,10 +11,11 @@ import type {
   CdpMessageListener,
   WebContentsLike,
 } from "../cdp/cdp-types";
+import type { UntrustedRecord } from "../json";
 
 export interface SentCommand {
   readonly method: string;
-  readonly params?: Record<string, unknown>;
+  readonly params?: UntrustedRecord;
 }
 
 export interface FakeWebContents {

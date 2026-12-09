@@ -19,10 +19,7 @@ import volumeStep from "@lounge/plugin-volume-step";
 import { createConfigStore, createSilentLogger } from "@lounge/store";
 import { describe, expect, it } from "vitest";
 
-import {
-  dispatchPanelCommand,
-  SET_CONFIG_ACTION,
-} from "./panel-commands";
+import { dispatchPanelCommand, SET_CONFIG_ACTION } from "./panel-commands";
 import type { PanelCommandTargets } from "./panel-commands";
 
 /** These tests never open a window: an overlay here would be a bug. */
@@ -162,7 +159,7 @@ describe("panel command dispatch", () => {
       value: { path: "step", value: 0.5 },
     });
 
-    expect(ctx.get<number>("step")).toBe(0.5);
+    expect(ctx.get("step")).toBe(0.5);
     await cleanup();
   });
 
@@ -176,7 +173,7 @@ describe("panel command dispatch", () => {
         value: { path: "step", value: 5 },
       })
     ).toThrow(/Invalid config/u);
-    expect(ctx.get<number>("step")).toBeUndefined();
+    expect(ctx.get("step")).toBeUndefined();
 
     await cleanup();
   });

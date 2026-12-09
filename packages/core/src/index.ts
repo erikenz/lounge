@@ -20,6 +20,7 @@ export type {
 
 export type { JsonValue } from "./json";
 export { isRecord, parseClockDuration, readText } from "./json";
+export type { UntrustedRecord } from "./json";
 
 export { deepFind, deepFindAll, deepFindRecord } from "./deep-find";
 export type { KeyMatcher } from "./deep-find";

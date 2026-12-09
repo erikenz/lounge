@@ -199,6 +199,7 @@ describe("buildPluginState", () => {
         definition({
           id: "half-broken",
           // A plugin can declare anything; the window can only render four types.
+          // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a field type the settings window cannot render is exactly the case under test.
           settings: {
             fields: [
               { key: "mode", label: "Mode", type: "color" },

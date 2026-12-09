@@ -9,6 +9,17 @@
 
 import type { JsonValue } from "./schema";
 
+/**
+ * One config record holding values nothing has narrowed yet.
+ *
+ * Spelled once, and named, so the dotted-path helpers, the migrator and the
+ * store take "one config record" as a parameter without restating the shape —
+ * and so the `unknown` value type reads as the deliberate contract it is (each
+ * owner narrows its own slice) rather than an accident at every seam.
+ */
+// oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- `unknown` IS the contract: a config record's values are narrowed by the plugin that owns them.
+export type ConfigRecord = Record<string, unknown>;
+
 /** Segments that would let a path write through the prototype chain. */
 export const FORBIDDEN_SEGMENTS: ReadonlySet<string> = new Set([
   "__proto__",
@@ -16,9 +27,7 @@ export const FORBIDDEN_SEGMENTS: ReadonlySet<string> = new Set([
   "prototype",
 ]);
 
-export const isPlainObject = (
-  value: unknown
-): value is Record<string, unknown> =>
+export const isPlainObject = (value: unknown): value is ConfigRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Why a dotted path is unusable. */
@@ -66,10 +75,10 @@ export const readDottedPath = (
  * by a fresh object, never traversed.
  */
 export const writeDottedPath = (
-  root: Record<string, unknown>,
+  root: ConfigRecord,
   segments: readonly string[],
   value: unknown
-): Record<string, unknown> => {
+): ConfigRecord => {
   const head = segments.at(0);
   if (head === undefined) {
     return root;

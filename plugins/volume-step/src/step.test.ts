@@ -91,15 +91,15 @@ describe("volume-step plugin", () => {
     const { cleanup, ctx, dispose, stateStore } = await setup();
 
     writeVolume(ctx, 0.62);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.62, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     const { playback } = stateStore.get();
     stateStore.update({ playback: { ...playback, volume: 0.6204 } });
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.62, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     dispose?.();
     writeVolume(ctx, 0.1);
-    expect(ctx.get<number>("volume")).toBeCloseTo(0.62, 5);
+    expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     await cleanup();
   });

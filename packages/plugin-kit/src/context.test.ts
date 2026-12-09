@@ -1,4 +1,4 @@
-import { createLoungeStore } from "@lounge/core";
+import { createLoungeStore, isRecord } from "@lounge/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPluginContext } from "./context";
@@ -17,9 +17,6 @@ afterEach(async () => {
   await Promise.all(stores.map((temp) => temp.cleanup()));
   stores.length = 0;
 });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value);

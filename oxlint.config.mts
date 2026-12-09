@@ -51,11 +51,12 @@ export default defineConfig({
   rules: {
     ...typeAwareError,
     ...typeAwareWarn,
-    // Start at warn: the ruleset is opinionated (no-unsafe-dictionary-type
-    // flags the unknown dictionaries at the untrusted-payload parser boundary,
-    // where unknown is deliberate). Tighten to error per rule as findings land.
-    "anti-slop/no-chained-type-assertions": "warn",
-    "anti-slop/no-widen-then-assert": "warn",
-    "anti-slop/no-unsafe-dictionary-type": "warn",
+    // Anti-slop is enforced: each finding was either given a real type or
+    // carries a scoped disable naming why `unknown` is the deliberate contract
+    // (the untrusted-payload parser boundary, the deep-find internals, a
+    // hand-built test double).
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/no-unsafe-dictionary-type": "error",
   },
 });

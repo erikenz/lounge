@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConfigReader } from "./config";
+import type { ConfigReader, StoredConfig } from "./config";
 import { configSchema, parseKnownLanguages, readConfig } from "./config";
 
-const readerWith = (stored: Record<string, unknown>): ConfigReader => ({
-  get: <T = unknown>(path: string): T | undefined =>
-    stored[path] as T | undefined,
+const readerWith = (stored: StoredConfig): ConfigReader => ({
+  get: (path: string): unknown => stored[path],
 });
 
 describe("configSchema", () => {

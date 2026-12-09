@@ -226,7 +226,7 @@ export const createPreloadApi = <TRegistry extends ChannelRegistry>(
   };
 
   return Object.freeze({
-    channels: channels as readonly (keyof TRegistry)[],
+    channels,
     invoke: invoke as PreloadApi<TRegistry>["invoke"],
     subscribe: subscribe as PreloadApi<TRegistry>["subscribe"],
   });

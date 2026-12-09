@@ -37,17 +37,17 @@ const DEBOUNCE_MS = 250;
 
 const api: LoungeMusicApi | undefined = window.lounge;
 
-const byId = <T extends HTMLElement>(id: string): T => {
-  const element = document.querySelector<T>(`#${id}`);
+const byId = (id: string): HTMLElement => {
+  const element = document.querySelector<HTMLElement>(`#${id}`);
   if (!element) {
     throw new Error(`settings element #${id} is missing`);
   }
   return element;
 };
 
-const statusLine = byId<HTMLParagraphElement>("status");
-const list = byId<HTMLDivElement>("plugins");
-const appList = byId<HTMLDivElement>("app");
+const statusLine = byId("status");
+const list = byId("plugins");
+const appList = byId("app");
 
 /** Focus marker per control, so a rebuild can put the caret back. */
 const focusId = (pluginId: string, key?: string): string =>

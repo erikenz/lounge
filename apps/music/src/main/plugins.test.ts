@@ -94,6 +94,7 @@ describe("disposePluginRuntime", () => {
 const firstRunFixture = (failingId: string) => {
   const data = new Map<string, unknown>();
   const enabled: string[] = [];
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a two-method config-store double on purpose; the plugin only reads and writes one config id through it.
   const configStore = {
     getPluginConfig: (pluginId: string) => data.get(pluginId),
     setPluginConfig: (pluginId: string, value: unknown) => {
@@ -101,6 +102,7 @@ const firstRunFixture = (failingId: string) => {
       return value;
     },
   } as unknown as ConfigStore;
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the failure path only reaches `disable`/`dispose`/`enable`; the rest of the runtime is never touched.
   const runtime = {
     disable: () => null,
     dispose: () => null,
@@ -285,6 +287,7 @@ const fakeGeometryConfigStore = (initial?: unknown) => {
       return value;
     },
   };
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a config-store double carrying only the two plugin-config methods the geometry store uses.
   return { data, store: store as unknown as ConfigStore };
 };
 
@@ -368,6 +371,7 @@ const panelTargets = (options: {
   readonly ownsPanel?: boolean;
 }) => {
   const opening: string[] = [];
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the menu path only reaches `ctx.overlay`; nothing else of the context is observable here.
   const context = { overlay: () => null } as unknown as PluginContext;
   const definition: PluginDefinition = {
     id: "volume-step",

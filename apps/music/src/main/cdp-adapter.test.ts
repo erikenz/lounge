@@ -3,7 +3,12 @@
  * core's callback seam. Fakes are hand-built, so no Electron runtime is loaded.
  */
 
-import type { CdpDetachListener, CdpMessageListener } from "@lounge/core";
+import type {
+  CdpDetachListener,
+  CdpMessageListener,
+  UntrustedRecord,
+} from "@lounge/core";
+import type { Mock } from "vitest";
 import { describe, expect, it, vi } from "vitest";
 
 import { createDebuggerLike } from "./cdp-adapter";
@@ -17,7 +22,7 @@ interface FakeDebugger {
     detach: CdpDetachListener[];
     message: CdpMessageListener[];
   };
-  readonly sent: { method: string; params?: Record<string, unknown> }[];
+  readonly sent: { method: string; params?: UntrustedRecord }[];
   readonly removedEvents: (string | undefined)[];
 }
 
@@ -25,14 +30,14 @@ interface FakeOptions {
   readonly attachError?: Error;
   readonly send?: (
     method: string,
-    params?: Record<string, unknown>
+    params?: UntrustedRecord
   ) => Promise<unknown>;
   readonly detachError?: Error;
 }
 
 const createFakeDebugger = (options: FakeOptions = {}): FakeDebugger => {
   const attached: string[] = [];
-  const sent: { method: string; params?: Record<string, unknown> }[] = [];
+  const sent: { method: string; params?: UntrustedRecord }[] = [];
   const listeners: {
     detach: CdpDetachListener[];
     message: CdpMessageListener[];
@@ -59,7 +64,7 @@ const createFakeDebugger = (options: FakeOptions = {}): FakeDebugger => {
     on: (event, listener) => {
       switch (event) {
         case "message": {
-          listeners.message.push(listener as CdpMessageListener);
+          listeners.message.push(listener);
           break;
         }
         case "detach": {
@@ -74,7 +79,7 @@ const createFakeDebugger = (options: FakeOptions = {}): FakeDebugger => {
     removeAllListeners: (event) => {
       removedEvents.push(event);
     },
-    sendCommand: (method: string, params?: Record<string, unknown>) => {
+    sendCommand: (method: string, params?: UntrustedRecord) => {
       sent.push({ method, params });
       return options.send
         ? options.send(method, params)
@@ -92,7 +97,10 @@ const createFakeDebugger = (options: FakeOptions = {}): FakeDebugger => {
   };
 };
 
-const toErrorOf = (spy: ReturnType<typeof vi.fn>): Error | undefined => {
+/** One of the debugger's node-style callbacks, as the adapter invokes it. */
+type DebuggerCallback = (error?: Error | null, result?: unknown) => void;
+
+const toErrorOf = (spy: Mock<DebuggerCallback>): Error | undefined => {
   const [first] = spy.mock.calls[0] ?? [];
   return first instanceof Error ? first : undefined;
 };
@@ -101,7 +109,7 @@ describe("createDebuggerLike", () => {
   it("maps an attach and calls back without an error", () => {
     const fake = createFakeDebugger();
     const debuggerLike = createDebuggerLike(fake.api);
-    const callback = vi.fn();
+    const callback = vi.fn<DebuggerCallback>();
 
     debuggerLike.attach("1.3", callback);
 
@@ -112,14 +120,13 @@ describe("createDebuggerLike", () => {
   it("reports a throwing attach as a callback error", () => {
     const fake = createFakeDebugger({ attachError: new Error("no target") });
     const debuggerLike = createDebuggerLike(fake.api);
-    const callback = vi.fn();
+    const callback = vi.fn<DebuggerCallback>();
 
     expect(() => debuggerLike.attach("1.3", callback)).not.toThrow();
 
     expect(callback).toHaveBeenCalledTimes(1);
-    const [error] = callback.mock.calls[0] ?? [];
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe("no target");
+    expect(toErrorOf(callback)).toBeInstanceOf(Error);
+    expect(toErrorOf(callback)?.message).toBe("no target");
   });
 
   it("treats an already-attached throw as success", () => {
@@ -129,7 +136,7 @@ describe("createDebuggerLike", () => {
       attachError: new Error("Debugger is already attached to the target"),
     });
     const debuggerLike = createDebuggerLike(fake.api);
-    const callback = vi.fn();
+    const callback = vi.fn<DebuggerCallback>();
 
     debuggerLike.attach("1.3", callback);
 
@@ -141,7 +148,7 @@ describe("createDebuggerLike", () => {
       send: () => Promise.resolve({ body: "{}", base64Encoded: false }),
     });
     const debuggerLike = createDebuggerLike(fake.api);
-    const callback = vi.fn();
+    const callback = vi.fn<DebuggerCallback>();
 
     debuggerLike.send("Network.getResponseBody", { requestId: "1" }, callback);
     await Promise.resolve();
@@ -160,14 +167,13 @@ describe("createDebuggerLike", () => {
       send: () => Promise.reject(new Error("no data found")),
     });
     const debuggerLike = createDebuggerLike(fake.api);
-    const callback = vi.fn();
+    const callback = vi.fn<DebuggerCallback>();
 
     debuggerLike.send("Network.getResponseBody", { requestId: "1" }, callback);
     await Promise.resolve();
 
     expect(callback).toHaveBeenCalledTimes(1);
-    const [error] = callback.mock.calls[0] ?? [];
-    expect((error as Error).message).toBe("no data found");
+    expect(toErrorOf(callback)?.message).toBe("no data found");
   });
 
   it("never throws when send is called without a callback", async () => {
@@ -189,7 +195,7 @@ describe("createDebuggerLike", () => {
         throw new Error("detached");
       },
     });
-    const callback = vi.fn();
+    const callback = vi.fn<DebuggerCallback>();
 
     expect(() =>
       debuggerLike.send("Network.enable", {}, callback)
@@ -208,7 +214,7 @@ describe("createDebuggerLike", () => {
   it("reports a throwing detach through an optional callback", () => {
     const fake = createFakeDebugger({ detachError: new Error("not attached") });
     const debuggerLike = createDebuggerLike(fake.api);
-    const callback = vi.fn();
+    const callback = vi.fn<DebuggerCallback>();
 
     debuggerLike.detach(callback);
 

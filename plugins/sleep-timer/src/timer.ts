@@ -40,7 +40,7 @@ export const minutesToMs = (minutes: number): number => minutes * 60_000;
 
 /** The configured default length, falling back to {@link DEFAULT_MINUTES}. */
 export const readDefaultMinutes = (ctx: PluginContext): number => {
-  const minutes = ctx.get<number>(DEFAULT_MINUTES_PATH);
+  const minutes = ctx.get(DEFAULT_MINUTES_PATH);
   return isValidMinutes(minutes) ? minutes : DEFAULT_MINUTES;
 };
 

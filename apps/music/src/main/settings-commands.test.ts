@@ -215,7 +215,7 @@ describe("settings command dispatch", () => {
   it("writes one config path through the plugin's own context", async () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
 
-    expect(ctx.get<number>("step")).toBeUndefined();
+    expect(ctx.get("step")).toBeUndefined();
     await run(targetsFor(preciseVolume, ctx), {
       action: SET_CONFIG_ACTION,
       path: "step",
@@ -223,7 +223,7 @@ describe("settings command dispatch", () => {
       value: 0.05,
     });
 
-    expect(ctx.get<number>("step")).toBe(0.05);
+    expect(ctx.get("step")).toBe(0.05);
     await cleanup();
   });
 
@@ -238,7 +238,7 @@ describe("settings command dispatch", () => {
         value: 5,
       })
     ).rejects.toThrow(/Invalid config/u);
-    expect(ctx.get<number>("step")).toBeUndefined();
+    expect(ctx.get("step")).toBeUndefined();
     await cleanup();
   });
 
@@ -260,7 +260,7 @@ describe("settings command dispatch", () => {
         pluginId: preciseVolume.id,
       })
     ).rejects.toThrow(/needs \{ path, value \}/u);
-    expect(ctx.get<number>("step")).toBeUndefined();
+    expect(ctx.get("step")).toBeUndefined();
     await cleanup();
   });
 

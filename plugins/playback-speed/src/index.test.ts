@@ -85,7 +85,7 @@ describe("playback-speed component", () => {
     plugin.component?.(ctx);
 
     expect(playback.rates()).toEqual([1.5]);
-    expect(ctx.get<number>("rate")).toBe(1.5);
+    expect(ctx.get("rate")).toBe(1.5);
 
     await cleanup();
   });
@@ -130,7 +130,7 @@ describe("playback-speed component", () => {
     expect(plugin.component?.(ctx)).toBeUndefined();
 
     stateStore.update({ track: track("one") });
-    expect(ctx.get<number>("rate")).toBeUndefined();
+    expect(ctx.get("rate")).toBeUndefined();
 
     await cleanup();
   });
@@ -163,7 +163,7 @@ describe("playback-speed panel commands", () => {
     handlePanelCommand(ctx, SET_SPEED_ACTION, 2);
 
     expect(playback.rates()).toEqual([2]);
-    expect(ctx.get<number>("rate")).toBe(2);
+    expect(ctx.get("rate")).toBe(2);
 
     await cleanup();
   });

@@ -60,7 +60,7 @@ const component = (ctx: PluginContext): PluginDisposer => {
 };
 
 const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
     openPanel(ctx);
   }
   return Promise.resolve();

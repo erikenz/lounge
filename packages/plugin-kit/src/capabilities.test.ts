@@ -44,6 +44,7 @@ describe("plugin capabilities", () => {
   });
 
   it("rejects a capability key the contract does not know", () => {
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the capability key is deliberately one the contract does not declare; that is the case under test.
     const unknown = {
       id: "typo",
       name: "Typo",
@@ -58,6 +59,7 @@ describe("plugin capabilities", () => {
 
   it("refuses to register a definition with an unknown capability", () => {
     const registry = createPluginRegistry();
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: same deliberate typo as above, now through the registry's own gate.
     const unknown = {
       id: "typo",
       name: "Typo",

@@ -63,7 +63,7 @@ const component = (ctx: PluginContext): PluginDisposer => {
  * while it is already open is not an error (see `openOrFocus`).
  */
 const openPanel = (ctx: PluginContext): void => {
-  const stored = ctx.get<number>("volume");
+  const stored = ctx.get("volume");
   openOrFocus(ctx, "panel", {
     defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
@@ -77,7 +77,7 @@ const openPanel = (ctx: PluginContext): void => {
 
 /** Startup: only a user who asked for the panel gets it. */
 const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get<boolean>(AUTO_OPEN_PANEL_PATH) === true) {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
     openPanel(ctx);
   }
   return Promise.resolve();

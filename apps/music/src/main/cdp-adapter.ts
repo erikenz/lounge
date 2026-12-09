@@ -21,6 +21,7 @@ import type {
   CdpDebuggerLike,
   CdpDetachListener,
   CdpMessageListener,
+  UntrustedRecord,
   WebContentsLike,
 } from "@lounge/core";
 import type { WebContents } from "electron";
@@ -36,7 +37,7 @@ export interface ElectronDebugger {
   readonly detach: () => void;
   readonly sendCommand: (
     method: string,
-    commandParams?: Record<string, unknown>
+    commandParams?: UntrustedRecord
   ) => Promise<unknown>;
   readonly on: {
     (event: "detach", listener: CdpDetachListener): void;
@@ -101,7 +102,7 @@ export const createDebuggerLike = (
   ): void => {
     switch (event) {
       case "message": {
-        debuggerApi.on("message", listener as CdpMessageListener);
+        debuggerApi.on("message", listener);
         break;
       }
       case "detach": {

@@ -13,7 +13,7 @@ import {
   readNumber,
   readString,
 } from "../json";
-import type { JsonValue } from "../json";
+import type { JsonValue, UntrustedRecord } from "../json";
 import type { PlayabilityStatus, Thumbnail, Track } from "../types";
 
 export interface PlayerInfo {
@@ -27,7 +27,7 @@ export interface PlayerInfo {
   readonly track: Track;
 }
 
-const toThumbnails = (details: Record<string, unknown>): Thumbnail[] => {
+const toThumbnails = (details: UntrustedRecord): Thumbnail[] => {
   const { thumbnail } = details;
   const entries = isRecord(thumbnail) ? readArray(thumbnail, "thumbnails") : [];
   const thumbnails: Thumbnail[] = [];

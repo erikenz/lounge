@@ -2,6 +2,7 @@ import type { OverlayOptions, PluginContext } from "@lounge/plugin-kit";
 import { describeSettings } from "@lounge/plugin-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { StoredConfig } from "./config";
 import plugin from "./index";
 
 interface RecordedOverlay {
@@ -22,11 +23,10 @@ interface TestContext {
  * and `ctx.overlay` (the panel window). No store, no Electron, no seams — the
  * plugin needs none of them.
  */
-const createContext = (stored: Record<string, unknown> = {}): TestContext => {
+const createContext = (stored: StoredConfig = {}): TestContext => {
   const overlays: RecordedOverlay[] = [];
   const ctx = {
-    get: <T = unknown>(path: string): T | undefined =>
-      stored[path] as T | undefined,
+    get: (path: string): unknown => stored[path],
     overlay: (name: string, options: OverlayOptions) => {
       overlays.push({ name, options });
       return { close: () => null, focus: () => null, name, onClosed: noop };
@@ -34,6 +34,7 @@ const createContext = (stored: Record<string, unknown> = {}): TestContext => {
   };
   // SAFETY: this fake is a partial context on purpose — the plugin only reads
   // `get` and calls `overlay`, and both are real implementations above.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above; a partial context is the point.
   return { ctx: ctx as unknown as PluginContext, overlays };
 };
 
@@ -187,7 +188,7 @@ describe("synced-lyrics overlay", () => {
  */
 interface ComponentContext {
   readonly closed: () => number;
-  readonly config: Record<string, unknown>;
+  readonly config: StoredConfig;
   readonly ctx: PluginContext;
   /** Simulates the user dismissing the newest floating window. */
   readonly closeWindow: () => void;
@@ -198,19 +199,18 @@ interface ComponentContext {
 }
 
 const createComponentContext = (
-  stored: Record<string, unknown> = {}
+  stored: StoredConfig = {}
 ): ComponentContext => {
   const overlays: RecordedOverlay[] = [];
   const injections: string[] = [];
-  const config: Record<string, unknown> = { ...stored };
+  const config: StoredConfig = { ...stored };
   /** One closer per window, newest last: the OS close button of that window. */
   const windows: { listeners: Set<() => void> }[] = [];
   let closes = 0;
   let focuses = 0;
 
   const ctx = {
-    get: <T = unknown>(path: string): T | undefined =>
-      config[path] as T | undefined,
+    get: (path: string): unknown => config[path],
     inject: {
       page: (script: string) => {
         injections.push(script);
@@ -272,6 +272,7 @@ const createComponentContext = (
       }
     },
     config,
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the fake implements the two surfaces this plugin touches; the rest is never read.
     ctx: ctx as unknown as PluginContext,
     focuses: () => focuses,
     injections,

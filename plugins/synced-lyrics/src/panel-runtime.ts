@@ -250,7 +250,7 @@ export const installPanel = (
     }
     return {
       detected: typeof entry.detected === "string" ? entry.detected : null,
-      lines: lines as readonly string[],
+      lines,
     };
   };
 
@@ -421,6 +421,7 @@ export const installPanel = (
   // SAFETY: the preload injects `window.lounge` (the channel-whitelisted bridge)
   // as a frozen object; this module never mutates it, and the structural type is
   // the documented slice of `PreloadApi` the panel subscribes through.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above; the structural slice is the documented part of `PreloadApi` the panel uses.
   const bridge = (globalThis as unknown as { readonly lounge?: PanelBridge })
     .lounge;
 

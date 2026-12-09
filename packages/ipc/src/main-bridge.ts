@@ -20,10 +20,7 @@ export interface IpcMainLike {
 }
 
 /** An `ipcMain.handle` listener, narrowed to the arguments the bridge reads. */
-export type IpcInvokeListener = (
-  event: unknown,
-  payload: unknown
-) => Promise<unknown> | unknown;
+export type IpcInvokeListener = (event: unknown, payload: unknown) => unknown;
 
 /**
  * The `webContents` surface the bridge sends on. Passing the target per call

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { LoungeState } from "../types";
 import { createInitialState, createLoungeStore } from "./store";
 
 describe("lounge store", () => {
@@ -124,9 +125,10 @@ describe("lounge store", () => {
   it("continues notifying when a listener throws", () => {
     const store = createLoungeStore();
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
-    const later = vi.fn();
+    const later = vi.fn<(state: LoungeState) => void>();
+    const bomb = new Error("listener bomb");
     store.subscribe(() => {
-      throw new Error("listener bomb");
+      throw bomb;
     });
     store.subscribe(later);
 
@@ -137,12 +139,13 @@ describe("lounge store", () => {
     expect(later).toHaveBeenCalledTimes(1);
     // The snapshot is committed before anyone is called, so the throw changes
     // nothing about what the surviving listener sees.
-    expect(later.mock.calls[0]?.[0].playability).toEqual({
+    const [snapshot] = later.mock.calls[0] ?? [];
+    expect(snapshot?.playability).toEqual({
       reason: null,
       status: "OK",
     });
     expect(errorSpy).toHaveBeenCalledWith("[core] state listener failed", {
-      error: expect.any(Error),
+      error: bomb,
     });
 
     errorSpy.mockRestore();
