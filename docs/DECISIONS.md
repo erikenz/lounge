@@ -281,3 +281,16 @@ Decision, in four parts:
 4. **`@types/node` deliberately stays on the 24 line while CI runs Node 22.** The 26 typings declare APIs Node 22 does not have, so typecheck would stop being a gate for exactly the cross-version mistakes the two-runtime setup can produce. It moves when the CI pin moves.
 
 Consequences: upgrades no longer arrive silently, and a stale dependency is a visible decision instead of an accident. The cost is paid by whoever wants a patch: `pnpm -r update --latest` plus the gate, instead of nothing. That is the point.
+## 17. Revision of entries 12/13: consent and trust enforced in the main process
+
+**Accepted. Tightens entries 12 and 13 from UI promises to main-process enforcement, and gives the self-update feed a trust anchor the app verifies itself.**
+
+Context: the repo audit found the consent and update guarantees were enforced only by convention. The DOM-injection confirmation existed solely in the settings window's renderer; the page could ask `update-toast-command` to relaunch the app at any moment; and the update feed's only integrity check was a checksum carried inside the feed itself — a compromised feed vouches for its own payload.
+
+Decision, in three parts:
+
+1. **The DOM-injection confirmation is enforced in main.** `settings-command` `enable` for a plugin with `capabilities: { dom: true }` is refused unless the command carries `confirmedWarning: true` (new optional field on the wire schema), which only the settings renderer's second click sets. Entry 12's "nothing is gated" is thus no longer literally true: the gate is the same two-click consent, now held where a renderer bug or a second IPC surface cannot skip it.
+2. **A relaunch needs a recent announcement.** The page's `install` is honored only within five minutes of the ready push (the lifetime of the toast it belongs to); the menu's *Restart to update* uses a separate trusted entry with no time window. Beyond the window nothing relaunches mid-session — the pending update still installs on quit.
+3. **The feed has a signature the app checks.** electron-updater verifies only the feed-carried `sha512` and offers no update-manifest key in electron-builder 26, so `updater.ts` pins an Ed25519 public key and refuses to treat a download as `ready` until a sidecar `latest-linux.yml.ed25519` verifies with Node's crypto (fail-closed once a key is pinned: a refusal also clears `autoInstallOnAppQuit`, or the refusal would be cosmetic). No key pinned means one explicit log line and the old behavior — the pin, and producing the sidecar signature in the release workflow, are maintainer tasks tracked outside the code.
+
+Consequences: the two-click flow, the toast and the menu keep their UX, but their authority now lives in main. The cost is key custody again (entry 16's trade-off, extended to the feed): a leaked key is a re-pin, and an unsigned feed is a visible refusal rather than a silent acceptance.
