@@ -903,12 +903,25 @@ export const enablePersistedPlugins = async (
   // clearing it on purpose must keep everything off.
   if (configStore.getPluginConfig(ENABLED_PLUGINS_CONFIG_ID) === undefined) {
     for (const definition of firstPartyPluginDefinitions) {
-      // oxlint-disable-next-line no-await-in-loop
-      await runtime.enable(definition.id);
-      running.push(definition.id);
-      console.info(
-        `[lounge-music] plugin enabled by default: ${definition.id}`
-      );
+      try {
+        // oxlint-disable-next-line no-await-in-loop
+        await runtime.enable(definition.id);
+        running.push(definition.id);
+        console.info(
+          `[lounge-music] plugin enabled by default: ${definition.id}`
+        );
+      } catch (error: unknown) {
+        // Same rule as the persisted path below, and more is at stake here: a
+        // throw would escape into `bootstrap` and skip the rest of startup
+        // (menu, updates, MPRIS, env windows) while leaving the enable list
+        // unwritten — so the next launch would replay the same failure forever.
+        // The runtime persists the list on every successful activate, so the
+        // plugins that did start survive as the persisted selection.
+        console.warn(
+          `[lounge-music] plugin enable failed: ${definition.id}`,
+          error
+        );
+      }
     }
     return running;
   }

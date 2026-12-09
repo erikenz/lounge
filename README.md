@@ -82,7 +82,8 @@ Useful flags and run modes:
 | `LOUNGE_SETTINGS=1`            | Opens the settings window on launch (same as `Ctrl+,`).                                                                                                                                 |
 | `LOUNGE_DEBUG_MENU=1`          | Keeps the DevTools and force-reload entries in the View menu of a packaged build; unpackaged builds always have them.                                                                   |
 | `LOUNGE_FAKE_UPDATE=<version>` | Pretends that version was downloaded, so the update toast, the menu entry and the settings line can be previewed. Checks nothing, installs nothing; _Restart_ and _Changelog_ only log. |
-| `LOUNGE_RECORD_FIXTURES=<dir>` | Records InnerTube traffic into `<dir>`. Set by `lounge-record`, not usually by hand.                                                                                                    |
+| `LOUNGE_RECORD_FIXTURES=<dir>` | Records InnerTube traffic into `<dir>`. Set by `lounge-record`, not usually by hand. Ignored in a packaged build.                                                                       |
+| `LOUNGE_LOAD_EXTENSIONS=<dir>` | Comma-separated unpacked Chrome extension directories to load into the music session. Ignored in a packaged build.                                                                      |
 
 There is no remote debugging port: the interceptor attaches the DevTools Protocol in-process
 (`webContents.debugger`), so no external CDP client can reach the signed-in session. Traffic is captured instead
@@ -117,7 +118,10 @@ The AppImage is named `lounge-music-x86_64.AppImage`, deliberately without a ver
 that file in place, and it can only do that when the running file's name carries no version — see
 [DECISIONS.md entry 13](docs/DECISIONS.md). The deb and pacman packages keep the version in their file name,
 because the package manager, not the app, owns replacing them. The in-app updater checks the release feed's
-SHA-512 but not the GPG signatures above; those are for verifying a download by hand.
+SHA-512, and — once a feed signing key is pinned in `apps/music/src/main/updater.ts` — the feed's own Ed25519
+signature (`latest-linux.yml.ed25519`) before it offers the download; with no key pinned it checks only the
+checksum and says so in its log. The GPG signatures above are never checked in-app; they are for verifying a
+download by hand.
 
 ## Security model
 

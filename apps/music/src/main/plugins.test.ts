@@ -3,6 +3,7 @@ import type {
   PluginDefinition,
   PluginRuntime,
 } from "@lounge/plugin-kit";
+import { ENABLED_PLUGINS_CONFIG_ID } from "@lounge/plugin-kit";
 import type { ConfigStore } from "@lounge/store";
 import { describe, expect, it, vi } from "vitest";
 
@@ -30,6 +31,8 @@ const {
   createOverlayGeometryStore,
   createPageInjectHost,
   disposePluginRuntime,
+  enablePersistedPlugins,
+  firstPartyPluginDefinitions,
   openPluginPanel,
 } = await import("./plugins");
 
@@ -77,6 +80,68 @@ describe("disposePluginRuntime", () => {
 
     expect(() => disposePluginRuntime(recorded.runtime)).not.toThrow();
     expect(recorded.calls).toEqual(["dispose"]);
+  });
+});
+
+/**
+ * The first-run bootstrap loop, over a runtime that behaves like the kit's.
+ *
+ * `enable` is the whole contract this loop uses, and the kit persists the enable
+ * list on every successful activate (`packages/plugin-kit/src/runtime.ts`), so the
+ * stand-in writes through `setPluginConfig` too: what the store holds afterwards
+ * is what a real first run leaves behind for the next launch.
+ */
+const firstRunFixture = (failingId: string) => {
+  const data = new Map<string, unknown>();
+  const enabled: string[] = [];
+  const configStore = {
+    getPluginConfig: (pluginId: string) => data.get(pluginId),
+    setPluginConfig: (pluginId: string, value: unknown) => {
+      data.set(pluginId, structuredClone(value));
+      return value;
+    },
+  } as unknown as ConfigStore;
+  const runtime = {
+    disable: () => null,
+    dispose: () => null,
+    enable: (id: string) => {
+      if (id === failingId) {
+        return Promise.reject(new Error("setup threw"));
+      }
+      enabled.push(id);
+      configStore.setPluginConfig(ENABLED_PLUGINS_CONFIG_ID, {
+        enabled: [...enabled],
+      });
+      return Promise.resolve();
+    },
+    enabled: () => [...enabled],
+  } as unknown as PluginRuntime;
+  return { configStore, data, runtime };
+};
+
+describe("enablePersistedPlugins", () => {
+  it("skips a plugin that throws on first run instead of aborting startup", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const info = vi.spyOn(console, "info").mockImplementation(() => null);
+    const failing = firstPartyPluginDefinitions[0].id;
+    const expected = firstPartyPluginDefinitions
+      .slice(1)
+      .map((definition) => definition.id);
+    const fixture = firstRunFixture(failing);
+
+    const running = await enablePersistedPlugins(
+      fixture.runtime,
+      fixture.configStore
+    );
+
+    expect(running).toEqual(expected);
+    // The list now exists, so the next launch takes the persisted path instead of
+    // replaying this loop — and the plugins that did start are what runs.
+    expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
+      enabled: expected,
+    });
+    warn.mockRestore();
+    info.mockRestore();
   });
 });
 

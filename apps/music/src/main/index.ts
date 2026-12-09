@@ -141,6 +141,21 @@ const LOAD_EXTENSIONS_ENV = "LOUNGE_LOAD_EXTENSIONS";
  * settings line can be seen without waiting for a release.
  */
 const FAKE_UPDATE_ENV = "LOUNGE_FAKE_UPDATE";
+/**
+ * Reads a development-only env switch, and nothing at all in a packaged build.
+ *
+ * The switches below hand out privileges a shipped app must not grant on
+ * demand: loading arbitrary unpacked extensions into the session that holds the
+ * YouTube Music login, or writing that page's InnerTube traffic into a
+ * directory of someone else's choosing. Both are reachable by anything that can
+ * set the user's environment, so a packaged build ignores them.
+ *
+ * Deliberately not routed through here: `LOUNGE_FAKE_UPDATE` (a preview that is
+ * documented to work in packaged builds too) and `LOUNGE_DEBUG_MENU` (whose one
+ * purpose is a packaged build).
+ */
+const devEnv = (name: string): string | undefined =>
+  app.isPackaged ? undefined : process.env[name];
 const DEBUG_OVERLAY_WIDTH = 400;
 const DEBUG_OVERLAY_HEIGHT = 560;
 /** The settings window is a small, ordinary window: not a panel, not on top. */
@@ -173,6 +188,14 @@ let musicWindow: BrowserWindow | undefined;
 let shuttingDown = false;
 /** Pending geometry persist; set while the music window can still be read. */
 let flushGeometry: (() => void) | undefined;
+/**
+ * Fan-out between the preload bridge and whichever core is live.
+ *
+ * Module scope rather than a `bootstrap` local: the bus outlives a single music
+ * window, so a core rebuilt for a recreated window (`activate`) subscribes to the
+ * same stream the bridge publishes into.
+ */
+const videoEvents = createVideoEventBus();
 
 /** Only same-origin music.youtube.com targets are ever loaded on request. */
 const toMusicUrl = (candidate: string): string | undefined => {
@@ -844,6 +867,55 @@ const startFixtureRecording = (
 };
 
 /**
+ * Points the integration layer at one music window.
+ *
+ * The core's CDP interceptor is bound to a single `webContents`, so it cannot
+ * follow the app to a window that replaces the one it attached to: after a
+ * close + `activate` it would stay on the destroyed target and track identity,
+ * lyrics and the queue would never resolve again. A core over the new window's
+ * `webContents` is the fix, wired as on first launch for the parts the core owns
+ * — the state pushes, the current snapshot and the fixture recorder — which is
+ * why bootstrap and `activate` both come through here.
+ *
+ * Returns the new core: bootstrap builds the app's store holders (the plugin
+ * runtime, MPRIS) on it.
+ */
+const attachCoreToWindow = (window: BrowserWindow): IntegrationCore => {
+  const core = createIntegrationCore({
+    videoEvents: videoEvents.source,
+    webContentsLike: toWebContentsLike(window.webContents),
+  });
+  const previous = activeCore;
+  activeCore = core;
+
+  const bridge = activeBridge;
+  if (bridge !== undefined) {
+    // Both halves a window needs: the change pushes, and the snapshot of what is
+    // already playing.
+    core.store.subscribe((state) => {
+      broadcastSnapshot(bridge, state);
+    });
+    broadcastSnapshot(bridge, core.store.get());
+  }
+
+  startFixtureRecording(core, devEnv(RECORD_FIXTURES_ENV));
+
+  if (previous !== undefined) {
+    // After the new core is live: the old one is still subscribed to the shared
+    // video-event bus, and a live listener would keep applying events to a store
+    // nothing renders any more. `stop` is idempotent and swallows a detach on a
+    // destroyed target, but a throwing teardown must not cost the new core.
+    try {
+      previous.stop();
+    } catch (error: unknown) {
+      console.warn("[lounge-music] old core shutdown failed", error);
+    }
+  }
+
+  return core;
+};
+
+/**
  * Brings the music window back to the front (MPRIS `Raise`).
  *
  * Any window the app has closed — including the music window on a platform where
@@ -872,12 +944,20 @@ const bootstrap = async (): Promise<void> => {
     // not restore extensions across restarts.
     await loadExtensions(
       session.defaultSession.extensions,
-      parseExtensionPaths(process.env[LOAD_EXTENSIONS_ENV])
+      parseExtensionPaths(devEnv(LOAD_EXTENSIONS_ENV))
     );
 
     // Pages are granted nothing by default. Electron's built-in handler grants
     // every permission request, so this is the only place the app's privacy
     // promise is enforced for pages; see `permissions.ts` for the allowlist.
+    //
+    // The check path is the second half: without a check handler Electron answers
+    // `Notification.permission` and `navigator.permissions.query` with "granted"
+    // for everything, for any frame, so a page could show desktop notifications
+    // without ever emitting a request. Both halves read the same allowlist.
+    session.defaultSession.setPermissionCheckHandler((_contents, permission) =>
+      isPermissionGranted(permission)
+    );
     session.defaultSession.setPermissionRequestHandler(
       // Electron answers through a callback; there is no promise to await.
       // oxlint-disable-next-line prefer-await-to-callbacks
@@ -899,7 +979,6 @@ const bootstrap = async (): Promise<void> => {
     // start (`volume-restore.ts`).
     const storedVolume = configStore.get("volume");
 
-    const videoEvents = createVideoEventBus();
     const mainWindow = createMainWindow(configStore.get("window") ?? {});
     musicWindow = mainWindow;
 
@@ -907,12 +986,6 @@ const bootstrap = async (): Promise<void> => {
     // the settings window and the music page's toast both read it, and the config
     // store is the only authority on the toggle.
     updates = createUpdates(configStore);
-
-    const core = createIntegrationCore({
-      videoEvents: videoEvents.source,
-      webContentsLike: toWebContentsLike(mainWindow.webContents),
-    });
-    activeCore = core;
 
     // The bridge is wired through the sender policy: every invoke listener
     // consults its channel's trust rule before the payload is even validated, so
@@ -930,7 +1003,13 @@ const bootstrap = async (): Promise<void> => {
         },
         "video-health": (payload: VideoHealth) => {
           // The core exposes no hook-health setter; the store's `update` seam is
-          // the documented writer path.
+          // the documented writer path. Resolved per call: a recreated music
+          // window replaces the core, and health from the new window must land in
+          // the store the app renders.
+          const core = activeCore;
+          if (core === undefined) {
+            throw new Error("the integration core is not running");
+          }
           core.store.update({
             videoHookHealth: {
               hooked: payload.hooked,
@@ -968,6 +1047,10 @@ const bootstrap = async (): Promise<void> => {
     );
 
     activeBridge = bridge;
+    // The core comes up against the bridge: its state reaches the windows through
+    // it, so the wiring starts with the bridge in place. See
+    // {@link attachCoreToWindow}.
+    const core = attachCoreToWindow(mainWindow);
     attachSettingsShortcut(mainWindow);
     // The music window exists before `browser-window-created` is registered, so
     // it gets its own load hook: a reload must re-render a toast main still has.
@@ -980,11 +1063,6 @@ const bootstrap = async (): Promise<void> => {
       pushSnapshotOnLoad(window);
       pushUpdateStateOnLoad(window);
     });
-
-    core.store.subscribe((state) => {
-      broadcastSnapshot(bridge, state);
-    });
-    broadcastSnapshot(bridge, core.store.get());
 
     const geometry = debounce(() => {
       if (configStore) {
@@ -1002,8 +1080,6 @@ const bootstrap = async (): Promise<void> => {
       }
       flushGeometry = undefined;
     });
-
-    startFixtureRecording(core, process.env[RECORD_FIXTURES_ENV]);
 
     await loadInWindow(mainWindow, MUSIC_ORIGIN);
 
@@ -1057,11 +1133,22 @@ const bootstrap = async (): Promise<void> => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
         const window = createMainWindow(configStore?.get("window") ?? {});
         musicWindow = window;
+        // The core the app was running belongs to the window that was just
+        // closed, and its interceptor cannot follow the new one, so this window
+        // gets the same wiring a first launch does — or track identity, lyrics
+        // and the queue stay dead for the rest of the session.
+        attachCoreToWindow(window);
+        attachSettingsShortcut(window);
         void loadInWindow(window, MUSIC_ORIGIN);
       }
     });
   } catch (error: unknown) {
     console.error("[lounge-music] startup failed", error);
+    // Nothing came up, so nothing will ever close: with no window there is no
+    // `window-all-closed` either, and the process would sit there invisible with
+    // no services. `before-quit` tolerates the partial state (every teardown step
+    // is null-guarded), so quitting here is the whole cleanup.
+    app.quit();
   }
 };
 
