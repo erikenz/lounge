@@ -363,6 +363,27 @@ const createMainWindow = (geometry: WindowState): BrowserWindow => {
     console.warn("[lounge-music] blocked navigation to", event.url);
   });
 
+  // A server-side redirect never fires `will-navigate` for where it lands: the
+  // guard above approves the request to music.youtube.com, but the response's
+  // `Location` can point anywhere else, and the window would follow silently —
+  // the exact hole #32 found. `will-redirect` fires after the redirect response
+  // and before the navigation commits, and its `preventDefault` cancels the
+  // navigation; the same `mayNavigate` rule decides it, so the two guards
+  // cannot disagree. Subframes are left alone (`isMainFrame`): ad frames
+  // navigate all the time, and only the top frame's document is the one the
+  // app tracks.
+
+  window.webContents.on("will-redirect", (event) => {
+    if (!event.isMainFrame) {
+      return;
+    }
+    if (mayNavigate(window.webContents.getURL(), event.url)) {
+      return;
+    }
+    event.preventDefault();
+    console.warn("[lounge-music] blocked redirect to", event.url);
+  });
+
   // The page installs a `beforeunload` guard once the player is live, and that
   // guard can veto a window close. A user-initiated close may still be vetoed,
   // but a close the app itself started must not be: a vetoed quit leaves the
