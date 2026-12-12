@@ -218,6 +218,14 @@ export const createPageLyrics = (
     let disposed = false;
     /** Signature of the payload last shipped; the throttle. */
     let shipped = "";
+    /**
+     * The track and lyrics objects behind the last update, as the store carried
+     * them; the reference fast path below reads nothing else.
+     */
+    // `undefined` is the never-published sentinel: the store's own slices are
+    // `{ ... } | null`, so it cannot collide with a real update.
+    let lastTrack: StoreState["track"] | undefined;
+    let lastLyrics: StoreLyrics | undefined;
     /** Bumped per ship, so a late translation cannot overwrite a newer track. */
     let generation = 0;
 
@@ -229,6 +237,18 @@ export const createPageLyrics = (
     };
 
     const publish = (state: StoreState): void => {
+      // The reactive store replaces snapshots immutably and keeps unchanged
+      // slice references, so a playback tick arrives as a new snapshot whose
+      // track and lyrics objects are the very same ones as last time. Nothing
+      // in the payload can have changed, and the config here is fixed for the
+      // life of this subscription — drop the tick before any serialisation.
+      if (state.track === lastTrack && state.lyrics === lastLyrics) {
+        return;
+      }
+      lastTrack = state.track;
+      lastLyrics = state.lyrics;
+      // A new track object with the same content still ships nothing: the
+      // signature is the exact throttle, the references are only the fast path.
       const signature = signatureOf(state, config);
       if (signature === shipped) {
         return;

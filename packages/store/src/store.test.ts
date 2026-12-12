@@ -333,4 +333,78 @@ describe("createConfigStore", () => {
     expect(() => store.set("volume", 0.6)).toThrow(/failed validation/u);
     await store.dispose();
   });
+
+  describe("subscribe", () => {
+    it("notifies on a real change and re-reads the fresh value", async () => {
+      const store = await openStore();
+      const changes: (number | undefined)[] = [];
+      const unsubscribe = store.subscribe(() => {
+        changes.push(store.get("volume"));
+      });
+
+      store.set("volume", 0.3);
+
+      expect(changes).toEqual([0.3]);
+      unsubscribe();
+      await store.dispose();
+    });
+
+    it("stays silent for a write that lands on the stored value", async () => {
+      const store = await openStore();
+      // Both values exist before the subscription: the writes below change
+      // nothing, so none of them may notify.
+      store.set("volume", 0.3);
+      store.setPluginConfig("demo", { theme: "dark" });
+      const listener = vi.fn();
+      store.subscribe(listener);
+
+      store.set("volume", 0.3);
+      store.setPluginConfig("demo", { theme: "dark" });
+
+      expect(listener).not.toHaveBeenCalled();
+      await store.dispose();
+    });
+
+    it("notifies for plugin-config mutations only when the slice changes", async () => {
+      const store = await openStore();
+      const listener = vi.fn();
+      store.subscribe(listener);
+
+      store.setPluginConfig("demo", { theme: "dark" });
+      expect(listener).toHaveBeenCalledTimes(1);
+      store.setPluginConfig("demo", { theme: "light" });
+      expect(listener).toHaveBeenCalledTimes(2);
+
+      await store.dispose();
+    });
+
+    it("unsubscribes cleanly", async () => {
+      const store = await openStore();
+      const listener = vi.fn();
+      const unsubscribe = store.subscribe(listener);
+
+      store.set("volume", 0.3);
+      expect(listener).toHaveBeenCalledTimes(1);
+      // Idempotent, like the state store's unsubscribe.
+      unsubscribe();
+      unsubscribe();
+      store.set("volume", 0.4);
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      await store.dispose();
+    });
+
+    it("lets one throwing listener not starve the others", async () => {
+      const store = await openStore();
+      const listener = vi.fn();
+      store.subscribe(() => {
+        throw new Error("broken subscriber");
+      });
+      store.subscribe(listener);
+
+      expect(() => store.set("volume", 0.3)).not.toThrow();
+      expect(listener).toHaveBeenCalledTimes(1);
+      await store.dispose();
+    });
+  });
 });

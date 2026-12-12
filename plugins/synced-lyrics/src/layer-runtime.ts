@@ -307,6 +307,15 @@ export const installLyricsLayer = (
     let styleText = "";
     /** The class the root currently carries, for the same reason. */
     let rootClass = "";
+    /** The inline `display` the root carries, so identical writes are skipped. */
+    let displayValue: "flex" | "none" | undefined;
+    /**
+     * The playhead the clock last applied, in milliseconds; `NaN` forces the
+     * next {@link applyClock} through. `paintRows` resets it whenever the lyric
+     * set is rebuilt, so a rebuilt layer always re-highlights even if the
+     * playhead has not moved.
+     */
+    let lastTimeMs = Number.NaN;
     /** The clock's handle, in a box so `destroy` can read it before it exists. */
     const clock: { timer?: ReturnType<typeof setInterval> } = {};
 
@@ -369,6 +378,15 @@ export const installLyricsLayer = (
      * container survives a tab switch but YouTube replaces its children on a
      * track change, and a full page load builds it long after the script runs.
      */
+    /** Applies one inline `display`, and only when it actually changes. */
+    const setDisplay = (value: "flex" | "none"): void => {
+      if (displayValue === value) {
+        return;
+      }
+      displayValue = value;
+      root.style.setProperty("display", value);
+    };
+
     const syncLayout = (): void => {
       if (handle.payload.mode !== "tab") {
         layout = "fixed";
@@ -376,7 +394,7 @@ export const installLyricsLayer = (
         if (root.parentElement !== document.body) {
           document.body.append(root);
         }
-        root.style.setProperty("display", "flex");
+        setDisplay("flex");
         applyStyles();
         return;
       }
@@ -391,7 +409,7 @@ export const installLyricsLayer = (
         if (root.parentElement !== pane) {
           pane.append(root);
         }
-        root.style.setProperty("display", "flex");
+        setDisplay("flex");
         applyStyles();
         return;
       }
@@ -404,7 +422,7 @@ export const installLyricsLayer = (
         if (root.parentElement !== document.body) {
           document.body.append(root);
         }
-        root.style.setProperty("display", "flex");
+        setDisplay("flex");
         applyStyles();
         if (!warned) {
           warned = true;
@@ -418,7 +436,7 @@ export const installLyricsLayer = (
       // Another tab is selected (the container is showing the queue), or the
       // page has not built the watch page yet: the node stays put but hidden.
       layout = "tab";
-      root.style.setProperty("display", "none");
+      setDisplay("none");
       applyStyles();
     };
 
@@ -466,6 +484,9 @@ export const installLyricsLayer = (
       rows = [];
       startTimesMs = [];
       activeIndex = -1;
+      // The old highlight belonged to the old rows: make the next clock read
+      // land on the rebuilt list even if the playhead itself has not moved.
+      lastTimeMs = Number.NaN;
       list.replaceChildren();
       for (const row of nextRows) {
         const element = document.createElement("div");
@@ -480,6 +501,10 @@ export const installLyricsLayer = (
     /**
      * Follows the page's own media element: the one sanctioned read, and the
      * reason the layer needs no pushed position.
+     *
+     * While the element is paused and the playhead has not moved, nothing can
+     * have changed since the last read, so the tick is skipped entirely; a seek
+     * while paused moves `currentTime` and still gets through.
      */
     const applyClock = (): void => {
       if (!timed || startTimesMs.length === 0) {
@@ -489,6 +514,10 @@ export const installLyricsLayer = (
       const video = document.querySelector<HTMLVideoElement>("video");
       const timeMs =
         video === null ? Number.NaN : Math.round(video.currentTime * 1000);
+      if (video?.paused === true && timeMs === lastTimeMs) {
+        return;
+      }
+      lastTimeMs = timeMs;
       showActive(handle.hooks.computeActiveLineIndex(startTimesMs, timeMs));
     };
 
@@ -534,12 +563,11 @@ export const installLyricsLayer = (
 
     // Re-attach: the page replaces body content on navigation, and the layer is
     // not part of the SPA's tree. The callback ignores the mutation records
-    // entirely — it only asks whether our own node is still there.
+    // entirely — it only asks whether our own two nodes are still attached,
+    // which `isConnected` answers in O(1): a detached node's answer is false
+    // exactly the way a `querySelector` miss was.
     const observer = new MutationObserver(() => {
-      if (
-        document.querySelector(NODE_SELECTOR) !== null &&
-        document.querySelector(STYLE_SELECTOR) !== null
-      ) {
+      if (root.isConnected && style.isConnected) {
         return;
       }
       observer.disconnect();

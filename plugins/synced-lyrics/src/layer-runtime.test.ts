@@ -215,6 +215,56 @@ describe("in-page lyrics layer", () => {
     expect(page.activeIndex()).toBe(2);
   });
 
+  it("rebuilds itself when the page removes its style element", () => {
+    const page = runLayerScript(program(timedPayload()));
+
+    page.style()?.remove();
+    expect(page.style()).toBeNull();
+
+    page.mutate();
+
+    expect(page.layer()?.id).toBe("lounge-lyrics");
+    expect(page.style()?.id).toBe("lounge-lyrics-style");
+    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+  });
+
+  it("does not rewrite the root's inline style on unchanged ticks", () => {
+    const page = runLayerScript(program(tabPayload()));
+    const root = page.layer();
+    expect(root).not.toBeNull();
+    const settled = root?.style.writes() ?? 0;
+    expect(settled).toBeGreaterThan(0);
+
+    // The clock keeps ticking while the layout stays exactly as it was: every
+    // one of these ticks used to rewrite `display` unconditionally.
+    for (let tick = 0; tick < 5; tick += 1) {
+      page.frame();
+    }
+    expect(root?.style.writes()).toBe(settled);
+
+    // A real layout change is still written, exactly once.
+    page.selectTab("Up next");
+    page.frame();
+    expect(root?.style.writes()).toBe(settled + 1);
+    expect(page.rootDisplay()).toBe("none");
+  });
+
+  it("keeps the highlight still while the video is paused and unmoved", () => {
+    const page = runLayerScript(program(timedPayload()), { currentTime: 6 });
+    page.video().paused = true;
+
+    // A seek while paused moves the playhead and must land on the line.
+    page.advanceTo(13);
+    expect(page.activeIndex()).toBe(2);
+
+    // Ticks with the same paused playhead cannot change anything: the index
+    // stays where the seek left it, without recomputing.
+    for (let tick = 0; tick < 5; tick += 1) {
+      page.frame();
+    }
+    expect(page.activeIndex()).toBe(2);
+  });
+
   it("picks up a payload another injection left in the page global", () => {
     const page = runLayerScript(program(timedPayload()));
 

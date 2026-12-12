@@ -229,6 +229,29 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
   };
 
   /**
+   * The store notifies for every mutation in the whole document; this scope
+   * keeps only the ones that touched this plugin's own namespace, decided by
+   * comparing the slice's JSON copy against the last one seen. The copy is
+   * small (it is one plugin's settings) and the notification arrives only on
+   * writes, so the compare never runs at playback rate.
+   */
+  const onConfigChange = (listener: () => void): (() => void) => {
+    let lastSeen = JSON.stringify(
+      configStore.getPluginConfig(pluginId) ?? null
+    );
+    return configStore.subscribe(() => {
+      const current = JSON.stringify(
+        configStore.getPluginConfig(pluginId) ?? null
+      );
+      if (current === lastSeen) {
+        return;
+      }
+      lastSeen = current;
+      listener();
+    });
+  };
+
+  /**
    * A missing seam stays a MISSING property rather than a present `undefined`, so
    * a plugin cannot tell "no transport" from "a transport that is broken".
    */
@@ -262,6 +285,7 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
   return {
     configStore,
     get,
+    onConfigChange,
     overlay: (name, options) => overlays.create(pluginId, name, options),
     set,
     stateStore,

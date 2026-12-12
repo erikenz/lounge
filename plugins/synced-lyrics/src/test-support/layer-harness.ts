@@ -32,6 +32,8 @@ export interface FakeClassList {
 interface FakeStyle {
   readonly get: (name: string) => string | undefined;
   readonly setProperty: (name: string, value: string) => void;
+  /** How many inline-style writes the node has taken, any property. */
+  readonly writes: () => number;
 }
 
 export interface FakeNode {
@@ -46,6 +48,12 @@ export interface FakeNode {
   readonly dataset: Record<string, string>;
   /** Fires every listener registered for `type`. */
   readonly fire: (type: string) => void;
+  /**
+   * The DOM's attachment state: connected when the parent chain reaches one of
+   * the document's root nodes (`body`, `head`), detached the moment a test
+   * removes the node or its ancestor — the same answer a real node gives.
+   */
+  readonly isConnected: boolean;
   readonly getAttribute: (name: string) => string | null;
   readonly hasAttribute: (name: string) => boolean;
   id: string;
@@ -69,10 +77,15 @@ export interface FakeNode {
   readonly setAttribute: (name: string, value: string) => void;
 }
 
-const createNode = (tagName: string): FakeNode => {
+const createNode = (
+  tagName: string,
+  /** `body` and `head` are the harness's document roots. */
+  isDocumentRoot = false
+): FakeNode => {
   const classes = new Set<string>();
   const children: FakeNode[] = [];
   const properties = new Map<string, string>();
+  let styleWrites = 0;
   const attributes = new Map<string, string>();
   const listeners = new Map<string, (() => void)[]>();
 
@@ -119,6 +132,18 @@ const createNode = (tagName: string): FakeNode => {
     getAttribute: (name) => attributes.get(name) ?? null,
     hasAttribute: (name) => attributes.has(name),
     id: "",
+    get isConnected() {
+      for (
+        let cursor: FakeNode | null = node;
+        cursor !== null;
+        cursor = cursor.parent
+      ) {
+        if (cursor === documentRoot) {
+          return true;
+        }
+      }
+      return false;
+    },
     offsetHeight: 20,
     get offsetTop() {
       const { parent } = node;
@@ -162,8 +187,10 @@ const createNode = (tagName: string): FakeNode => {
     style: {
       get: (name) => properties.get(name),
       setProperty: (name, value) => {
+        styleWrites += 1;
         properties.set(name, value);
       },
+      writes: () => styleWrites,
     },
     tagName,
     textContent: "",
@@ -186,6 +213,9 @@ const createNode = (tagName: string): FakeNode => {
     },
   });
 
+  // The roots carry the attachment answer for their whole subtree, one hop up
+  // the parent chain at a time, exactly as a real document would report it.
+  const documentRoot = isDocumentRoot ? node : null;
   return node;
 };
 
@@ -230,6 +260,8 @@ const matches = (node: FakeNode, selector: string): boolean => {
 /** A `<video>` the test drives: the one element the layer is allowed to read. */
 export interface FakeVideo extends FakeNode {
   currentTime: number;
+  /** Real videos start paused; the harness starts playing, the common case. */
+  paused: boolean;
 }
 
 export interface LayerHarnessOptions {
@@ -296,6 +328,8 @@ export interface LayerHarness {
   readonly setPaneType: (value: string | null) => void;
   /** Selects the tab whose label is `label`, deselecting the others. */
   readonly selectTab: (label: string) => void;
+  /** The `<video>` element, for a test that pauses it or seeks it directly. */
+  readonly video: () => FakeVideo;
   /** The bridge the page exposes as `window.lounge`, when a test installs one. */
   readonly setBridge: (
     invoke: (channel: string, payload: unknown) => unknown
@@ -365,10 +399,11 @@ export const runLayerScript = (
   program: string,
   options: LayerHarnessOptions = {}
 ): LayerHarness => {
-  const body = createNode("body");
-  const head = createNode("head");
+  const body = createNode("body", true);
+  const head = createNode("head", true);
   const video = createNode("video") as FakeVideo;
   video.currentTime = options.currentTime ?? 0;
+  video.paused = false;
   body.append(video);
 
   let pane: FakeNode | null = null;
@@ -532,6 +567,7 @@ export const runLayerScript = (
     },
     style: styleNode,
     styleText: () => styleNode()?.textContent ?? "",
+    video: () => video,
     teardown: () => {
       const { __loungeLyricsTeardown: teardown } = sandbox;
       if (typeof teardown === "function") {
