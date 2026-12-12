@@ -21,20 +21,21 @@
 
 import type { LoungeStore } from "@lounge/core";
 import type { PlaybackCommand, TransportAction } from "@lounge/ipc";
-import {
-  interface as dbusInterface,
-  NameFlag,
-  RequestNameReply,
-  sessionBus,
-} from "dbus-next";
-import type { MessageBus } from "dbus-next";
+// Type-only on purpose: `dbus-next` is loaded dynamically inside `startMpris`,
+// on Linux only, so a non-Linux launch never requires it.
+import type { MessageBus, Variant } from "dbus-next";
 
-import type { MprisProperties } from "./mpris-mapping";
+import type { MprisMetadata, MprisProperties } from "./mpris-mapping";
 import { clampLevel, toMprisProperties } from "./mpris-mapping";
 import type { PlayerHost } from "./mpris-player";
-import { MprisPlayerInterface, toMetadataDict } from "./mpris-player";
 import type { RootHost } from "./mpris-root";
-import { MprisRootInterface } from "./mpris-root";
+
+/** The `dbus-next` module, as the dynamic loader hands it over. */
+type DbusModule = typeof import("dbus-next");
+
+/** The production loader: the module's single dynamic import, Linux only. */
+const loadDbusModule = async (): Promise<DbusModule> =>
+  await import("dbus-next");
 
 const BUS_NAME = "org.mpris.MediaPlayer2.lounge_music";
 const ROOT_PATH = "/org/mpris/MediaPlayer2";
@@ -62,6 +63,12 @@ export interface MprisDeps extends RootHost {
   readonly sendPlayback: (command: PlaybackCommand) => void;
   /** The `transport-command` path (the page's media session), for play/pause. */
   readonly sendTransport: (action: TransportAction) => void;
+  /**
+   * Loads `dbus-next`. Defaults to the dynamic import; injected so tests can
+   * prove it stays unloaded on non-Linux platforms and observe a load failure
+   * without a real module.
+   */
+  readonly loadDbus?: () => Promise<DbusModule>;
 }
 
 /** A running player on the bus; `dispose` is the only teardown entry point. */
@@ -69,15 +76,14 @@ export interface MprisService {
   readonly dispose: () => void;
 }
 
+/** The `a{sv}` metadata dictionary, as the player interface builds it. */
+type MprisMetadataDict = Record<string, Variant<unknown>>;
+
 /**
  * One value a `PropertiesChanged` signal carries for this player: the status
  * string, the volume, the capability flags, or the metadata dictionary.
  */
-type MprisPropertyValue =
-  | boolean
-  | number
-  | ReturnType<typeof toMetadataDict>
-  | string;
+type MprisPropertyValue = boolean | number | MprisMetadataDict | string;
 
 /**
  * The changed subset of two property sets, keyed by bus property name.
@@ -88,7 +94,10 @@ type MprisPropertyValue =
  */
 const toChangedProperties = (
   previous: MprisProperties,
-  next: MprisProperties
+  next: MprisProperties,
+  /** Builds the `a{sv}` metadata dictionary; injected because it makes D-Bus
+   * `Variant` values, so it lives with the bus interfaces, not here. */
+  metadataDictOf: (metadata: MprisMetadata) => MprisMetadataDict
 ): Record<string, MprisPropertyValue> => {
   const changed: Record<string, MprisPropertyValue> = {};
 
@@ -105,7 +114,7 @@ const toChangedProperties = (
     previous.metadata !== next.metadata &&
     JSON.stringify(previous.metadata) !== JSON.stringify(next.metadata)
   ) {
-    changed.Metadata = toMetadataDict(next.metadata);
+    changed.Metadata = metadataDictOf(next.metadata);
   }
 
   const names: readonly (readonly [
@@ -130,16 +139,42 @@ const toChangedProperties = (
 /**
  * Exports the interfaces and starts mirroring the store onto them.
  *
- * Resolves `undefined` (after a warning) when the bus is unavailable or the name
- * belongs to another client: a desktop without MPRIS is a degraded app, never a
- * broken one.
+ * Resolves `undefined` (after a warning) when the platform has no session bus,
+ * the bus library cannot load, or the name belongs to another client: a desktop
+ * without MPRIS is a degraded app, never a broken one.
  */
 export const startMpris = async (
   deps: MprisDeps
 ): Promise<MprisService | undefined> => {
+  // First gate, before anything loads: `dbus-next` (and with it the two
+  // interface modules, whose classes extend its `Interface`) stays out of a
+  // Windows or macOS launch entirely.
+  if (process.platform !== "linux") {
+    console.info("[lounge-music] MPRIS skipped (not a Linux session bus)");
+    return undefined;
+  }
+
+  let dbus: DbusModule;
+  try {
+    dbus = await (deps.loadDbus ?? loadDbusModule)();
+  } catch (error: unknown) {
+    console.warn(
+      "[lounge-music] dbus-next could not be loaded; continuing without MPRIS",
+      error
+    );
+    return undefined;
+  }
+
+  // Loaded with the bus library, after the gates above: the class bodies
+  // reference `dbus-next` at module-eval time, so they cannot be imported
+  // before it.
+  const { MprisPlayerInterface, toMetadataDict } =
+    await import("./mpris-player");
+  const { MprisRootInterface } = await import("./mpris-root");
+
   let bus: MessageBus;
   try {
-    bus = sessionBus();
+    bus = dbus.sessionBus();
   } catch (error: unknown) {
     console.warn(
       "[lounge-music] no D-Bus session bus; continuing without MPRIS",
@@ -156,6 +191,12 @@ export const startMpris = async (
 
   const propertiesOf = (): MprisProperties =>
     toMprisProperties(deps.stateStore.get(), deps.hasTransportTarget());
+
+  const changedPropertiesOf = (
+    previous: MprisProperties,
+    next: MprisProperties
+  ): Record<string, MprisPropertyValue> =>
+    toChangedProperties(previous, next, toMetadataDict);
 
   const playerHost: PlayerHost = {
     properties: propertiesOf,
@@ -193,10 +234,10 @@ export const startMpris = async (
   try {
     bus.export(ROOT_PATH, root);
     bus.export(ROOT_PATH, player);
-    const reply = await bus.requestName(BUS_NAME, NameFlag.DO_NOT_QUEUE);
+    const reply = await bus.requestName(BUS_NAME, dbus.NameFlag.DO_NOT_QUEUE);
     if (
-      reply !== RequestNameReply.PRIMARY_OWNER &&
-      reply !== RequestNameReply.ALREADY_OWNER
+      reply !== dbus.RequestNameReply.PRIMARY_OWNER &&
+      reply !== dbus.RequestNameReply.ALREADY_OWNER
     ) {
       console.warn(
         `[lounge-music] MPRIS name ${BUS_NAME} is taken (reply ${reply}); continuing without a media controller`
@@ -238,11 +279,11 @@ export const startMpris = async (
     const jumped =
       Math.abs(next.positionMicros - previous.positionMicros) >=
       SEEK_DETECTION_MICROS;
-    const changed = toChangedProperties(previous, next);
+    const changed = changedPropertiesOf(previous, next);
     previous = next;
 
     if (Object.keys(changed).length > 0) {
-      dbusInterface.Interface.emitPropertiesChanged(player, changed, []);
+      dbus.interface.Interface.emitPropertiesChanged(player, changed, []);
     }
     // A position the app did not ask for can only come from the page itself
     // (the user seeking in the YouTube Music UI), which is what `Seeked` is for.

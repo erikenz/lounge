@@ -73,7 +73,8 @@ import { createPublicKey, verify as verifyBytes } from "node:crypto";
 
 import type { UpdateReady, UpdateState } from "@lounge/ipc";
 import { app } from "electron";
-import { autoUpdater } from "electron-updater";
+// Type-only on purpose: `electron-updater` is loaded dynamically in the
+// AppImage-gated path below, so nothing here costs a startup require.
 import type { UpdateDownloadedEvent } from "electron-updater";
 
 import { changelogUrl } from "./release-links";
@@ -172,6 +173,19 @@ export const feedUrlFor = (artifactUrl: string): string => {
   return url.toString();
 };
 
+/**
+ * The `electron-updater` facade this controller drives.
+ *
+ * Referenced only through the dynamic import: the value import at the top of
+ * this file is the ~32 ms startup require the lazy loading exists to remove.
+ */
+type AutoUpdater = (typeof import("electron-updater"))["autoUpdater"];
+
+/** The production loader: the module's single dynamic import, AppImage runs only. */
+const loadUpdaterModule = async (): Promise<
+  typeof import("electron-updater")
+> => await import("electron-updater");
+
 /** Reads one release asset as bytes. */
 const readUrl = async (url: string): Promise<Uint8Array> => {
   const response = await fetch(url);
@@ -249,6 +263,12 @@ export interface UpdateControllerOptions {
   readonly persistCheckOnStart: (enabled: boolean) => void;
   /** Repository the changelog link points at. */
   readonly repositoryUrl: string;
+  /**
+   * Loads `electron-updater`. Defaults to the dynamic import; injected so tests
+   * can prove it stays unloaded on non-AppImage runs and observe a load
+   * failure without a real module.
+   */
+  readonly loadUpdater?: () => Promise<typeof import("electron-updater")>;
 }
 
 export interface UpdateController {
@@ -274,6 +294,8 @@ export const createUpdateController = (
   let ready: UpdateReady | null = null;
   /** When `ready` was published; `install` is only honored soon after. */
   let readyAt: number | null = null;
+  /** The facade, once an AppImage run has loaded it; `null` means unloaded. */
+  let updater: AutoUpdater | null = null;
 
   const state = (): UpdateState => ({
     checkOnStart: options.isCheckOnStart(),
@@ -285,11 +307,13 @@ export const createUpdateController = (
   };
 
   const check = async (): Promise<void> => {
-    if (!active) {
+    // Unloaded means not armed (unpackaged, non-AppImage, or a failed load):
+    // every case in which there is nothing to check with.
+    if (!active || updater === null) {
       return;
     }
     try {
-      await autoUpdater.checkForUpdates();
+      await updater.checkForUpdates();
     } catch (error: unknown) {
       // A failed check (offline, rate-limited, a GitHub hiccup) is never fatal:
       // the app is fully usable without it and the next session tries again.
@@ -305,11 +329,16 @@ export const createUpdateController = (
    * update before this decides.
    */
   const offerReady = async (info: UpdateDownloadedEvent): Promise<void> => {
+    // Only the `update-downloaded` handler calls this, and it exists only after
+    // a successful load; the guard narrows for the assignment below.
+    if (updater === null) {
+      return;
+    }
     if (!(await isFeedTrusted(info))) {
       // The file is already on disk and `autoInstallOnAppQuit` would install it
       // at quit without asking again, so a refusal has to turn that off as well:
       // otherwise this would only hide the button, not the problem.
-      autoUpdater.autoInstallOnAppQuit = false;
+      updater.autoInstallOnAppQuit = false;
       console.warn(
         `[lounge-music] update ${info.version} refused: the feed's signature did not verify`
       );
@@ -363,6 +392,27 @@ export const createUpdateController = (
     }
 
     active = true;
+    void activateUpdater();
+  };
+
+  /**
+   * Loads `electron-updater` and finishes the arming that `start` began.
+   *
+   * Everything below runs only for a packaged AppImage: this is the one place
+   * the library is loaded, so a deb, pacman, dev or fake-update run never pays
+   * for it in startup time or RAM. A failed load is the same degraded, logged
+   * outcome as a failed check.
+   */
+  const activateUpdater = async (): Promise<void> => {
+    let module: typeof import("electron-updater");
+    try {
+      module = await (options.loadUpdater ?? loadUpdaterModule)();
+    } catch (error: unknown) {
+      console.warn("[lounge-music] updater could not be loaded", error);
+      return;
+    }
+    const { autoUpdater } = module;
+    updater = autoUpdater;
 
     // Download in the background, install on quit. Both are `electron-updater`
     // defaults turned into the product decision: the update never interrupts
@@ -430,7 +480,10 @@ export const createUpdateController = (
       return;
     }
     console.info(`[lounge-music] installing update ${ready.version}`);
-    autoUpdater.quitAndInstall();
+    // `ready` is only reachable through the loaded updater, and the load is
+    // only missing before or after its lifetime; either way there is nothing
+    // to install.
+    updater?.quitAndInstall();
   };
 
   const openChangelog = (): void => {

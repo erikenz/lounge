@@ -20,6 +20,10 @@ export default defineConfig({
       // electron-vite 6 has no Electron 45 entry in its node-target table and
       // would fall back to a needlessly old target.
       target: "node24",
+      // Minify the production main bundle (issue #74): the app ships a
+      // self-contained bundle read and parsed once per process, so the raw
+      // source is pure overhead at launch. Does not touch externals.
+      minify: true,
       // Bundle workspace packages (@lounge/*) into the main bundle: they are
       // source-only TS packages whose extensionless relative imports are
       // invalid in real Node ESM. Only Electron and Node builtins stay
@@ -52,6 +56,10 @@ export default defineConfig({
   preload: {
     build: {
       target: "node24",
+      // Same minification as main (issue #74). Safe for the sandboxed preload:
+      // the output stays CommonJS, and member/method names are not mangled, so
+      // the D-Bus and Electron surfaces stay intact.
+      minify: true,
       // Same external policy as main: bundle @lounge/*, externalize only
       // Electron and Node builtins.
       externalizeDeps: {
