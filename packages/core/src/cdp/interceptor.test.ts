@@ -4,7 +4,9 @@ import { createFakeWebContents } from "../test-support/fake-web-contents";
 import {
   CDP_PROTOCOL_VERSION,
   MAX_POST_DATA_SIZE,
+  MAX_RESOURCE_BUFFER_SIZE,
   MAX_RESPONSE_BODY_SIZE,
+  MAX_TOTAL_BUFFER_SIZE,
   createNetworkInterceptor,
 } from "./interceptor";
 import type {
@@ -44,9 +46,15 @@ describe("network interceptor", () => {
     expect(attach?.params).toEqual({ protocolVersion: CDP_PROTOCOL_VERSION });
     expect(fake.sentCommands()[1]).toEqual({
       method: "Network.enable",
-      params: { maxPostDataSize: MAX_POST_DATA_SIZE },
+      params: {
+        maxPostDataSize: MAX_POST_DATA_SIZE,
+        maxTotalBufferSize: MAX_TOTAL_BUFFER_SIZE,
+        maxResourceBufferSize: MAX_RESOURCE_BUFFER_SIZE,
+      },
     });
     expect(MAX_POST_DATA_SIZE).toBe(1_000_000);
+    expect(MAX_TOTAL_BUFFER_SIZE).toBe(5_000_000);
+    expect(MAX_RESOURCE_BUFFER_SIZE).toBe(2_000_000);
     expect(interceptor.isAttached()).toBe(true);
   });
 
@@ -66,7 +74,9 @@ describe("network interceptor", () => {
     const fake = createFakeWebContents();
     const interceptor = createNetworkInterceptor(fake.webContents);
     const onRequest = vi.fn<(event: NetworkRequestEvent) => void>();
+    const onResponse = vi.fn<(event: NetworkResponseEvent) => void>();
     interceptor.onRequest(onRequest);
+    interceptor.onResponse(onResponse);
     interceptor.start();
 
     fake.emitMessage(
@@ -84,6 +94,8 @@ describe("network interceptor", () => {
       url: HEARTBEAT_URL,
       requestJson: { videoId: "abc", sequenceNumber: 3 },
     });
+    fake.emitMessage("Network.loadingFinished", { requestId: "hb-1" });
+    expect(onResponse).not.toHaveBeenCalled();
     expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
   });
 
@@ -225,11 +237,28 @@ describe("network interceptor", () => {
       "Network.requestWillBeSent",
       requestWillBeSent("img-1", IMAGE_URL)
     );
-    fake.emitMessage("Network.loadingFinished", { requestId: "img-1" });
+    // Non-InnerTube POSTs are dropped before their bodies are parsed or any
+    // pending-request state is allocated — malformed or megabyte-sized alike.
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent("img-2", IMAGE_URL, "{not json at all")
+    );
+    fake.emitMessage(
+      "Network.requestWillBeSent",
+      requestWillBeSent(
+        "media-1",
+        "https://googlevideo.com/videoplayback?id=abc",
+        "x".repeat(2_000_000)
+      )
+    );
+    fake.emitMessage("Network.loadingFinished", { requestId: "img-2" });
+    fake.emitMessage("Network.loadingFailed", { requestId: "media-1" });
 
     expect(onRequest).not.toHaveBeenCalled();
     expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
-    expect(interceptor.getCoverage().counts.other).toBe(0);
+    const coverage = interceptor.getCoverage();
+    expect(coverage.counts.other).toBe(0);
+    expect(coverage.unmatchedYouTubeiRequests).toBe(0);
   });
 
   it("tolerates a failed request without leaking pending state", () => {
@@ -260,9 +289,17 @@ describe("network interceptor", () => {
     interceptor.start();
 
     expect(fake.attachCalls()).toBe(2);
-    expect(
-      fake.sentMethods().filter((method) => method === "Network.enable")
-    ).toHaveLength(2);
+    const enables = fake
+      .sentCommands()
+      .filter((command) => command.method === "Network.enable");
+    expect(enables).toHaveLength(2);
+    for (const enable of enables) {
+      expect(enable.params).toEqual({
+        maxPostDataSize: MAX_POST_DATA_SIZE,
+        maxTotalBufferSize: MAX_TOTAL_BUFFER_SIZE,
+        maxResourceBufferSize: MAX_RESOURCE_BUFFER_SIZE,
+      });
+    }
   });
 
   it("stays attached when Electron throws because it is already attached", () => {

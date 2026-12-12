@@ -4,6 +4,9 @@
  * Why the shape is what it is:
  * - `Network.enable` MUST pass `maxPostDataSize`; the default (0) silently omits
  *   request bodies, and heartbeat bodies are the authoritative playback signal.
+ * - `Network.enable` also MUST pass response-buffer caps; the Chromium default
+ *   lets every response body (media chunks, images, scripts) buffer up to
+ *   100 MB per session, which no InnerTube JSON payload ever needs.
  * - Response bodies are only available at `Network.loadingFinished`. Calling
  *   `Network.getResponseBody` at `Network.responseReceived` returns
  *   "No data found".
@@ -35,6 +38,16 @@ import type {
 export const CDP_PROTOCOL_VERSION = "1.3";
 /** CRITICAL: 0 (the default) drops POST bodies. */
 export const MAX_POST_DATA_SIZE = 1_000_000;
+/**
+ * Response-body buffer limits passed to `Network.enable`. Without them
+ * Chromium buffers up to 100 MB of every response (including `googlevideo.com`
+ * media chunks, images, and scripts) over a session. InnerTube JSON payloads
+ * (`player`, `next`, `browse`, `get_lyrics`, `get_transcript`) are typically
+ * 50–400 KB, so 2 MB per resource and 5 MB in total leave wide headroom while
+ * keeping memory flat over long listening sessions.
+ */
+export const MAX_TOTAL_BUFFER_SIZE = 5_000_000;
+export const MAX_RESOURCE_BUFFER_SIZE = 2_000_000;
 /**
  * Upper bound on a response body that is parsed and handed to plugins.
  *
@@ -214,18 +227,26 @@ export const createNetworkInterceptor = (
     if (!described) {
       return;
     }
+    // Non-InnerTube traffic (media chunks, images, scripts, analytics) is
+    // dropped before any POST-body parsing or pending-request bookkeeping:
+    // Lounge never inspects it, so zero work and zero allocations.
+    if (!isYouTubeiUrl(described.url)) {
+      return;
+    }
     const requestJson = parseJson(described.postData);
     const endpoint = classifyEndpoint(described.url, requestJson);
-    if (isYouTubeiUrl(described.url)) {
-      recordCoverage(endpoint, described.url);
-    }
-    pending.set(described.requestId, {
-      endpoint,
-      url: described.url,
-      requestJson,
-    });
+    recordCoverage(endpoint, described.url);
     if (endpoint === "other") {
       return;
+    }
+    // Only body endpoints are looked up again at `loadingFinished`; every
+    // other request-only endpoint (e.g. `heartbeat`) skips the map entirely.
+    if (BODY_ENDPOINTS.includes(endpoint)) {
+      pending.set(described.requestId, {
+        endpoint,
+        url: described.url,
+        requestJson,
+      });
     }
     emitRequest({
       endpoint,
@@ -347,9 +368,11 @@ export const createNetworkInterceptor = (
         attached = false;
         return;
       }
-      // Re-issued after every (re)attach: the setting is per session.
+      // Re-issued after every (re)attach: the settings are per session.
       debuggerLike.send("Network.enable", {
         maxPostDataSize: MAX_POST_DATA_SIZE,
+        maxTotalBufferSize: MAX_TOTAL_BUFFER_SIZE,
+        maxResourceBufferSize: MAX_RESOURCE_BUFFER_SIZE,
       });
     };
     try {
