@@ -37,6 +37,12 @@ export interface SubscriptionSenderLike {
     channel: string,
     listener: (...args: unknown[]) => void
   ) => void;
+  /** Detaches one listener, so a watcher can be disposed when its record
+   * drops — `WebContents` satisfies this structurally (Node EventEmitter). */
+  readonly removeListener: (
+    channel: string,
+    listener: (...args: unknown[]) => void
+  ) => void;
 }
 
 export interface SnapshotSubscriptionsPorts {
@@ -103,26 +109,47 @@ export const createSnapshotSubscriptions = (
   /** Reference count per sender: one record per window per active listener. */
   const counts = new Map<SubscriptionSenderLike, number>();
 
+  /** One live watcher pair per sender with a record; the disposer detaches
+   * both listeners, so sub -> unsub -> resub cycles never stack stale
+   * handlers on a long-lived `webContents`. */
+  const watchers = new Map<SubscriptionSenderLike, () => void>();
+
+  const unwatch = (sender: SubscriptionSenderLike): void => {
+    watchers.get(sender)?.();
+    watchers.delete(sender);
+  };
+
   const drop = (sender: SubscriptionSenderLike): void => {
     counts.delete(sender);
+    unwatch(sender);
   };
 
   /** Watches one record's sender so the record never outlives its document. */
   const watch = (sender: SubscriptionSenderLike): void => {
+    // Defensive: replace any watcher a previous record cycle left behind.
+    unwatch(sender);
     // A main-frame navigation or reload replaces the document: the fresh page
     // re-subscribes if it wants state and is primed then. In-place (SPA route)
     // navigations keep the document, so they keep the record.
-    sender.on("did-start-navigation", (...args) => {
+    const onNavigation = (...args: unknown[]): void => {
       // Electron's shape: (event, url, isInPlace, isMainFrame).
       const isInPlace = args[2] as boolean | undefined;
       const isMainFrame = args[3] as boolean | undefined;
       if (isMainFrame === true && isInPlace !== true) {
         drop(sender);
       }
-    });
+    };
     // Covers the window being closed and the renderer crashing out.
-    sender.on("destroyed", () => {
+    const onDestroyed = (): void => {
       drop(sender);
+    };
+    sender.on("did-start-navigation", onNavigation);
+    sender.on("destroyed", onDestroyed);
+    watchers.set(sender, () => {
+      // Removing a listener from inside its own callback is safe: Electron
+      // iterates a copy of the listener list.
+      sender.removeListener("did-start-navigation", onNavigation);
+      sender.removeListener("destroyed", onDestroyed);
     });
   };
 
@@ -159,7 +186,8 @@ export const createSnapshotSubscriptions = (
 
     const remaining = (counts.get(sender) ?? 0) - 1;
     if (remaining <= 0) {
-      counts.delete(sender);
+      // Full unsubscribe: the record goes and its watcher goes with it.
+      drop(sender);
     } else {
       counts.set(sender, remaining);
     }
