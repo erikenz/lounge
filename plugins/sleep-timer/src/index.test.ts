@@ -236,7 +236,8 @@ describe("sleep-timer panel open", () => {
   });
 
   it("keeps a started countdown running after the panel window closes", async () => {
-    const send = vi.fn();
+    const send =
+      vi.fn<(action: "play" | "pause" | "next" | "previous") => void>();
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
       transport: transportSeam(send),
     });

@@ -10,10 +10,10 @@ A countdown that pauses playback when it reaches zero.
 
 ## Config
 
-| Key             | Type    | Default | Meaning                                        |
-| --------------- | ------- | ------- | ---------------------------------------------- |
-| `autoOpenPanel` | boolean | `false` | Create the panel window at startup.            |
-| `defaultMinutes` | 1..480 | `30`    | Length the panel shows while idle.             |
+| Key              | Type    | Default | Meaning                             |
+| ---------------- | ------- | ------- | ----------------------------------- |
+| `autoOpenPanel`  | boolean | `false` | Create the panel window at startup. |
+| `defaultMinutes` | 1..480  | `30`    | Length the panel shows while idle.  |
 
 `settings` describes those two fields to the app's settings UI (`type: "boolean"`, label "Open panel automatically on start"; and `type: "number"`, 1..480, step 1, label "Default timer length (minutes)").
 
