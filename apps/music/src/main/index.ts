@@ -4,10 +4,12 @@ import { createIntegrationCore } from "@lounge/core";
 import type { IntegrationCore } from "@lounge/core";
 import { createMainBridge, loungeChannels } from "@lounge/ipc";
 import type {
+  IpcInvokeEvent,
   LoungeChannels,
   MainBridge,
   PluginCommand,
   SettingsCommand,
+  SubscriptionCommand,
   UpdateCommand,
   UpdateToastCommand,
   VideoEvent,
@@ -48,6 +50,7 @@ import {
   sendPlaybackCommand,
 } from "./plugins";
 import { createPushService } from "./push-service";
+import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
 import { selectSnapshotTargets } from "./snapshot-targets";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
@@ -212,15 +215,39 @@ const pushService = createPushService<LoungeChannels>({
   windows: () => BrowserWindow.getAllWindows(),
 });
 
+/**
+ * The per-window `state-snapshot` subscriptions the preload bridge reports.
+ *
+ * Priming resolves the window a sender belongs to per registration and pushes
+ * through the service's guarded single-target path, so a fresh subscriber gets
+ * exactly the payload a store push would have delivered.
+ */
+const subscriptions = createSnapshotSubscriptions({
+  prime: (sender) => {
+    const window = BrowserWindow.getAllWindows().find(
+      (candidate) => candidate.webContents === sender
+    );
+    if (window !== undefined) {
+      pushService.pushTo(window, "state-snapshot");
+    }
+  },
+});
+
 pushService.register("state-snapshot", {
   payload: () => {
     const core = activeCore;
     return core === undefined ? undefined : toStateSnapshot(core.store.get());
   },
-  // Every window that renders state: the music page, the settings window, the
-  // debug overlay, every plugin panel — all behind `selectSnapshotTargets`.
-  primeOnLoad: true,
-  select: selectSnapshotTargets,
+  // Delivery narrows to the windows holding an active `state-snapshot`
+  // subscription, cut out of the windows the origin-trust rule already accepts
+  // (`selectSnapshotTargets` runs first): a record can only remove a target,
+  // never add one. Priming happens when a window subscribes, not on
+  // `did-finish-load` — a reload re-subscribes from its fresh document and is
+  // primed then, and an unsubscribed window gets zero pushes.
+  select: (windows) =>
+    selectSnapshotTargets(windows).filter((window) =>
+      subscriptions.subscribed(window.webContents)
+    ),
 });
 
 pushService.register("plugin-state", {
@@ -941,6 +968,14 @@ const bootstrap = async (): Promise<void> => {
         },
         "update-command": handleUpdateCommand,
         "update-toast-command": handleUpdateToastCommand,
+        "subscription-command": (
+          payload: SubscriptionCommand,
+          event: IpcInvokeEvent
+        ) => {
+          // The sender policy has already gated this channel's senders; the
+          // tracker re-checks the document trust and drops stale records.
+          subscriptions.apply(payload, event);
+        },
       }
     );
 

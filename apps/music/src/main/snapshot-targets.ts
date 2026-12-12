@@ -31,28 +31,35 @@ export interface SnapshotWindowLike {
 }
 
 /**
- * Whether this window should receive state snapshots right now.
- *
- * Three conditions, all of them cheap: the window is alive, its renderer is
- * alive, and the document it shows is one of ours — the music page, a local
- * `file:` page from our bundle, or a `data:` overlay document.
+ * Whether a document URL is one a snapshot may reach: one of ours — a local
+ * `file:` page from our bundle or a `data:` overlay document — or the music
+ * origin.
  *
  * The music page is compared by origin, not by prefix ({@link isMusicUrl}): a
  * prefix check would accept `https://music.youtube.com.evil.test/`, which is
  * precisely the case a targeting rule exists to refuse. A URL that does not parse
  * is not a target.
  */
-export const isSnapshotTarget = (window: SnapshotWindowLike): boolean => {
-  if (window.isDestroyed() || window.webContents.isDestroyed()) {
-    return false;
-  }
-  const url = window.webContents.getURL();
-
+export const isSnapshotDocumentUrl = (url: string): boolean => {
   if (OWN_PAGE_PREFIXES.some((prefix) => url.startsWith(prefix))) {
     return true;
   }
 
   return isMusicUrl(url);
+};
+
+/**
+ * Whether this window should receive state snapshots right now.
+ *
+ * Three conditions, all of them cheap: the window is alive, its renderer is
+ * alive, and the document it shows passes {@link isSnapshotDocumentUrl}.
+ */
+export const isSnapshotTarget = (window: SnapshotWindowLike): boolean => {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    return false;
+  }
+
+  return isSnapshotDocumentUrl(window.webContents.getURL());
 };
 
 /**

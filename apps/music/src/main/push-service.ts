@@ -30,10 +30,10 @@ import type {
 
 import type { SnapshotWindowLike } from "./snapshot-targets";
 
-/** The bridge surface the service uses: `send` and nothing else. */
+/** The bridge surface the service uses: the single-target and broadcast sends. */
 type SendBridge<TRegistry extends ChannelRegistry> = Pick<
   MainBridge<TRegistry>,
-  "send"
+  "send" | "sendAll"
 >;
 
 type PushChannel<TRegistry extends ChannelRegistry> =
@@ -144,8 +144,35 @@ export const createPushService = <TRegistry extends ChannelRegistry>(
     registered.set(channel, {
       primeOnLoad: options.primeOnLoad === true,
       run: () => {
-        for (const target of options.select(ports.windows())) {
-          sendTo(target);
+        // Targets first, before any payload work: with nothing selected there
+        // is nothing to build, so a broadcast with no audience costs nothing —
+        // and a select may stay pure, the destroyed-window guard lives here.
+        const targets = options
+          .select(ports.windows())
+          .filter(
+            (target) =>
+              !target.isDestroyed() && !target.webContents.isDestroyed()
+          );
+        if (targets.length === 0) {
+          return;
+        }
+        const bridge = ports.bridge();
+        if (bridge === undefined) {
+          return;
+        }
+        // One payload per broadcast, validated once by the bridge's
+        // `sendAll`, fanned out to every surviving target.
+        const payload = options.payload();
+        if (payload === undefined) {
+          return;
+        }
+        const result = bridge.sendAll(
+          targets.map((target) => target.webContents),
+          channel,
+          payload
+        );
+        if (!result.ok) {
+          ports.warn(channel, result.error.code, result.error.message);
         }
       },
       sendTo,

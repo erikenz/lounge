@@ -139,6 +139,50 @@ describe("integration core", () => {
     expect(core.interceptor.isAttached()).toBe(true);
   });
 
+  it("commits a video event's effects as one store write", () => {
+    const fake = createFakeWebContents();
+    const video = createVideoSource();
+    const core = createIntegrationCore({
+      webContentsLike: fake.webContents,
+      videoEvents: video.source,
+    });
+    const notifications: unknown[] = [];
+    core.store.subscribe((state) => {
+      notifications.push(state);
+    });
+
+    // A `timeupdate` resolves both a `hook-health` effect (every event stamps
+    // it) and a `playback` effect. One event, one notification, both slices.
+    video.emit({ type: "timeupdate", at: 4000, currentTime: 5 });
+
+    expect(notifications).toHaveLength(1);
+    const state = core.store.get();
+    expect(state.playback.currentTime).toBe(5);
+    expect(state.videoHookHealth).toEqual({ hooked: true, lastEventAt: 4000 });
+  });
+
+  it("stays silent when a batch changes nothing", () => {
+    const fake = createFakeWebContents();
+    const video = createVideoSource();
+    const core = createIntegrationCore({
+      webContentsLike: fake.webContents,
+      videoEvents: video.source,
+    });
+    const notifications: unknown[] = [];
+    core.store.subscribe((state) => {
+      notifications.push(state);
+    });
+
+    video.emit({ type: "timeupdate", at: 4000, currentTime: 5 });
+    expect(notifications).toHaveLength(1);
+
+    // The identical event twice: the second batch folds to the committed
+    // state and the store's own no-op keeps it silent.
+    video.emit({ type: "timeupdate", at: 4000, currentTime: 5 });
+    expect(notifications).toHaveLength(1);
+    expect(core.store.get().videoHookHealth.lastEventAt).toBe(4000);
+  });
+
   it("retargets onto a fresh page and keeps the store live", () => {
     const fake = createFakeWebContents();
     const video = createVideoSource();

@@ -38,6 +38,25 @@ export type IpcRendererListener = (event: unknown, payload: unknown) => void;
 export type Unsubscribe = () => void;
 
 /**
+ * Options for {@link createPreloadApi}, all optional.
+ */
+export interface PreloadApiOptions<
+  TRegistry extends ChannelRegistry = ChannelRegistry,
+> {
+  /**
+   * The registry channel that records subscriptions with main.
+   *
+   * When set, every `subscribe()` fires a `subscribe` command on it and the
+   * returned `unsubscribe()` fires the matching `unsubscribe`, so main can aim
+   * a pushed channel at the windows that actually listen. Both calls are
+   * fire-and-forget: a refusal is only a missed delivery narrowing, and the
+   * origin trust that decides who may receive at all is enforced in main
+   * regardless of what any renderer reports.
+   */
+  readonly subscriptionChannel?: InvocableChannelKeys<TRegistry>;
+}
+
+/**
  * The whitelisted renderer-facing API.
  *
  * It has exactly three members — the channel whitelist, `invoke` and
@@ -81,7 +100,8 @@ export interface PreloadApi<TRegistry extends ChannelRegistry> {
  */
 export const createPreloadApi = <TRegistry extends ChannelRegistry>(
   ipcRenderer: IpcRendererLike,
-  registry: TRegistry
+  registry: TRegistry,
+  options?: PreloadApiOptions<TRegistry>
 ): PreloadApi<TRegistry> => {
   const channels = Object.freeze(Object.keys(registry));
 
@@ -173,6 +193,21 @@ export const createPreloadApi = <TRegistry extends ChannelRegistry>(
     return parsedResponse.data;
   };
 
+  const subscriptionChannel = options?.subscriptionChannel;
+
+  /** Reports one subscription change to main; never throws into the page. */
+  const reportSubscription = (
+    action: "subscribe" | "unsubscribe",
+    channel: string
+  ): void => {
+    if (subscriptionChannel === undefined) {
+      return;
+    }
+    void invoke(subscriptionChannel as string, { action, channel }).catch(
+      () => null
+    );
+  };
+
   const subscribe = (
     channel: string,
     onEvent: (payload: unknown) => void,
@@ -219,9 +254,11 @@ export const createPreloadApi = <TRegistry extends ChannelRegistry>(
     };
 
     ipcRenderer.on(channel, listener);
+    reportSubscription("subscribe", channel);
 
     return () => {
       ipcRenderer.removeListener(channel, listener);
+      reportSubscription("unsubscribe", channel);
     };
   };
 

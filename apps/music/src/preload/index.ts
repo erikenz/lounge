@@ -25,7 +25,13 @@ import { startVideoHook } from "./video-hook";
  * would already exclude it, but a hook that must never poll there deserves both.
  */
 
-const api: LoungeMusicApi = createPreloadApi(ipcRenderer, loungeChannels);
+// Every `subscribe()` and its `unsubscribe()` report through
+// `subscription-command`, so main can aim `state-snapshot` at the windows that
+// actually listen — the records only narrow delivery among already-trusted
+// windows, and what senders may report at all is main's sender policy.
+const api: LoungeMusicApi = createPreloadApi(ipcRenderer, loungeChannels, {
+  subscriptionChannel: "subscription-command",
+});
 
 contextBridge.exposeInMainWorld("lounge", api);
 

@@ -10,7 +10,7 @@ import {
   videoHealthSchema,
 } from "../schemas";
 import { sampleSnapshot, sampleVideoEvent } from "./fixtures";
-import { createMockPair, rawDispatch, rawSend } from "./mock-ipc";
+import { createMockPair, rawDispatch, rawSend, rawSendAll } from "./mock-ipc";
 
 /**
  * The production channels plus `echo`, which answers with a response so the
@@ -205,6 +205,65 @@ describe("createMainBridge", () => {
 
     expect(result).toMatchObject({
       error: { code: "wrong-direction" },
+      ok: false,
+    });
+  });
+
+  it("hands the invoke event to handlers that read the sender", async () => {
+    const pair = createMockPair();
+    const seen: unknown[] = [];
+    const bridge = createMainBridge(pair.main, bridgeChannels, {
+      echo: ({ value }, event) => {
+        seen.push(event.sender);
+        return { doubled: value * 2 };
+      },
+      "video-event": () => {},
+      "video-health": () => {},
+    });
+
+    // Through the registered ipcMain listener, the way Electron delivers it.
+    const listener = pair.main.handlers.get("echo");
+    expect(listener).toBeDefined();
+    const answered = await listener?.({ sender: "wc-1" }, { value: 2 });
+
+    expect(answered).toEqual({ ok: true, value: { doubled: 4 } });
+    expect(seen).toEqual(["wc-1"]);
+    expect(bridge).toBeDefined();
+  });
+
+  it("validates a broadcast once and fans it out to every target", () => {
+    const { bridge, pair } = setup();
+    const second: { sent: [channel: string, payload: unknown][] } = {
+      sent: [],
+    };
+    const other = {
+      send: (channel: string, payload: unknown) => {
+        second.sent.push([channel, payload]);
+      },
+    };
+
+    const result = bridge.sendAll(
+      [pair.webContents, other],
+      "state-snapshot",
+      sampleSnapshot
+    );
+
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(second.sent).toEqual([["state-snapshot", sampleSnapshot]]);
+  });
+
+  it("delivers a rejected broadcast to no target at all", () => {
+    const { bridge, pair } = setup();
+    const other = { send: () => {} };
+
+    const result = rawSendAll(bridge)(
+      [pair.webContents, other],
+      "state-snapshot",
+      { ...sampleSnapshot, track: { title: "missing everything else" } }
+    );
+
+    expect(result).toMatchObject({
+      error: { channel: "state-snapshot", code: "invalid-payload" },
       ok: false,
     });
   });
