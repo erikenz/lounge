@@ -268,6 +268,49 @@ describe("createPageInjectHost", () => {
 
     expect(music.scripts).toEqual(["engine"]);
   });
+
+  it("re-runs nothing of a cleared plugin on later reloads", async () => {
+    const music = fakeWindow(11, MUSIC_URL);
+    const host = withWindows([music]);
+
+    await host.forPlugin("vim-mode").page("vim engine");
+    // What a disable looks like: the disposer delivers the teardown script to
+    // the live document, then the app clears the plugin's slot.
+    await host.forPlugin("vim-mode").page("vim teardown");
+    host.clear("vim-mode");
+    music.emit("did-finish-load");
+    music.emit("did-finish-load");
+
+    expect(music.scripts).toEqual(["vim engine", "vim teardown"]);
+  });
+
+  it("keeps the other plugin's re-inject when a disabled plugin is cleared", async () => {
+    const music = fakeWindow(12, MUSIC_URL);
+    const host = withWindows([music]);
+    const vimMode = host.forPlugin("vim-mode");
+    const lyrics = host.forPlugin("synced-lyrics");
+
+    await vimMode.page("vim engine");
+    await lyrics.page("lyrics payload");
+    await vimMode.page("vim teardown");
+    host.clear("vim-mode");
+    music.emit("did-finish-load");
+
+    expect(music.scripts).toEqual([
+      "vim engine",
+      "lyrics payload",
+      "vim teardown",
+      "lyrics payload",
+    ]);
+  });
+
+  it("clearing an unknown plugin is a no-op", () => {
+    const music = fakeWindow(13, MUSIC_URL);
+    const host = withWindows([music]);
+
+    expect(() => host.clear("vim-mode")).not.toThrow();
+    expect(music.scripts).toEqual([]);
+  });
 });
 
 /**
