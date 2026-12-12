@@ -23,6 +23,8 @@ interface FakeSender {
   readonly emit: (channel: string, ...args: unknown[]) => void;
   /** Moves the document, the way a navigation does. */
   readonly navigate: (url: string) => void;
+  /** How many listeners one channel carries, for watcher-disposal asserts. */
+  readonly listenerCount: (channel: string) => number;
 }
 
 const MUSIC = "https://music.youtube.com/";
@@ -41,6 +43,15 @@ const createSender = (url = DEBUG_PAGE): FakeSender => {
       const existing = listeners.get(channel) ?? [];
       listeners.set(channel, [...existing, listener]);
     },
+    removeListener: (channel, listener) => {
+      const existing = listeners.get(channel) ?? [];
+      const next = existing.filter((one) => one !== listener);
+      if (next.length === 0) {
+        listeners.delete(channel);
+      } else {
+        listeners.set(channel, next);
+      }
+    },
   };
   const emit = (channel: string, ...args: unknown[]): void => {
     for (const listener of listeners.get(channel) ?? []) {
@@ -58,6 +69,7 @@ const createSender = (url = DEBUG_PAGE): FakeSender => {
     navigate: (next) => {
       currentUrl = next;
     },
+    listenerCount: (channel) => (listeners.get(channel) ?? []).length,
     sender,
   };
 };
@@ -218,6 +230,31 @@ describe("createSnapshotSubscriptions", () => {
 
     expect(tracker.subscribed(sender.sender)).toBe(false);
     expect(primed).toEqual([]);
+  });
+
+  it("does not stack stale watchers across record cycles", () => {
+    const { tracker } = createHarness();
+    const sender = createSender();
+
+    // Subscribe/unsubscribe cycles must dispose the watcher pair each time.
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      tracker.apply(command("subscribe"), { sender: sender.sender });
+      tracker.apply(command("unsubscribe"), { sender: sender.sender });
+    }
+    expect(sender.listenerCount("did-start-navigation")).toBe(0);
+    expect(sender.listenerCount("destroyed")).toBe(0);
+
+    // The same holds when a navigation drops the record instead.
+    tracker.apply(command("subscribe"), { sender: sender.sender });
+    sender.emit("did-start-navigation", {}, DEBUG_PAGE, false, true);
+    expect(sender.listenerCount("did-start-navigation")).toBe(0);
+    expect(sender.listenerCount("destroyed")).toBe(0);
+
+    // A live record still carries exactly one watcher pair.
+    tracker.apply(command("subscribe"), { sender: sender.sender });
+    expect(sender.listenerCount("did-start-navigation")).toBe(1);
+    expect(sender.listenerCount("destroyed")).toBe(1);
+    expect(tracker.subscribed(sender.sender)).toBe(true);
   });
 
   it("primes again when a reloaded document re-subscribes", () => {

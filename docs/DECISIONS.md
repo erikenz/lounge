@@ -308,3 +308,17 @@ Decision, in two parts:
 2. **The per-window seams are rebound per window, not per core**: geometry persistence moves into `bindWindowGeometry`, called for every music window, and MPRIS's `raise` reads the app's tracked music window per call instead of closing over the one it started with.
 
 Consequences: after close + activate, plugin state, MPRIS and the volume loop read the live core's store with no re-pointing logic to forget, and the store's state (track, queue, volume) survives the window swap instead of resetting. The cost: a retargeted core keeps the previous session's state on a fresh page until the new page's own facts arrive, which is the same behavior a reload already has.
+
+## 19. Push targeting: subscriptions narrow delivery inside the trust rule, never outside it
+
+**Accepted. Broadcast channels may declare themselves subscription-targeted (`state-snapshot` first): main keeps per-window subscription records and cuts delivery down to subscribed windows, but only among windows the origin-trust rule already accepts.**
+
+Context: `state-snapshot` was pushed to every open window on every store update, so each non-subscribing window (the music window, overlay panels) multiplied the build, the schema validation and the IPC clone per tick — several full snapshot builds per second of playback even when nothing listened. Delivery could not simply stop, though: subscribed views (debug overlay, floating lyrics) must converge immediately, including on reload. The report needs a targeting rule that saves the work without ever widening who may receive state.
+
+Decision, in three parts:
+
+1. **The bridge reports subscriptions, main decides targeting.** The preload bridge fires a `subscription-command` invoke on every `subscribe()` and on the unsubscribe it returns; main records per-`webContents` refcounts (`snapshot-subscriptions`). The push service's target selection becomes `selectSnapshotTargets` ∩ subscribed: a record may only NARROW delivery among windows the origin-trust rule already accepts, and `apply` re-checks `isSnapshotDocumentUrl` so an untrusted origin gains nothing by subscribing.
+2. **Records never outlive their document.** A main-frame navigation or reload drops the record (the fresh document re-subscribes and is primed then; in-place SPA navigations keep the record), a destroyed `webContents` drops it, and the watcher pair that observes those events is disposed when the record goes, so cycles never stack stale listeners.
+3. **Payload work is per broadcast, not per window.** The push service resolves targets first (zero targets ⇒ no build at all), builds the payload once, and validates it once at the IPC boundary (`bridge.sendAll`) before fanning out. Validation never moves out of the trust boundary.
+
+Consequences: windows that never subscribe cost zero snapshot work per tick; subscribing windows are primed on registration and converge immediately; and the trust model is unchanged — subscriptions ride the same renderer→main invoke gate as everything else, and every delivery decision is still the origin-trust rule's to make first. The cost: a subscribing window's state is one registration behind a `did-finish-load` it cannot observe, which priming closes, and each new broadcast channel must decide explicitly whether its delivery is subscription-narrowed.
