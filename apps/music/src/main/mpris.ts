@@ -98,7 +98,13 @@ const toChangedProperties = (
   if (previous.volume !== next.volume) {
     changed.Volume = next.volume;
   }
-  if (JSON.stringify(previous.metadata) !== JSON.stringify(next.metadata)) {
+  // An identical reference is the subscriber's memo saying "the track and the
+  // duration have not moved": the dicts cannot differ, so the stringify
+  // comparison (the expensive part of this diff) is skipped entirely.
+  if (
+    previous.metadata !== next.metadata &&
+    JSON.stringify(previous.metadata) !== JSON.stringify(next.metadata)
+  ) {
     changed.Metadata = toMetadataDict(next.metadata);
   }
 
@@ -212,8 +218,23 @@ export const startMpris = async (
   }
 
   let previous = propertiesOf();
+  // Metadata memo, keyed on what can move it: the track reference and the
+  // playback duration. A `timeupdate` tick moves neither, so it reuses the
+  // last metadata object — no thumbnail re-parse, and the identical reference
+  // lets the diff below skip its `JSON.stringify` comparison.
+  let lastTrack = deps.stateStore.get().track;
+  let lastDuration = deps.stateStore.get().playback.duration;
   const unsubscribe = deps.stateStore.subscribe(() => {
-    const next = propertiesOf();
+    const state = deps.stateStore.get();
+    const metadataChanged =
+      state.track !== lastTrack || state.playback.duration !== lastDuration;
+    lastTrack = state.track;
+    lastDuration = state.playback.duration;
+    const next = toMprisProperties(
+      state,
+      deps.hasTransportTarget(),
+      metadataChanged ? undefined : previous.metadata
+    );
     const jumped =
       Math.abs(next.positionMicros - previous.positionMicros) >=
       SEEK_DETECTION_MICROS;

@@ -162,7 +162,11 @@ const toMetadata = (state: LoungeState): MprisMetadata => {
  */
 export const toMprisProperties = (
   state: LoungeState,
-  transportAvailable: boolean
+  transportAvailable: boolean,
+  // Precomputed metadata, when the caller already knows the track and the
+  // duration have not moved: `toMetadata` re-parses thumbnails on every call,
+  // which a `timeupdate` tick must not repeat.
+  metadata?: MprisMetadata
 ): MprisProperties => {
   const seekable = transportAvailable && state.playback.duration > 0;
   return {
@@ -173,7 +177,7 @@ export const toMprisProperties = (
       canPlay: transportAvailable,
       canSeek: seekable,
     },
-    metadata: toMetadata(state),
+    metadata: metadata ?? toMetadata(state),
     playbackStatus: state.playback.paused ? "Paused" : "Playing",
     positionMicros: toMicros(state.playback.currentTime),
     volume: clampLevel(state.playback.volume),
