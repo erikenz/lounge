@@ -3,7 +3,12 @@ import { describeSettings } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
 import plugin from "./index";
-import { AD_PATTERNS, blockedPatterns, TELEMETRY_PATTERN } from "./patterns";
+import {
+  AD_PATTERNS,
+  blockedPatterns,
+  GTM_PATTERN,
+  TELEMETRY_PATTERN,
+} from "./patterns";
 import { createTestContext } from "./test-support";
 
 /** A `ctx.requests` fake that records the declared pattern set. */
@@ -40,6 +45,15 @@ describe("adblocker pattern list", () => {
   it("adds the telemetry pattern only when the switch is on", () => {
     expect(blockedPatterns(false)).not.toContain(TELEMETRY_PATTERN);
     expect(blockedPatterns(true)).toContain(TELEMETRY_PATTERN);
+    expect(blockedPatterns(true)).toHaveLength(AD_PATTERNS.length + 1);
+  });
+
+  it("blocks Google Tag Manager by default, outside the telemetry switch", () => {
+    // The tag container is an external ad/analytics host with zero playback
+    // risk, so it belongs to the default list, not to an opt-in.
+    expect(AD_PATTERNS).toContain(GTM_PATTERN);
+    expect(blockedPatterns(false)).toContain(GTM_PATTERN);
+    // And the telemetry toggle does not own it: on, it only adds telemetry.
     expect(blockedPatterns(true)).toHaveLength(AD_PATTERNS.length + 1);
   });
 });

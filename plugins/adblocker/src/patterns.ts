@@ -15,11 +15,21 @@ import type { PluginContext } from "@lounge/plugin-kit";
 export const TELEMETRY_PATH = "telemetry";
 
 /**
- * Blocked by default: YouTube's ad endpoints plus the two Google ad networks.
+ * Google Tag Manager, blocked by default and NOT gated behind the telemetry
+ * switch: it is an external ad/analytics tag container off the playback host,
+ * so blocking it carries zero playback risk, while leaving it on costs startup
+ * main-thread time executing a tag loader nothing here asked for.
+ */
+export const GTM_PATTERN = "*://www.googletagmanager.com/*";
+
+/**
+ * Blocked by default: YouTube's ad endpoints, the two Google ad networks, and
+ * Google Tag Manager.
  *
  * `pagead` is the ad slot request, `ptracking` the ad play/pause beacon,
  * `api/stats/ads` the ad impression/click stats, `play.google.com/log` the
- * Google-wide client log, and the three ad-network hosts the creatives.
+ * Google-wide client log, the three ad-network hosts the creatives, and
+ * `googletagmanager.com` the external tag container.
  */
 export const AD_PATTERNS: readonly string[] = [
   "*://*.youtube.com/pagead/*",
@@ -29,6 +39,7 @@ export const AD_PATTERNS: readonly string[] = [
   "*://*.doubleclick.net/*",
   "*://*.googlesyndication.com/*",
   "*://*.googleadservices.com/*",
+  GTM_PATTERN,
 ];
 
 /**

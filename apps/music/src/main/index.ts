@@ -50,8 +50,10 @@ import {
   sendPlaybackCommand,
 } from "./plugins";
 import { createPushService } from "./push-service";
+import { toWebRequestLike } from "./request-block";
 import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
 import { selectSnapshotTargets } from "./snapshot-targets";
+import { startMusicSession } from "./startup-sequence";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
 import { createUpdateController } from "./updater";
@@ -1000,23 +1002,44 @@ const bootstrap = async (): Promise<void> => {
 
     bindWindowGeometry(mainWindow);
 
-    await loadInWindow(mainWindow, MUSIC_ORIGIN);
-
-    // Plugins come up last: an enabled component reads live state and may open
-    // an overlay, so the core and the page must already exist. The bridge and the
-    // music window's own web-request filter are the app halves of the two
-    // optional plugin seams (`ctx.transport`, `ctx.requests`).
-    const runtime = createMusicPluginRuntime({
-      bridge,
-      configStore,
-      stateStore: core.store,
-      storedVolume,
-      webRequest: mainWindow.webContents.session.webRequest,
+    // Startup ordering (issue #70): the persisted request-blocking rules must be
+    // registered on the session's `webRequest` BEFORE the first navigation to
+    // the music origin leaves the session — otherwise a whole start's worth of
+    // ad and tracker requests escapes the `adblocker` unblocked, and a fresh
+    // install (default plugins enable on first run) is never protected on its
+    // very first load. Plugins that depend on a loaded document stay safe: their
+    // page scripts run through the inject seam's `did-finish-load` re-injection
+    // contract (the seam re-runs every remembered script once the first real
+    // document finishes loading), and overlays are independent windows. The
+    // bridge and the music window's own web-request filter are the app halves of
+    // the two optional plugin seams (`ctx.transport`, `ctx.requests`).
+    //
+    // The menu shows plugin checkboxes; it is refreshed inside the seam, once
+    // enablement is known.
+    await startMusicSession({
+      loadMusicPage: () => loadInWindow(mainWindow, MUSIC_ORIGIN),
+      startPlugins: async () => {
+        // Read the module-level store here: a closure does not keep the
+        // bootstrap-scope narrowing, and the same guard pattern as the bridge
+        // handlers makes a missing store an error instead of a TypeError.
+        const store = configStore;
+        if (store === undefined) {
+          throw new Error("the config store is not running");
+        }
+        const runtime = createMusicPluginRuntime({
+          bridge,
+          configStore: store,
+          stateStore: core.store,
+          storedVolume,
+          webRequest: toWebRequestLike(
+            mainWindow.webContents.session.webRequest
+          ),
+        });
+        pluginRuntime = runtime;
+        await enablePersistedPlugins(runtime, store);
+        refreshAppMenu();
+      },
     });
-    pluginRuntime = runtime;
-    await enablePersistedPlugins(runtime, configStore);
-    // The menu shows plugin checkboxes; install it once enablement is known.
-    refreshAppMenu();
 
     // Update checking comes up after the plugins: it is the least urgent thing
     // the app does, and it must never delay or depend on the shell's startup.
