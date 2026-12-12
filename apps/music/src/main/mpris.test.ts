@@ -17,7 +17,9 @@ import type { MprisRootInterface } from "./mpris-root";
  */
 
 const mocks = vi.hoisted(() => ({
-  emitPropertiesChanged: vi.fn(),
+  // Typed so assertions can read the changed-property dict back without
+  // casting: the interface under test emits (player, changed, unknowns).
+  emitPropertiesChanged: vi.fn<(iface: object, changed: object) => void>(),
   sessionBus: vi.fn(),
 }));
 
@@ -342,6 +344,55 @@ describe("startMpris", () => {
     expect(mocks.emitPropertiesChanged).toHaveBeenCalledWith(
       playerOf(bus),
       { PlaybackStatus: "Playing" },
+      []
+    );
+    service?.dispose();
+  });
+
+  it("emits no PropertiesChanged when only the position moved", async () => {
+    const bus = fakeBus({});
+    const { deps, service } = await start(bus);
+    mocks.emitPropertiesChanged.mockClear();
+
+    // A `timeupdate` tick: same track, same duration, same pause state and
+    // volume — nothing to tell a client about.
+    deps.stateStore.update({
+      playback: { currentTime: 1, duration: 200, paused: true, volume: 1 },
+    });
+
+    expect(mocks.emitPropertiesChanged).not.toHaveBeenCalled();
+    service?.dispose();
+  });
+
+  it("still emits Metadata when the track changes", async () => {
+    const bus = fakeBus({});
+    const { deps, service } = await start(bus);
+    mocks.emitPropertiesChanged.mockClear();
+
+    deps.stateStore.update({ track });
+
+    expect(mocks.emitPropertiesChanged).toHaveBeenCalledTimes(1);
+    // The changed subset carries the Metadata dict alone.
+    const [[, changed]] = mocks.emitPropertiesChanged.mock.calls;
+    expect(Object.keys(changed)).toEqual(["Metadata"]);
+    service?.dispose();
+  });
+
+  it("still mirrors a duration change onto the capability flags", async () => {
+    const bus = fakeBus({});
+    const { deps, service } = await start(bus);
+    mocks.emitPropertiesChanged.mockClear();
+
+    // A duration that collapses to zero takes the seek capability with it.
+    // (The metadata dict itself is track-shaped, so a duration-only change
+    // cannot alter it — and emits nothing, as before.)
+    deps.stateStore.update({
+      playback: { currentTime: 0, duration: 0, paused: true, volume: 1 },
+    });
+
+    expect(mocks.emitPropertiesChanged).toHaveBeenCalledWith(
+      playerOf(bus),
+      { CanSeek: false },
       []
     );
     service?.dispose();

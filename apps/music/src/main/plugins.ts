@@ -402,6 +402,13 @@ export interface MusicPageInjectHost {
   readonly forPlugin: (
     pluginId: string
   ) => NonNullable<PluginContext["inject"]>;
+  /**
+   * Forgets everything a disabled plugin last delivered, on every watched
+   * music window. Called after its disposer's teardown script has been
+   * dispatched to the live document, so a later `did-finish-load` re-runs
+   * nothing of this plugin while every other plugin's slot stays intact.
+   */
+  readonly clear: (pluginId: string) => void;
 }
 
 /**
@@ -490,6 +497,11 @@ export const createPageInjectHost = (): MusicPageInjectHost => {
   };
 
   return {
+    clear: (pluginId) => {
+      for (const entry of pages.values()) {
+        entry.scripts.delete(pluginId);
+      }
+    },
     forPlugin: (pluginId) => ({
       page: async (script) => {
         const targets = BrowserWindow.getAllWindows().filter((window) =>
@@ -826,6 +838,14 @@ export const createMusicPluginRuntime = (
     definition: (pluginId) => definitions.get(pluginId),
     disable: (pluginId) => {
       runtime.disable(pluginId);
+      // `runtime.disable` ran the disposer synchronously, whose `ctx.inject`
+      // teardown was dispatched to the live document (the seam records the
+      // script and calls `executeJavaScript` before its first await). The slot
+      // has served its one purpose — re-run the uninstaller, not the engine —
+      // so it is dropped now and a later reload re-runs nothing of this
+      // plugin. `contexts.delete` frees the main-process context with it.
+      injectHost.clear(pluginId);
+      contexts.delete(pluginId);
       // Backstop only: the plugin's own disposer already released its keys, but a
       // global accelerator must not survive its plugin even if it did not.
       shortcutsHost.release(pluginId);
@@ -868,6 +888,10 @@ export const createMusicPluginRuntime = (
         console.warn("[lounge-music] shortcut dispose failed", error);
       }
       runtime.dispose();
+      // The runtime is gone and nothing can resolve a context again; a fresh
+      // map (and a fresh host memory, once reopened windows re-register) keeps
+      // shutdown from leaving references behind.
+      contexts.clear();
     },
   };
 };
