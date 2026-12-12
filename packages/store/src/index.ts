@@ -52,6 +52,7 @@ export {
 } from "./schema";
 export {
   createConfigStore,
+  type ConfigListener,
   type ConfigPath,
   type ConfigStore,
   type ConfigStoreOptions,

@@ -106,9 +106,6 @@ const settings: SettingsDescriptor = {
 
 const createPageLyricsLayer = createPageLyrics();
 
-/** How often the running plugin re-reads `display`, in milliseconds. */
-const DISPLAY_POLL_MS = 1000;
-
 /** The options the panel window opens with, from the config as it is now. */
 const panelOptions = (ctx: PluginContext): OverlayOptions => ({
   defaultPosition: DEFAULT_POSITION,
@@ -220,12 +217,11 @@ const panelFor = (ctx: PluginContext): PanelController => {
  * (and only writes the store), the page renderer owns the layer (and only reads
  * the store).
  *
- * `display` is re-read on a slow poll rather than on a config notification
- * (the kit's config store has no subscriber), because moving between the three
- * surfaces has to work while the plugin runs: that is what makes the picker's
- * pop-out button (`⧉`, which writes `display=window` from the page) a single
- * click, and what lets the settings select take effect without disabling and
- * re-enabling the plugin.
+ * `display` is followed through `ctx.onConfigChange` — the plugin-scoped slice
+ * of the kit's config store — so a write from anywhere (the settings select,
+ * the picker's pop-out button `⧉`, which asks for `display=window` from the
+ * page through the same `ctx.set`) takes effect on the spot, with no polling
+ * timer running between changes.
  *
  * Closing the floating window is the one transition that is not a poll: the
  * window's own `closed` event returns `display` to the tab, so the lyrics come
@@ -277,19 +273,16 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
   };
 
   let disposed = false;
-  const timer = setInterval(() => {
+  const unsubscribeDisplay = ctx.onConfigChange(() => {
     const next = readConfig(ctx).display;
     if (next !== display) {
       moveTo(next);
     }
-  }, DISPLAY_POLL_MS);
-  // Electron's main process has nothing to keep alive, but a timer nobody clears
-  // is the kind of leak tests notice.
-  timer.unref?.();
+  });
 
   return () => {
     disposed = true;
-    clearInterval(timer);
+    unsubscribeDisplay();
     disposePage?.();
     // Before the runtime closes the window: the close that follows must not
     // write config for a plugin that is being torn down.

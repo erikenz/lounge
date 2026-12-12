@@ -81,11 +81,23 @@ export interface ConfigStoreOptions {
   writeDeps?: Partial<AtomicWriteDeps>;
 }
 
+/** Notified once per real config mutation, with no change detail. */
+export type ConfigListener = () => void;
+
 export interface ConfigStore {
   readonly directory: string;
   readonly filePath: string;
   get: <P extends ConfigPath>(path: P) => PathValue<P> | undefined;
   set: <P extends ConfigPath>(path: P, value: PathValue<P>) => void;
+  /**
+   * Notified after every commit that actually changed the document; a write
+   * that lands on the value already stored is not a mutation and stays silent.
+   *
+   * The listener receives no payload: it re-reads whatever slice it cares
+   * about, which keeps this seam usable for namespaces the store does not
+   * interpret (a plugin id, a window path). Synchronous, like the state store.
+   */
+  subscribe: (listener: ConfigListener) => () => void;
   getPluginConfig: (pluginId: string) => JsonValue | undefined;
   setPluginConfig: <T>(pluginId: string, value: T, schema?: z.ZodType<T>) => T;
   /** Snapshot of the whole config (a defensive clone). */
@@ -166,6 +178,33 @@ export const createConfigStore = async (
     await writer.flush();
   }
 
+  const listeners = new Set<ConfigListener>();
+
+  /**
+   * Whether `parsed` differs from what is stored, as JSON text.
+   *
+   * Both documents come out of the same schema and the same clone-then-write
+   * pipeline, so equal values serialise with equal key order; the text compare
+   * is exact for the shapes this store persists. It runs once per write, and
+   * writes are user-settings-shaped, not per-frame work.
+   */
+  const documentChanged = (parsed: LoungeConfig): boolean =>
+    JSON.stringify(parsed) !== JSON.stringify(config);
+
+  const notifyListeners = (): void => {
+    // Copy first, like the state store: a listener may subscribe or unsubscribe
+    // during notification without corrupting the iteration.
+    for (const listener of new Set(listeners)) {
+      try {
+        listener();
+      } catch (error) {
+        // The commit is already done, so the loop continues: one throwing
+        // subscriber must never starve the others of config changes.
+        logger.error("config listener failed", { error });
+      }
+    }
+  };
+
   const commit = (candidate: unknown): void => {
     const parsed = schema.safeParse(candidate);
     if (!parsed.success) {
@@ -175,8 +214,14 @@ export const createConfigStore = async (
         { cause: parsed.error }
       );
     }
+    // A write that lands on the value already stored changes nothing: no dirty
+    // flag, no save, and no notification, so subscribers see real mutations.
+    if (!documentChanged(parsed.data)) {
+      return;
+    }
     config = parsed.data;
     writer.markDirty();
+    notifyListeners();
   };
 
   const setValue = (configPath: string, value: unknown): void => {
@@ -245,6 +290,12 @@ export const createConfigStore = async (
       getValue(configPath) as PathValue<P> | undefined,
     set: <P extends ConfigPath>(configPath: P, value: PathValue<P>) => {
       setValue(configPath, value);
+    },
+    subscribe: (listener: ConfigListener): (() => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
     getPluginConfig,
     setPluginConfig,

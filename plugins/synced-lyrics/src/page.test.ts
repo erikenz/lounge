@@ -32,6 +32,8 @@ type TestLyrics =
   | null;
 
 interface TestState {
+  /** The playback slice, carried so a tick can be simulated whole. */
+  readonly playback: { readonly currentTime: number };
   readonly lyrics: TestLyrics;
   readonly track: {
     readonly author: string;
@@ -92,6 +94,7 @@ const createHarness = (
   } = {}
 ): Harness => {
   let state: TestState = {
+    playback: { currentTime: 0 },
     lyrics: null,
     track: { author: "Artist", title: "Song" },
     ...options.initial,
@@ -269,6 +272,20 @@ describe("createPageLyrics", () => {
     // Same track, same lyrics: this is what a playback tick looks like.
     harness.set({ lyrics: timedLyrics });
     harness.set({ track: { author: "Artist", title: "Song" } });
+
+    expect(harness.injections).toHaveLength(1);
+  });
+
+  it("injects nothing while only the playback clock moves", () => {
+    const harness = createHarness({ initial: { lyrics: timedLyrics } });
+
+    // A real `timeupdate` replaces the whole snapshot and the playback slice
+    // with it, but hands back the very same track and lyrics objects. Each tick
+    // below is a new playback object with the slices untouched — exactly the
+    // shape the reference fast path must swallow without serialising anything.
+    for (let second = 1; second <= 5; second += 1) {
+      harness.set({ playback: { currentTime: second } });
+    }
 
     expect(harness.injections).toHaveLength(1);
   });

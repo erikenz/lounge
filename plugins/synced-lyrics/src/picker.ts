@@ -25,10 +25,10 @@ export const paintPickerPill = (button: HTMLElement, active: boolean): void => {
  *
  * The page has no other way back to the main process: the app's preload bridge
  * (`window.lounge`) is the one channel, and `set-config` — writing this plugin's
- * `display` — is the generic command every plugin accepts. The component reads
- * that config once a second, so it sees the change, tears the in-page layer down
- * and opens the panel without the page needing a second message to describe what
- * it wants.
+ * `display` — is the generic command every plugin accepts. The component
+ * follows that write through its config subscription, so it sees the change on
+ * the spot, tears the in-page layer down and opens the panel without the page
+ * needing a second message to describe what it wants.
  *
  * Fire-and-forget by contract, and silent when the bridge is missing: a page
  * loaded outside the app keeps its in-tab lyrics, which is the whole feature

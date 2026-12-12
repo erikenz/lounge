@@ -311,6 +311,16 @@ export interface PluginContext {
   get: (path: string) => JsonValue | undefined;
   /** Write a plugin-scoped config value; validated by the plugin's schema. */
   set: (path: string, value: unknown) => void;
+  /**
+   * Notified when this plugin's own `plugins.<id>` config slice changes, and
+   * only then: another plugin's write, or a top-level one, stays silent.
+   *
+   * The listener re-reads with `ctx.get`, which is the only way to learn what
+   * changed. Not called for the value already stored, and never called at
+   * subscribe time. The returned function unsubscribes; a component must call
+   * it (or wrap it in its disposer) when the plugin is disabled.
+   */
+  onConfigChange: (listener: () => void) => () => void;
   /** Open an OS overlay window owned by this plugin. */
   overlay: (name: string, options: OverlayOptions) => OverlayHandle;
   readonly stateStore: LoungeStore;

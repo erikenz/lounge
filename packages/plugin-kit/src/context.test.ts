@@ -156,6 +156,64 @@ describe("plugin context config", () => {
     expect(ctx.stateStore).toBe(deps.stateStore);
     expect(ctx.configStore).toBe(store);
   });
+
+  it("notifies its own namespace on config changes", async () => {
+    const { ctx, store } = await setup({
+      config: { schema: looseSchema },
+      id: "demo",
+    });
+    const changes: unknown[] = [];
+    const unsubscribe = ctx.onConfigChange(() => {
+      changes.push([ctx.get("theme"), ctx.get("editor.fontSize")]);
+    });
+
+    ctx.set("theme", "dark");
+    expect(changes).toEqual([["dark", undefined]]);
+
+    // A write outside the document (nothing actually changed) stays silent.
+    ctx.set("theme", "dark");
+    expect(changes).toEqual([["dark", undefined]]);
+
+    // A nested path in the same namespace still notifies.
+    ctx.set("editor.fontSize", 14);
+    expect(changes).toEqual([
+      ["dark", undefined],
+      ["dark", 14],
+    ]);
+
+    unsubscribe();
+    ctx.set("theme", "light");
+    expect(changes).toEqual([
+      ["dark", undefined],
+      ["dark", 14],
+    ]);
+
+    await store.dispose();
+  });
+
+  it("does not notify one plugin for another plugin's config change", async () => {
+    const { ctx, deps, store } = await setup({
+      config: { schema: looseSchema },
+      id: "editor",
+    });
+    const other = createPluginContext(
+      { config: { schema: looseSchema }, id: "lyrics", name: "Lyrics" },
+      deps
+    );
+    const listener = vi.fn();
+    ctx.onConfigChange(listener);
+
+    other.set("theme", "dark");
+    store.set("volume", 0.3);
+
+    expect(listener).not.toHaveBeenCalled();
+
+    // The plugin's own write is the one that gets through.
+    ctx.set("theme", "dark");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    await store.dispose();
+  });
 });
 
 describe("plugin context seams", () => {

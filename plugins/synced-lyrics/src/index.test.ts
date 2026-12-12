@@ -1,6 +1,6 @@
 import type { OverlayOptions, PluginContext } from "@lounge/plugin-kit";
 import { describeSettings } from "@lounge/plugin-kit";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { StoredConfig } from "./config";
 import plugin from "./index";
@@ -195,7 +195,11 @@ interface ComponentContext {
   readonly focuses: () => number;
   readonly injections: readonly string[];
   readonly overlays: readonly RecordedOverlay[];
-  readonly tick: () => void;
+  /**
+   * Writes one config path the way a real store write does: the value lands,
+   * and — when it actually changed — the plugin's config subscription fires.
+   */
+  readonly setConfig: (path: string, value: unknown) => void;
 }
 
 const createComponentContext = (
@@ -204,13 +208,29 @@ const createComponentContext = (
   const overlays: RecordedOverlay[] = [];
   const injections: string[] = [];
   const config: StoredConfig = { ...stored };
+  /** The component's config subscription, as the real kit would register it. */
+  const configListeners = new Set<() => void>();
   /** One closer per window, newest last: the OS close button of that window. */
   const windows: { listeners: Set<() => void> }[] = [];
   let closes = 0;
   let focuses = 0;
 
+  /** Fires the config subscription, as the store does after a real mutation. */
+  const notifyConfig = (): void => {
+    // Copy first: a listener may subscribe or unsubscribe while notifying.
+    for (const listener of new Set(configListeners)) {
+      listener();
+    }
+  };
+
   const ctx = {
     get: (path: string): unknown => config[path],
+    onConfigChange: (listener: () => void) => {
+      configListeners.add(listener);
+      return () => {
+        configListeners.delete(listener);
+      };
+    },
     inject: {
       page: (script: string) => {
         injections.push(script);
@@ -246,7 +266,13 @@ const createComponentContext = (
       };
     },
     set: (path: string, value: unknown) => {
+      // Like the real config store: a write that lands on the value already
+      // stored is not a mutation, so the subscription stays silent.
+      if (config[path] === value) {
+        return;
+      }
       config[path] = value;
+      notifyConfig();
     },
     stateStore: {
       get: () => ({
@@ -272,30 +298,31 @@ const createComponentContext = (
       }
     },
     config,
-    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the fake implements the two surfaces this plugin touches; the rest is never read.
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the fake implements the three surfaces this plugin touches; the rest is never read.
     ctx: ctx as unknown as PluginContext,
     focuses: () => focuses,
     injections,
     overlays,
-    tick: () => {
-      vi.advanceTimersByTime(1000);
+    setConfig: (path, value) => {
+      // The component's own `ctx.set` is the writer this fake mirrors; a direct
+      // write of the same path with a changed value is indistinguishable.
+      ctx.set(path, value);
     },
   };
 };
 
 /** What the picker's pop-out button does from the page: one config write. */
 const popOut = (harness: ComponentContext): void => {
-  harness.config.display = "window";
-  harness.tick();
+  harness.setConfig("display", "window");
 };
 
+/**
+ * The display switch is followed through `ctx.onConfigChange`, so these tests
+ * write the config and let the synchronous notification land — no fake timers,
+ * which is exactly how the change reaches the running component.
+ */
 describe("synced-lyrics display changes while it runs", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("installs the in-page layer for the lyrics tab and opens no window", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
 
     const dispose = plugin.component?.(harness.ctx);
@@ -307,13 +334,12 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("moves to the floating window when the display changes to it", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
 
-    // What the picker's pop-out button does from the page: one config write.
-    harness.config.display = "window";
-    harness.tick();
+    // What the picker's pop-out button does from the page: one config write,
+    // and the notification that follows it lands immediately.
+    popOut(harness);
 
     expect(harness.overlays).toHaveLength(1);
     expect(harness.overlays[0]?.name).toBe("panel");
@@ -324,14 +350,11 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("comes back to the page, and closes the panel, when the display leaves it", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
 
-    harness.config.display = "window";
-    harness.tick();
-    harness.config.display = "tab";
-    harness.tick();
+    popOut(harness);
+    harness.setConfig("display", "tab");
 
     expect(harness.closed()).toBe(1);
     // install, teardown, install again: the layer is rebuilt, not resurrected.
@@ -341,11 +364,9 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("opens nothing at start-up for display=window, which the overlay hook owns", async () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "window" });
 
     const dispose = plugin.component?.(harness.ctx);
-    harness.tick();
     await plugin.overlay?.(harness.ctx);
 
     // One window, opened once: the component does not race the startup path.
@@ -355,13 +376,12 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("returns the lyrics to the tab when the floating window is closed", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
     popOut(harness);
     expect(harness.overlays).toHaveLength(1);
 
-    // The window's own close button — not a config change, and no poll tick.
+    // The window's own close button — not a config write.
     harness.closeWindow();
 
     // Reverted on the spot: the setting and the pane have to agree again before
@@ -374,7 +394,6 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("opens a fresh window on the pop-out after a close", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
 
@@ -388,7 +407,6 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("focuses the window that is already open instead of opening a second one", async () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
     popOut(harness);
@@ -403,13 +421,11 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("does not undo a display the user already moved off the window", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
     popOut(harness);
 
-    harness.config.display = "page";
-    harness.tick();
+    harness.setConfig("display", "page");
     expect(harness.closed()).toBe(1);
 
     // A window that is already gone cannot drag the setting back to `tab`.
@@ -421,7 +437,6 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("does not write config for a plugin that was disabled with the window open", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
     popOut(harness);
@@ -435,13 +450,12 @@ describe("synced-lyrics display changes while it runs", () => {
   });
 
   it("stops watching once it is disposed", () => {
-    vi.useFakeTimers();
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
 
     dispose?.();
-    harness.config.display = "window";
-    harness.tick();
+    // The write still lands, but the subscription was released on disable.
+    harness.setConfig("display", "window");
 
     expect(harness.overlays).toHaveLength(0);
   });
