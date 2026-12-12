@@ -42,6 +42,8 @@ export interface FakeOverlay {
   readonly options: OverlayWindowOptions;
   /** Panel document, decoded from the `data:` URL. */
   readonly html: () => string;
+  /** Closes the window the way the user or the host would. */
+  readonly close: () => void;
   readonly closeCount: () => number;
 }
 
@@ -76,7 +78,11 @@ export const createTestContext = async (
   const factory: OverlayWindowFactory = (options) => {
     const loaded: string[] = [];
     let closeCount = 0;
+    let closeWindow: () => void = noop;
     overlays.push({
+      close: () => {
+        closeWindow();
+      },
       closeCount: () => closeCount,
       html: () => decodeDataUrl(loaded.at(-1)),
       options,
@@ -84,7 +90,10 @@ export const createTestContext = async (
 
     return {
       close: () => {
-        closeCount += 1;
+        closeWindow = () => {
+          closeCount += 1;
+        };
+        closeWindow();
       },
       focus: noop,
       loadURL: (url) => {

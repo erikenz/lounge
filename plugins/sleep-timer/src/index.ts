@@ -8,15 +8,17 @@
  * enable instead of once per timer.
  */
 import type {
+  PanelCommandHandler,
   PluginContext,
   PluginDefinition,
   PluginDisposer,
 } from "@lounge/plugin-kit";
+import { openOrFocus } from "@lounge/plugin-kit";
 import { z } from "zod";
 
 import {
   CANCEL_ACTION,
-  handlePanelCommand,
+  handlePanelCommand as publishPanelCommand,
   subscribeToCommands,
 } from "./commands";
 import { renderSleepTimerPanelHtml } from "./panel";
@@ -33,6 +35,13 @@ const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 150;
 /** Right column, under the lyrics panel: out of the way of playback controls. */
 const DEFAULT_POSITION = { x: 1440, y: 600 } as const;
+/**
+ * Whether the panel opens at startup. Off by default: an unused timer should not
+ * cost a renderer (see issue #71).
+ */
+const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
+/** Panel command that opens this plugin's own panel. */
+export const OPEN_PANEL_ACTION = "open-panel";
 
 const component = (ctx: PluginContext): PluginDisposer => {
   const { transport } = ctx;
@@ -66,8 +75,12 @@ const component = (ctx: PluginContext): PluginDisposer => {
   };
 };
 
-const overlay = (ctx: PluginContext): Promise<void> => {
-  ctx.overlay("panel", {
+/**
+ * Opens the panel window — the one place this plugin creates one. A request
+ * while it is already open is not an error (see `openOrFocus`).
+ */
+const openPanel = (ctx: PluginContext): void => {
+  openOrFocus(ctx, "panel", {
     defaultPosition: DEFAULT_POSITION,
     height: PANEL_HEIGHT,
     html: renderSleepTimerPanelHtml({
@@ -76,13 +89,36 @@ const overlay = (ctx: PluginContext): Promise<void> => {
     }),
     width: PANEL_WIDTH,
   });
+};
+
+/** Startup: only a user who asked for the panel gets it. */
+const overlay = (ctx: PluginContext): Promise<void> => {
+  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
+    openPanel(ctx);
+  }
   return Promise.resolve();
+};
+
+/**
+ * The panel's commands, plus the one action that needs the window itself.
+ *
+ * `open-panel` is handled here, not in `commands.ts`, because opening the window
+ * is this module's concern; the timer actions belong to the publish path the
+ * component listens to.
+ */
+const handlePanelCommand: PanelCommandHandler = (ctx, action, value) => {
+  if (action === OPEN_PANEL_ACTION) {
+    openPanel(ctx);
+    return;
+  }
+  publishPanelCommand(ctx, action, value);
 };
 
 const plugin: PluginDefinition = {
   component,
   config: {
     schema: z.object({
+      [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       [DEFAULT_MINUTES_PATH]: z
         .number()
         .min(MIN_MINUTES)
@@ -93,10 +129,16 @@ const plugin: PluginDefinition = {
   description: "Counts down and pauses playback when the timer reaches zero.",
   handlePanelCommand,
   id: "sleep-timer",
+  openPanel,
   name: "Sleep timer",
   overlay,
   settings: {
     fields: [
+      {
+        key: AUTO_OPEN_PANEL_PATH,
+        label: "Open panel automatically on start",
+        type: "boolean",
+      },
       {
         key: DEFAULT_MINUTES_PATH,
         label: "Default timer length (minutes)",
