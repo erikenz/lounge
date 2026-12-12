@@ -17,6 +17,7 @@ import {
   transportCommandSchema,
   updateCommandSchema,
   updateStateSchema,
+  subscriptionCommandSchema,
   updateToastCommandSchema,
   videoEventSchema,
   videoHealthSchema,
@@ -88,6 +89,7 @@ describe("loungeChannels", () => {
       "update-state",
       "update-command",
       "update-toast-command",
+      "subscription-command",
     ]);
     expect(loungeChannels["video-event"].payload).toBe(videoEventSchema);
     expect(loungeChannels["video-health"].payload).toBe(videoHealthSchema);
@@ -119,6 +121,12 @@ describe("loungeChannels", () => {
       updateToastCommandSchema
     );
     expect(loungeChannels["update-toast-command"].direction).toBe(
+      "renderer->main"
+    );
+    expect(loungeChannels["subscription-command"].payload).toBe(
+      subscriptionCommandSchema
+    );
+    expect(loungeChannels["subscription-command"].direction).toBe(
       "renderer->main"
     );
   });

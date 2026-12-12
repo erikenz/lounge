@@ -51,9 +51,24 @@ export type HandlerResult<TDefinition> = TDefinition extends {
   ? Promise<ResponseOf<TDefinition>> | ResponseOf<TDefinition>
   : NoHandlerResult;
 
-/** A handler for one `renderer->main` channel; it receives the parsed payload. */
+/**
+ * The invoke event, narrowed to the one field an app-level handler may need:
+ * the sending `webContents`. Electron's `IpcMainInvokeEvent` satisfies this
+ * structurally — the bridge stays Electron-free, and a handler that reads the
+ * sender casts it to the slice it trusts. The app's sender policy consults the
+ * same event (its `senderFrame`) before the payload is even validated.
+ */
+export interface IpcInvokeEvent {
+  readonly sender?: unknown;
+}
+
+/**
+ * A handler for one `renderer->main` channel; it receives the parsed payload.
+ * Handlers that do not care about the sender simply omit the second argument.
+ */
 export type InvokeHandler<TDefinition> = (
-  payload: PayloadOf<TDefinition>
+  payload: PayloadOf<TDefinition>,
+  event: IpcInvokeEvent
 ) => HandlerResult<TDefinition>;
 
 /** The handler table for a registry: one handler per invokable channel. */
@@ -87,6 +102,19 @@ export interface MainBridge<TRegistry extends ChannelRegistry> {
     channel: TChannel,
     payload: PayloadOf<TRegistry[TChannel]>
   ) => IpcResult<undefined>;
+  /**
+   * Validates a `main->renderer` payload once and sends it to every target.
+   *
+   * The broadcast half of `send`: one schema validation per push, not one per
+   * window, so fanning a snapshot out to N windows validates it exactly once.
+   * Validation is still all-or-nothing — a payload that fails never reaches
+   * any target.
+   */
+  readonly sendAll: <TChannel extends SubscribableChannelKeys<TRegistry>>(
+    targets: readonly IpcSenderLike[],
+    channel: TChannel,
+    payload: PayloadOf<TRegistry[TChannel]>
+  ) => IpcResult<undefined>;
 }
 
 const reject = (error: IpcFailure): IpcRejected => ({ error, ok: false });
@@ -112,7 +140,8 @@ export const createMainBridge = <TRegistry extends ChannelRegistry>(
 
   const dispatch = async (
     channel: string,
-    payload: unknown
+    payload: unknown,
+    event?: IpcInvokeEvent
   ): Promise<IpcResult<unknown>> => {
     const definition = registry[channel];
 
@@ -164,7 +193,7 @@ export const createMainBridge = <TRegistry extends ChannelRegistry>(
     let result: unknown;
 
     try {
-      result = await handler(parsedPayload.data);
+      result = await handler(parsedPayload.data, event ?? {});
     } catch (error: unknown) {
       return reject(
         createFailure("handler-failed", channel, messageFromError(error))
@@ -193,8 +222,8 @@ export const createMainBridge = <TRegistry extends ChannelRegistry>(
     return { ok: true, value: parsedResponse.data };
   };
 
-  const send = (
-    target: IpcSenderLike,
+  const sendAll = (
+    targets: readonly IpcSenderLike[],
     channel: string,
     payload: unknown
   ): IpcResult<undefined> => {
@@ -233,10 +262,18 @@ export const createMainBridge = <TRegistry extends ChannelRegistry>(
       );
     }
 
-    target.send(channel, parsedPayload.data);
+    for (const target of targets) {
+      target.send(channel, parsedPayload.data);
+    }
 
     return { ok: true, value: undefined };
   };
+
+  const send = (
+    target: IpcSenderLike,
+    channel: string,
+    payload: unknown
+  ): IpcResult<undefined> => sendAll([target], channel, payload);
 
   const registeredChannels: InvocableChannelKeys<TRegistry>[] = [];
 
@@ -250,7 +287,10 @@ export const createMainBridge = <TRegistry extends ChannelRegistry>(
     );
     ipcMain.handle(
       definition.channel,
-      async (_event, payload) => await dispatch(definition.channel, payload)
+      // The event rides along: the bridge itself never reads it, but a handler
+      // that needs the sender (the app's subscription tracker) does.
+      async (event, payload) =>
+        await dispatch(definition.channel, payload, event as IpcInvokeEvent)
     );
   }
 
@@ -258,5 +298,6 @@ export const createMainBridge = <TRegistry extends ChannelRegistry>(
     dispatch: dispatch as MainBridge<TRegistry>["dispatch"],
     registeredChannels,
     send: send as MainBridge<TRegistry>["send"],
+    sendAll: sendAll as MainBridge<TRegistry>["sendAll"],
   };
 };

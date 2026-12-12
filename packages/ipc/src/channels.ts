@@ -7,6 +7,7 @@ import {
   pluginStateSchema,
   settingsCommandSchema,
   stateSnapshotSchema,
+  subscriptionCommandSchema,
   transportCommandSchema,
   updateCommandSchema,
   updateStateSchema,
@@ -191,6 +192,16 @@ export const loungeChannels = defineChannels([
     channel: "update-toast-command",
     direction: "renderer->main",
     payload: updateToastCommandSchema,
+  },
+  {
+    // The preload bridge's subscription bookkeeping: every `subscribe()` on a
+    // pushed channel and its matching `unsubscribe()` report here, so main can
+    // aim `state-snapshot` at the windows that actually listen. The records
+    // only ever narrow delivery among windows the origin-trust rule already
+    // accepts; which senders may report at all is the app's sender policy.
+    channel: "subscription-command",
+    direction: "renderer->main",
+    payload: subscriptionCommandSchema,
   },
 ]);
 

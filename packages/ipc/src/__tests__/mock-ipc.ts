@@ -132,6 +132,17 @@ export type RawSend = (
 export const rawSend = (bridge: { readonly send: unknown }): RawSend =>
   bridge.send as RawSend;
 
+/** A stack-trace-free `sendAll` that accepts any channel name and payload. */
+export type RawSendAll = (
+  targets: readonly IpcSenderLike[],
+  channel: string,
+  payload: unknown
+) => IpcResult<undefined>;
+
+/** Widens a typed `sendAll` for negative tests. */
+export const rawSendAll = (bridge: { readonly sendAll: unknown }): RawSendAll =>
+  bridge.sendAll as RawSendAll;
+
 /** A stack-trace-free `invoke` that accepts any channel name. */
 export type RawInvoke = (channel: string, payload: unknown) => Promise<unknown>;
 

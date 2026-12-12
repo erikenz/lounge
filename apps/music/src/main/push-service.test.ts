@@ -67,6 +67,8 @@ const createWindow = (url = "file:///index.html"): FakeWindow => {
 interface ServiceHarness {
   readonly refuse: { set: (refuse: boolean) => void };
   readonly sends: { channel: string; payload: unknown }[];
+  /** One entry per broadcast the fake bridge validated, mirrors `sendAll`. */
+  readonly validations: string[];
   readonly service: ReturnType<typeof createPushService<TestRegistry>>;
   readonly warns: string[];
 }
@@ -75,6 +77,7 @@ const createHarness = (
   windows: readonly SnapshotWindowLike[]
 ): ServiceHarness => {
   const sends: { channel: string; payload: unknown }[] = [];
+  const validations: string[] = [];
   const warns: string[] = [];
   let refuse = false;
   const service = createPushService<TestRegistry>({
@@ -83,6 +86,21 @@ const createHarness = (
         sends.push({ channel, payload });
         // The real bridge delivers after validating; the fake mirrors that.
         sender.send(channel, payload);
+        return refuse
+          ? {
+              error: createFailure("invalid-payload", channel, "no"),
+              ok: false,
+            }
+          : { ok: true, value: undefined };
+      },
+      sendAll: (targets, channel, payload) => {
+        // The real bridge validates a broadcast once, then fans out; the fake
+        // mirrors that, one `validations` entry per broadcast.
+        validations.push(channel);
+        for (const target of targets) {
+          sends.push({ channel, payload });
+          target.send(channel, payload);
+        }
         return refuse
           ? {
               error: createFailure("invalid-payload", channel, "no"),
@@ -99,6 +117,7 @@ const createHarness = (
   return {
     refuse: { set: (value) => (refuse = value) },
     sends,
+    validations,
     service,
     warns,
   };
@@ -156,6 +175,68 @@ describe("createPushService", () => {
     expect(gone.sent).toEqual([]);
   });
 
+  it("never builds the payload when no window is selected", () => {
+    const builds: number[] = [];
+    const target = createWindow();
+    const { service, validations } = createHarness([target.window]);
+    service.register("state-snapshot", {
+      payload: () => {
+        builds.push(1);
+        return {
+          currentTime: 1,
+          duration: 10,
+          paused: false,
+          volume: 0.5,
+        };
+      },
+      // Nobody listens: an empty select is the default-config music window.
+      select: () => [],
+    });
+
+    service.push("state-snapshot");
+
+    expect(builds).toEqual([]);
+    expect(validations).toEqual([]);
+    expect(target.sent).toEqual([]);
+  });
+
+  it("builds and validates one payload per broadcast, not one per window", () => {
+    const builds: number[] = [];
+    const first = createWindow();
+    const second = createWindow();
+    const third = createWindow();
+    const { service, validations } = createHarness([
+      first.window,
+      second.window,
+      third.window,
+    ]);
+    service.register("state-snapshot", {
+      payload: () => {
+        builds.push(1);
+        return {
+          currentTime: 1,
+          duration: 10,
+          paused: false,
+          volume: 0.5,
+        };
+      },
+      select: (all) => all,
+    });
+
+    service.push("state-snapshot");
+
+    // One build, one validation, three deliveries.
+    expect(builds).toEqual([1]);
+    expect(validations).toEqual(["state-snapshot"]);
+    const expected: [string, unknown] = [
+      "state-snapshot",
+      { currentTime: 1, duration: 10, paused: false, volume: 0.5 },
+    ];
+    expect(first.sent).toEqual([expected]);
+    expect(second.sent).toEqual([expected]);
+    expect(third.sent).toEqual([expected]);
+  });
+
   it("pushes nothing while the payload has nothing to send yet", () => {
     const target = createWindow();
     // A state nobody has produced yet: the push is a no-op, like the guard
@@ -165,6 +246,12 @@ describe("createPushService", () => {
       bridge: () => ({
         send: (sender, channel, payload) => {
           sender.send(channel, payload);
+          return { ok: true, value: undefined };
+        },
+        sendAll: (targets, channel, payload) => {
+          for (const receiver of targets) {
+            receiver.send(channel, payload);
+          }
           return { ok: true, value: undefined };
         },
       }),

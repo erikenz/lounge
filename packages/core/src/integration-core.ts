@@ -14,6 +14,7 @@ import { createNowPlayingResolver } from "./resolve/resolver";
 import type { ResolverEffect, VideoEventSource } from "./resolve/resolver";
 import { createLoungeStore } from "./state/store";
 import type { LoungeStore } from "./state/store";
+import type { LoungeState } from "./types";
 
 export interface IntegrationCoreOptions {
   readonly webContentsLike: WebContentsLike;
@@ -33,38 +34,58 @@ export interface IntegrationCore {
   stop: () => void;
 }
 
-const applyEffect = (store: LoungeStore, effect: ResolverEffect): void => {
+/**
+ * A mutable `Partial<LoungeState>`: the fold assigns into it, the commit hands
+ * it to the store's writer seam.
+ */
+type LoungeStatePatch = {
+  -readonly [K in keyof LoungeState]?: LoungeState[K];
+};
+
+/**
+ * Folds one resolver effect into the patch the invocation will commit.
+ *
+ * A `playback` patch merges over what the invocation has already folded (`patch
+ * .playback`) before falling back to the committed state, so two playback
+ * effects in one batch compose exactly the way two `store.update` calls used
+ * to; any other slice is last-effect-wins, which is what separate updates gave.
+ */
+const foldEffect = (
+  patch: LoungeStatePatch,
+  store: LoungeStore,
+  effect: ResolverEffect
+): void => {
   switch (effect.type) {
     case "track": {
       // Lyrics belong to a track, so they are cleared on switch.
-      store.update({ track: effect.track, lyrics: null });
+      patch.track = effect.track;
+      patch.lyrics = null;
       break;
     }
     case "playback": {
-      store.update({
-        playback: { ...store.get().playback, ...effect.playback },
-      });
+      patch.playback = {
+        ...(patch.playback ?? store.get().playback),
+        ...effect.playback,
+      };
       break;
     }
     case "queue": {
-      store.update({ queue: effect.queue });
+      patch.queue = effect.queue;
       break;
     }
     case "lyrics": {
-      store.update({ lyrics: effect.lyrics });
+      patch.lyrics = effect.lyrics;
       break;
     }
     case "playability": {
-      store.update({ playability: effect.playability });
+      patch.playability = effect.playability;
       break;
     }
     case "hook-health": {
-      store.update({
-        videoHookHealth: {
-          hooked: effect.hooked,
-          lastEventAt: effect.lastEventAt,
-        },
-      });
+      patch.videoHookHealth = {
+        hooked: effect.hooked,
+        lastEventAt: effect.lastEventAt,
+      };
       break;
     }
     default: {
@@ -81,8 +102,16 @@ export const createIntegrationCore = (
   const interceptor = createNetworkInterceptor(options.webContentsLike);
 
   const applyEffects = (effects: readonly ResolverEffect[]): void => {
+    // One resolver invocation is one store write: every effect folds into a
+    // single patch, so a `timeupdate` lands its `videoHookHealth` and `playback`
+    // slices in one notification instead of two. The store itself no-ops (and
+    // stays silent) when the folded patch changes nothing.
+    const patch: LoungeStatePatch = {};
     for (const effect of effects) {
-      applyEffect(store, effect);
+      foldEffect(patch, store, effect);
+    }
+    if (Object.keys(patch).length > 0) {
+      store.update(patch);
     }
   };
 

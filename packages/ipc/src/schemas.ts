@@ -414,3 +414,34 @@ export const updateToastCommandSchema = z.discriminatedUnion("action", [
 ]);
 
 export type UpdateToastCommand = z.infer<typeof updateToastCommandSchema>;
+
+/**
+ * Every `main->renderer` channel a renderer may hold a subscription on.
+ *
+ * Kept as a literal list rather than derived from the registry so the schema
+ * stays dependency-free; a channel added to the registry without joining this
+ * list simply cannot be subscription-targeted, which fails safe (no delivery
+ * narrowing) instead of widening anything.
+ */
+export const SUBSCRIBABLE_CHANNEL_NAMES = [
+  "state-snapshot",
+  "playback-command",
+  "transport-command",
+  "plugin-state",
+  "update-state",
+] as const;
+
+/**
+ * One subscription registration the preload bridge reports to main.
+ *
+ * `subscribe` fires when a renderer registers a listener on a pushed channel;
+ * `unsubscribe` fires when its disposal runs. Main uses the records to aim
+ * `state-snapshot` at the windows that actually listen — a record can only
+ * narrow delivery among already-trusted windows, never create a target.
+ */
+export const subscriptionCommandSchema = z.strictObject({
+  action: z.enum(["subscribe", "unsubscribe"]),
+  channel: z.enum(SUBSCRIBABLE_CHANNEL_NAMES),
+});
+
+export type SubscriptionCommand = z.infer<typeof subscriptionCommandSchema>;

@@ -52,6 +52,7 @@ export {
   type HandlerResult,
   type InvokeHandler,
   type InvokeHandlers,
+  type IpcInvokeEvent,
   type IpcInvokeListener,
   type IpcMainLike,
   type IpcSenderLike,
@@ -64,6 +65,7 @@ export {
   type IpcRendererLike,
   type IpcRendererListener,
   type PreloadApi,
+  type PreloadApiOptions,
   type Unsubscribe,
 } from "./preload-api";
 
@@ -82,6 +84,8 @@ export {
   SPEED_MAX,
   SPEED_MIN,
   stateSnapshotSchema,
+  SUBSCRIBABLE_CHANNEL_NAMES,
+  subscriptionCommandSchema,
   thumbnailSchema,
   trackSchema,
   transportActionSchema,
@@ -105,6 +109,7 @@ export {
   type SettingsDescriptor,
   type SettingsField,
   type StateSnapshot,
+  type SubscriptionCommand,
   type Thumbnail,
   type Track,
   type TransportAction,

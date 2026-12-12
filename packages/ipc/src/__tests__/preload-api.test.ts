@@ -7,6 +7,7 @@ import type { IpcRendererLike } from "../preload-api";
 import { createPreloadApi } from "../preload-api";
 import {
   stateSnapshotSchema,
+  subscriptionCommandSchema,
   videoEventSchema,
   videoHealthSchema,
 } from "../schemas";
@@ -248,5 +249,92 @@ describe("createPreloadApi", () => {
     const { api } = setup();
 
     expect(() => rawSubscribe(api)("nope", () => {})).toThrow(IpcBridgeError);
+  });
+
+  describe("subscription reporting", () => {
+    /**
+     * A registry shaped like the production one: one pushed channel to
+     * subscribe to, one renderer->main channel the reports land on.
+     */
+    const reportingChannels = defineChannels([
+      {
+        channel: "state-snapshot",
+        direction: "main->renderer",
+        payload: stateSnapshotSchema,
+      },
+      {
+        channel: "subscription-command",
+        direction: "renderer->main",
+        payload: subscriptionCommandSchema,
+      },
+    ]);
+
+    /** An api wired to report, over a bridge that records the commands. */
+    const setupReporting = () => {
+      const commands: unknown[] = [];
+      const { pair, renderer } = createSpyRenderer();
+      const mainBridge = createMainBridge(pair.main, reportingChannels, {
+        "subscription-command": (payload) => {
+          commands.push(payload);
+        },
+      });
+      const api = createPreloadApi(renderer, reportingChannels, {
+        subscriptionChannel: "subscription-command",
+      });
+
+      return { api, commands, mainBridge, pair };
+    };
+
+    it("reports every subscribe to the registration channel", () => {
+      const { api, commands } = setupReporting();
+
+      const off = api.subscribe("state-snapshot", () => {});
+
+      expect(commands).toEqual([
+        { action: "subscribe", channel: "state-snapshot" },
+      ]);
+      off();
+      expect(commands).toEqual([
+        { action: "subscribe", channel: "state-snapshot" },
+        { action: "unsubscribe", channel: "state-snapshot" },
+      ]);
+    });
+
+    it("reports nothing when no registration channel is configured", () => {
+      const { invokes, pair, renderer } = createSpyRenderer();
+      const api = createPreloadApi(renderer, reportingChannels);
+
+      const off = api.subscribe("state-snapshot", () => {});
+      off();
+
+      // The subscription itself worked; only the registration is absent.
+      expect(invokes).toEqual([]);
+      expect(pair.renderer.listenerCount()).toBe(0);
+    });
+
+    it("keeps the listener attached when main refuses the report", () => {
+      const { pair, renderer } = createSpyRenderer();
+      const mainBridge = createMainBridge(pair.main, reportingChannels, {
+        // A sender policy refusal: the envelope comes back not-ok.
+        "subscription-command": () => {
+          throw new Error("refused");
+        },
+      });
+      const api = createPreloadApi(renderer, reportingChannels, {
+        subscriptionChannel: "subscription-command",
+      });
+
+      let delivered: unknown;
+      const off = api.subscribe("state-snapshot", (payload) => {
+        delivered = payload;
+      });
+
+      // The report failed; the subscription itself must still work.
+      pair.webContents.send("state-snapshot", sampleSnapshot);
+      expect(delivered).toEqual(sampleSnapshot);
+      off();
+      expect(pair.renderer.listenerCount()).toBe(0);
+      expect(mainBridge).toBeDefined();
+    });
   });
 });

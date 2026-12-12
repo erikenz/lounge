@@ -25,7 +25,10 @@ import type { IpcMainLike, IpcRejected } from "@lounge/ipc";
 import { isMusicUrl } from "../shared/music-origin";
 
 /** Where a channel's invokers may come from. */
-export type SenderTrust = "local-app-document" | "music-origin";
+export type SenderTrust =
+  | "local-app-document"
+  | "music-origin"
+  | "app-or-music";
 
 /**
  * Channel -> trust.
@@ -35,10 +38,18 @@ export type SenderTrust = "local-app-document" | "music-origin";
  * pages and the `data:` overlay panels. Video reports describe the music page's
  * `<video>` element, and the update toast is rendered into that page, so those
  * channels come from the music origin and nowhere else.
+ *
+ * `subscription-command` is the preload bridge's own bookkeeping: a record can
+ * only narrow pushed delivery among windows the snapshot targeting rule already
+ * accepts, so its senders are exactly those documents or the music origin — the
+ * same set {@link isSnapshotTarget} admits. What a record may actually narrow
+ * is enforced again in `snapshot-subscriptions.ts`, so a policy miss here can
+ * never widen delivery.
  */
 export const CHANNEL_SENDER_TRUST: Readonly<Record<string, SenderTrust>> = {
   "plugin-command": "local-app-document",
   "settings-command": "local-app-document",
+  "subscription-command": "app-or-music",
   "update-command": "local-app-document",
   "update-toast-command": "music-origin",
   "video-event": "music-origin",
@@ -155,7 +166,15 @@ export const isAllowedSender = (
   }
 
   try {
-    return isLocalAppDocumentUrl(new URL(frame.url), options.rendererRoot);
+    const isOwnDocument = isLocalAppDocumentUrl(
+      new URL(frame.url),
+      options.rendererRoot
+    );
+    // `app-or-music` widens `local-app-document` by exactly the music origin:
+    // the union is the set of senders a snapshot could already reach.
+    return trust === "app-or-music"
+      ? isOwnDocument || isMusicUrl(frame.url)
+      : isOwnDocument;
   } catch {
     return false;
   }

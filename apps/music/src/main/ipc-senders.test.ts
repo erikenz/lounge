@@ -117,6 +117,19 @@ describe("isAllowedSender", () => {
       isAllowedSender("delete-everything", mainFrame(MUSIC), options)
     ).toBe(false);
   });
+
+  it("accepts the subscription report from any document a snapshot could reach", () => {
+    const channel = "subscription-command";
+
+    expect(isAllowedSender(channel, mainFrame(SETTINGS), options)).toBe(true);
+    expect(isAllowedSender(channel, mainFrame(PANEL), options)).toBe(true);
+    expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(true);
+    // The narrowing rule never widens: a foreign document, a lookalike origin
+    // and a nested frame — however trusted its URL — may not report either.
+    expect(isAllowedSender(channel, mainFrame(FOREIGN), options)).toBe(false);
+    expect(isAllowedSender(channel, mainFrame(LOOKALIKE), options)).toBe(false);
+    expect(isAllowedSender(channel, subFrame(MUSIC), options)).toBe(false);
+  });
 });
 
 describe("withSenderPolicy", () => {
@@ -158,9 +171,12 @@ describe("withSenderPolicy", () => {
   it("calls the payload handler for a frame the channel trusts", async () => {
     const { handler, listener } = setup();
 
-    const result = await listener(event(mainFrame(MUSIC)), payload);
+    const invokeEvent = event(mainFrame(MUSIC));
+    const result = await listener(invokeEvent, payload);
 
-    expect(handler).toHaveBeenCalledWith(payload);
+    // The payload, plus the invoke event the bridge now hands through for
+    // handlers that read the sender.
+    expect(handler).toHaveBeenCalledWith(payload, invokeEvent);
     expect(result).toEqual({ ok: true, value: undefined });
   });
 
