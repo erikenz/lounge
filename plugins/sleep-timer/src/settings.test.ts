@@ -13,11 +13,16 @@ import {
 } from "./timer";
 
 describe("sleep-timer definition", () => {
-  it("publishes the contract id and one number field", () => {
+  it("publishes the contract id and one boolean plus one number field", () => {
     expect(plugin.id).toBe("sleep-timer");
     expect(plugin.name).toBe("Sleep timer");
     expect(describeSettings(plugin)).toEqual({
       fields: [
+        {
+          key: "autoOpenPanel",
+          label: "Open panel automatically on start",
+          type: "boolean",
+        },
         {
           key: DEFAULT_MINUTES_PATH,
           label: "Default timer length (minutes)",
@@ -30,9 +35,9 @@ describe("sleep-timer definition", () => {
     });
   });
 
-  it("defaults the timer length to half an hour", () => {
+  it("defaults the timer length to half an hour and the panel to closed", () => {
     expect(plugin.config?.schema?.safeParse({})).toEqual({
-      data: { defaultMinutes: DEFAULT_MINUTES },
+      data: { autoOpenPanel: false, defaultMinutes: DEFAULT_MINUTES },
       success: true,
     });
   });
@@ -70,7 +75,7 @@ describe("sleep-timer panel", () => {
   it("opens as a small dark panel on the right, with the presets and cancel", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     const [overlay] = overlays;
     expect(overlay?.options.width).toBe(280);
@@ -91,7 +96,7 @@ describe("sleep-timer panel", () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
     ctx.set(DEFAULT_MINUTES_PATH, 45);
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     expect(overlays[0]?.html()).toContain("const IDLE_MS=2700000;");
 
@@ -101,7 +106,7 @@ describe("sleep-timer panel", () => {
   it("sends its commands on the plugin-command channel under its own id", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
     expect(html).toContain("api.invoke('plugin-command',command)");
@@ -118,8 +123,8 @@ describe("sleep-timer panel", () => {
     });
     const withoutTransport = await createTestContext(plugin);
 
-    await plugin.overlay?.(withTransport.ctx);
-    await plugin.overlay?.(withoutTransport.ctx);
+    plugin.openPanel?.(withTransport.ctx);
+    plugin.openPanel?.(withoutTransport.ctx);
 
     expect(withTransport.overlays[0]?.html()).toContain(
       "Pick a length; playback pauses at zero."

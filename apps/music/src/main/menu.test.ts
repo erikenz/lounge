@@ -1,5 +1,6 @@
 import type { SettingsCommand } from "@lounge/ipc";
 import type { PluginDefinition } from "@lounge/plugin-kit";
+import sleepTimer from "@lounge/plugin-sleep-timer";
 import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
@@ -187,6 +188,20 @@ describe("buildAppMenuTemplate", () => {
     entry?.click?.();
 
     expect(openPanel).toHaveBeenCalledWith("p");
+  });
+
+  // Regression for issue #71: sleep-timer's overlay is now gated behind
+  // autoOpenPanel, but the menu entry must survive — it keys on openPanel.
+  it("derives the real sleep-timer panel entry from its opener", () => {
+    const submenu = submenuOf(
+      buildAppMenuTemplate({ ...panelInput(), definitions: [sleepTimer] })
+    );
+    const items = submenu.filter(
+      (item) => item.label?.startsWith("Open ") === true
+    );
+
+    expect(items.map((item) => item.label)).toEqual(["Open Sleep timer panel"]);
+    expect(itemWithLabel(items, "Open Sleep timer panel")?.click).toBeDefined();
   });
 
   it("keeps DevTools and force-reload out of a packaged menu", () => {

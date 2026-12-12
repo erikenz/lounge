@@ -2,7 +2,7 @@ import type { PluginContext, PluginContextDeps } from "@lounge/plugin-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CANCEL_ACTION, handlePanelCommand, START_ACTION } from "./commands";
-import plugin from "./index";
+import plugin, { OPEN_PANEL_ACTION } from "./index";
 import { createTestContext } from "./test-support";
 
 const transportSeam = (
@@ -176,5 +176,81 @@ describe("sleep-timer definition", () => {
   // the dispatcher rejected every panel action (issue #56).
   it("declares its panel command handler", () => {
     expect(plugin.handlePanelCommand).toBeTypeOf("function");
+  });
+
+  // The app menu derives its "Open … panel" entries from this property alone,
+  // so a missing opener would remove the panel from the menu for good.
+  it("declares an on-demand panel opener", () => {
+    expect(plugin.openPanel).toBeTypeOf("function");
+  });
+});
+
+describe("sleep-timer overlay", () => {
+  it("opens nothing at startup by default", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(0);
+
+    await cleanup();
+  });
+
+  it("opens one 280x150 panel at startup when auto-open is armed", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    ctx.set("autoOpenPanel", true);
+    await plugin.overlay?.(ctx);
+
+    expect(overlays).toHaveLength(1);
+    expect(overlays[0]?.options.width).toBe(280);
+    expect(overlays[0]?.options.height).toBe(150);
+
+    await cleanup();
+  });
+});
+
+describe("sleep-timer panel open", () => {
+  it("opens the panel on demand, with the config off", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    plugin.openPanel?.(ctx);
+
+    expect(overlays).toHaveLength(1);
+    expect(overlays[0]?.html()).toContain("Sleep timer");
+
+    await cleanup();
+  });
+
+  it("opens from the open-panel command and tolerates a second request", async () => {
+    const { cleanup, ctx, overlays } = await createTestContext(plugin);
+
+    // Reached the way the app reaches it: off the plugin's own definition.
+    expect(() => {
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
+      plugin.handlePanelCommand?.(ctx, OPEN_PANEL_ACTION, undefined);
+    }).not.toThrow();
+    expect(overlays).toHaveLength(1);
+
+    await cleanup();
+  });
+
+  it("keeps a started countdown running after the panel window closes", async () => {
+    const send = vi.fn();
+    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
+      transport: transportSeam(send),
+    });
+    const dispose = enable(ctx);
+
+    plugin.openPanel?.(ctx);
+    handlePanelCommand(ctx, START_ACTION, 1);
+    overlays[0]?.close();
+    vi.advanceTimersByTime(61_000);
+
+    expect(send).toHaveBeenCalledExactlyOnceWith("pause");
+
+    dispose?.();
+    vi.useRealTimers();
+    await cleanup();
   });
 });
