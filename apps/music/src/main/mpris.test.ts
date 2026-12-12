@@ -93,10 +93,10 @@ const fakeBus = (options: {
     disconnect: vi.fn(),
     exported,
     on: vi.fn(),
-    requestName: vi.fn(() =>
+    requestName: vi.fn(async () =>
       options.fail === undefined
-        ? Promise.resolve(options.reply ?? 1)
-        : Promise.reject(options.fail)
+        ? await Promise.resolve(options.reply ?? 1)
+        : await Promise.reject(options.fail)
     ),
     unexport: vi.fn(),
   };
@@ -125,6 +125,9 @@ const fakeDeps = (paused = true): FakeDeps => {
     sendPlayback: vi.fn(),
     sendTransport: vi.fn(),
     stateStore,
+    // The production loader, intercepted by the `dbus-next` mock above:
+    // injected so "never loads" is an assertion about a spy.
+    loadDbus: vi.fn(async () => await import("dbus-next")),
   };
 };
 
@@ -153,6 +156,25 @@ const playerOf = (bus: FakeBus): MprisPlayerInterface =>
 
 const rootOf = (bus: FakeBus): MprisRootInterface =>
   bus.exported[0] as MprisRootInterface;
+
+/** Runs one assertion pass with `process.platform` faked, restoring it after. */
+const withPlatform = async (
+  platform: NodeJS.Platform,
+  run: () => Promise<void>
+): Promise<void> => {
+  const descriptor = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", {
+    configurable: true,
+    value: platform,
+  });
+  try {
+    await run();
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(process, "platform", descriptor);
+    }
+  }
+};
 
 describe("startMpris", () => {
   it("continues without MPRIS when there is no session bus", async () => {
@@ -190,6 +212,42 @@ describe("startMpris", () => {
 
     expect(service).toBeUndefined();
     expect(bus.disconnect).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("returns without loading dbus-next on a non-Linux platform", async () => {
+    await withPlatform("darwin", async () => {
+      const info = vi.spyOn(console, "info").mockImplementation(() => null);
+      const deps = fakeDeps();
+
+      const service = await startMpris(deps);
+
+      expect(service).toBeUndefined();
+      // The gate precedes everything: no bus library, no session bus, no
+      // interface modules — a Windows or macOS launch never pays for D-Bus.
+      expect(deps.loadDbus).not.toHaveBeenCalled();
+      expect(mocks.sessionBus).not.toHaveBeenCalled();
+      info.mockRestore();
+    });
+  });
+
+  it("continues without MPRIS when the bus library cannot load", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const deps = {
+      ...fakeDeps(),
+      loadDbus: vi.fn(() =>
+        Promise.reject(new Error("dbus-next missing from the bundle"))
+      ),
+    };
+
+    const service = await startMpris(deps);
+
+    expect(service).toBeUndefined();
+    expect(mocks.sessionBus).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("dbus-next could not be loaded"),
+      expect.anything()
+    );
     warn.mockRestore();
   });
 
