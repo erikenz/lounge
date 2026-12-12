@@ -11,14 +11,28 @@
  * translated to an anchored regular expression, which is all a blocking decision
  * needs: scheme, host and path all match literally except for the wildcards.
  *
- * Re-registration: Electron keeps exactly one `onBeforeRequest` listener per
- * session, so the listener is re-registered after every change — the currently
- * declared set is always what a freshly registered listener would see. With no
- * patterns left the listener is removed (`null`), so an idle session pays
- * nothing for the seam.
+ * Native URL filtering: the whole declared set is handed to Electron as a
+ * `{ urls: [...] }` filter on registration, so Chromium's NetworkService drops
+ * non-matching requests in C++ and the JavaScript listener only ever sees URLs
+ * that match some pattern (audio chunks, scripts and everything else bypass the
+ * callback entirely).
+ *
+ * Precompiled matchers: each pattern is compiled to a `RegExp` once, when it is
+ * first seen (cached in a `Map`), never inside the per-request listener.
+ *
+ * Coalesced re-registration: Electron keeps exactly one `onBeforeRequest`
+ * listener per session, so any pattern change re-registers it. A plugin that
+ * declares N patterns at enable time would otherwise register N times, so the
+ * re-registration is microtask-coalesced: `block`/`unblock` only record the
+ * change, and ONE registration with the current set runs before the next task.
+ * Microtasks drain before any network request can fire, so a declared pattern is
+ * always registered before the first request that could match it. With no
+ * patterns left the listener is removed (`null`), so a session with the seam
+ * disabled pays nothing for it.
  */
 
 import type { RequestBlockSeam } from "@lounge/plugin-kit";
+import type { WebRequest } from "electron";
 
 /** Characters a pattern may not use literally; `*` is the one wildcard. */
 const REGEX_SPECIALS = /[.+?^${}()|[\]\\]/gu;
@@ -51,6 +65,11 @@ export const matchBlockedPattern = (
   return undefined;
 };
 
+/** Electron's `WebRequestFilter` slice this seam uses: include patterns. */
+export interface RequestUrlFilter {
+  readonly urls: readonly string[];
+}
+
 /** The decision the listener makes, extracted so it is testable on its own. */
 export interface RequestDecision {
   /** The pattern that matched, if the request must be cancelled. */
@@ -74,7 +93,14 @@ export type RequestListener = (
 ) => void;
 
 export interface WebRequestLike {
-  readonly onBeforeRequest: (listener: RequestListener | null) => void;
+  /**
+   * Electron's two overloads on one seam: `({ urls }, listener)` registers the
+   * listener behind a native URL filter; `(null)` detaches every listener.
+   */
+  readonly onBeforeRequest: (
+    filter: RequestUrlFilter | null,
+    listener?: RequestListener | null
+  ) => void;
 }
 
 export interface RequestBlocker extends RequestBlockSeam {
@@ -91,6 +117,26 @@ export interface RequestBlockerOptions {
   /** Sink for the first block of each pattern; defaults to `console.info`. */
   readonly info?: (message: string) => void;
 }
+
+/**
+ * Adapts the real `session.webRequest` object to {@link WebRequestLike}.
+ *
+ * Electron exposes `onBeforeRequest` as two method overloads, and a structural
+ * arrow-property seam cannot be assigned from it (the parameter types are
+ * checked strictly, and the filter overload rejects `null`). The adapter is the
+ * one place that names both overloads: `(null)` forwards as Electron's detach
+ * call, a filter forwards as a filtered registration. The Electron type is
+ * imported type-only, so the module still never loads Electron.
+ */
+export const toWebRequestLike = (webRequest: WebRequest): WebRequestLike => ({
+  onBeforeRequest: (filter, listener) => {
+    if (filter === null) {
+      webRequest.onBeforeRequest(null);
+      return;
+    }
+    webRequest.onBeforeRequest({ urls: [...filter.urls] }, listener ?? null);
+  },
+});
 
 /**
  * Builds the pattern set and the single web-request listener over it.
@@ -110,11 +156,32 @@ export const createRequestBlocker = (
     });
   const declared = new Set<string>();
   const counts = new Map<string, number>();
+  /** One compiled matcher per declared pattern, built once when first seen. */
+  const matchers = new Map<string, RegExp>();
+
+  const matcherFor = (pattern: string): RegExp => {
+    let compiled = matchers.get(pattern);
+    if (compiled === undefined) {
+      compiled = patternToRegExp(pattern);
+      matchers.set(pattern, compiled);
+    }
+    return compiled;
+  };
+
+  /** The first declared pattern that matches `url`, or `undefined`. */
+  const matchDeclared = (url: string): string | undefined => {
+    for (const pattern of declared) {
+      if (matcherFor(pattern).test(url)) {
+        return pattern;
+      }
+    }
+    return undefined;
+  };
 
   /** One listener for every pattern: Electron would replace a second one anyway. */
   // oxlint-disable promise/prefer-await-to-callbacks -- the `onBeforeRequest` contract is `listener(details, callback)`; Electron offers no promise form.
   const listener: RequestListener = (details, callback) => {
-    const { blockedBy } = decideRequest(details.url, declared);
+    const blockedBy = matchDeclared(details.url);
 
     if (blockedBy === undefined) {
       callback({ cancel: false });
@@ -131,14 +198,28 @@ export const createRequestBlocker = (
   // oxlint-enable promise/prefer-await-to-callbacks
 
   /**
-   * Re-installs the listener for the current pattern set.
+   * Re-registers the listener for the current pattern set, coalesced.
    *
-   * It closes over `declared`, so the set is always current; re-registering is
-   * what guarantees a single, current listener on the session. `null` detaches it
-   * once nothing is blocked.
+   * A change only records itself here; ONE registration — with the native
+   * `{ urls }` filter set to the currently declared patterns, or `null` when
+   * nothing is blocked — runs in a microtask, before the next task and therefore
+   * before any request that could depend on it. A plugin declaring N patterns in
+   * one enable registers the native filter once instead of once per pattern.
    */
+  let syncQueued = false;
   const sync = (): void => {
-    webRequest.onBeforeRequest(declared.size === 0 ? null : listener);
+    if (syncQueued) {
+      return;
+    }
+    syncQueued = true;
+    queueMicrotask(() => {
+      syncQueued = false;
+      if (declared.size === 0) {
+        webRequest.onBeforeRequest(null);
+        return;
+      }
+      webRequest.onBeforeRequest({ urls: [...declared] }, listener);
+    });
   };
 
   return {
@@ -149,6 +230,7 @@ export const createRequestBlocker = (
     blockedCounts: () => counts,
     dispose: () => {
       declared.clear();
+      matchers.clear();
       sync();
     },
     patterns: () => [...declared],

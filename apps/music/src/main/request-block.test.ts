@@ -8,16 +8,50 @@ import {
   patternToRegExp,
 } from "./request-block";
 
+/** One `onBeforeRequest` registration, as Electron would receive it. */
+interface Registration {
+  readonly filter: { readonly urls: readonly string[] } | null;
+  readonly listener: RequestListener | null;
+}
+
 /** A `session.webRequest` stand-in that records what got registered. */
 const fakeWebRequest = () => {
-  const registrations: (RequestListener | null)[] = [];
+  const registrations: Registration[] = [];
   const webRequest: WebRequestLike = {
-    onBeforeRequest: (listener) => {
-      registrations.push(listener);
+    onBeforeRequest: (filter, listener) => {
+      registrations.push({ filter, listener: listener ?? null });
     },
   };
   return { registrations, webRequest };
 };
+
+/**
+ * A coalesced registration only runs in a microtask; drain it.
+ *
+ * Microtasks run before the next task, so one await is enough — the same
+ * guarantee that keeps a declared pattern registered before any request can
+ * depend on it.
+ */
+const flushSync = async (): Promise<void> => {
+  await Promise.resolve();
+};
+
+/** The registration at `index`; a test that indexes past the calls is broken. */
+const registrationAt = (
+  registrations: readonly Registration[],
+  index: number
+): Registration => {
+  const found = registrations[index];
+  if (found === undefined) {
+    throw new Error(`no registration at index ${index}`);
+  }
+  return found;
+};
+
+/** The newest registration. */
+const lastRegistration = (
+  registrations: readonly Registration[]
+): Registration => registrationAt(registrations, registrations.length - 1);
 
 /** Runs the currently registered listener over one URL. */
 const ask = (
@@ -35,6 +69,8 @@ const ask = (
 };
 
 const PATTERN = "*://*.youtube.com/pagead/*";
+const TELEMETRY_PATTERN = "*://*.youtube.com/youtubei/v1/log_event*";
+const GTM_PATTERN = "*://www.googletagmanager.com/*";
 
 describe("patternToRegExp", () => {
   it("matches a URL against an anchored Electron URL pattern", () => {
@@ -86,75 +122,132 @@ describe("decideRequest", () => {
 });
 
 describe("createRequestBlocker", () => {
-  it("cancels a matching request and lets everything else through", () => {
+  it("registers the native `{ urls }` filter with the active pattern set", async () => {
     const { registrations, webRequest } = fakeWebRequest();
     const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
 
     blocker.block(PATTERN);
-    const listener = registrations.at(-1) ?? null;
+    blocker.block(GTM_PATTERN);
+    await flushSync();
 
+    expect(registrations).toHaveLength(1);
+    const { filter, listener } = registrationAt(registrations, 0);
+    expect(filter).toEqual({ urls: [PATTERN, GTM_PATTERN] });
+    // The listener still decides: a matching URL is cancelled, anything that
+    // Chromium nevertheless let through is not.
     expect(ask(listener, "https://music.youtube.com/pagead/ad.js")).toBe(true);
+    expect(ask(listener, "https://www.googletagmanager.com/gtm.js")).toBe(true);
     expect(ask(listener, "https://music.youtube.com/api/stats")).toBe(false);
-    expect(blocker.blockedCounts().get(PATTERN)).toBe(1);
   });
 
-  it("counts per pattern and logs only the first block of each", () => {
+  it("detaches with `null` once nothing is blocked", async () => {
+    const { registrations, webRequest } = fakeWebRequest();
+    const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
+
+    blocker.block(PATTERN);
+    await flushSync();
+    expect(registrations.at(-1)?.filter).toEqual({ urls: [PATTERN] });
+
+    blocker.unblock(PATTERN);
+    await flushSync();
+    expect(registrations.at(-1)).toEqual({ filter: null, listener: null });
+
+    blocker.block(PATTERN);
+    await flushSync();
+    blocker.dispose();
+    await flushSync();
+    expect(registrations.at(-1)).toEqual({ filter: null, listener: null });
+  });
+
+  it("registers the native filter once for a whole batch of declarations", async () => {
+    const { registrations, webRequest } = fakeWebRequest();
+    const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
+
+    // Enabling a plugin declares N patterns in one task; the session must see
+    // one registration with the full set, not N.
+    for (const pattern of [PATTERN, GTM_PATTERN, TELEMETRY_PATTERN]) {
+      blocker.block(pattern);
+    }
+    await flushSync();
+
+    expect(registrations).toHaveLength(1);
+    expect(registrations[0]?.filter).toEqual({
+      urls: [PATTERN, GTM_PATTERN, TELEMETRY_PATTERN],
+    });
+  });
+
+  it("coalesces add+remove within one task into a single net registration", async () => {
+    const { registrations, webRequest } = fakeWebRequest();
+    const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
+
+    blocker.block(PATTERN);
+    blocker.block(TELEMETRY_PATTERN);
+    blocker.unblock(TELEMETRY_PATTERN);
+    await flushSync();
+
+    expect(registrations).toHaveLength(1);
+    expect(registrations[0]?.filter).toEqual({ urls: [PATTERN] });
+  });
+
+  it("re-registers with the updated set on add and remove", async () => {
+    const { registrations, webRequest } = fakeWebRequest();
+    const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
+
+    // The telemetry toggle: one pattern added on, removed off.
+    blocker.block(PATTERN);
+    await flushSync();
+    blocker.block(TELEMETRY_PATTERN);
+    await flushSync();
+    expect(registrations).toHaveLength(2);
+    expect(registrations.at(-1)?.filter).toEqual({
+      urls: [PATTERN, TELEMETRY_PATTERN],
+    });
+
+    blocker.unblock(TELEMETRY_PATTERN);
+    await flushSync();
+    expect(registrations).toHaveLength(3);
+    expect(registrations.at(-1)?.filter).toEqual({ urls: [PATTERN] });
+    expect(blocker.patterns()).toEqual([PATTERN]);
+  });
+
+  it("counts per pattern and logs only the first block of each", async () => {
     const { registrations, webRequest } = fakeWebRequest();
     const info = vi.fn();
     const blocker = createRequestBlocker({ info, webRequest });
 
     blocker.block(PATTERN);
-    const listener = registrations.at(-1) ?? null;
+    blocker.block(GTM_PATTERN);
+    await flushSync();
+    const { listener } = lastRegistration(registrations);
+
     ask(listener, "https://music.youtube.com/pagead/a.js");
     ask(listener, "https://music.youtube.com/pagead/b.js");
+    ask(listener, "https://www.googletagmanager.com/gtm.js");
 
     expect(blocker.blockedCounts().get(PATTERN)).toBe(2);
-    expect(info).toHaveBeenCalledTimes(1);
-    expect(info).toHaveBeenCalledWith(
+    expect(blocker.blockedCounts().get(GTM_PATTERN)).toBe(1);
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(info).toHaveBeenNthCalledWith(
+      1,
       `[lounge-music] blocking requests matching "${PATTERN}"`
+    );
+    expect(info).toHaveBeenNthCalledWith(
+      2,
+      `[lounge-music] blocking requests matching "${GTM_PATTERN}"`
     );
   });
 
-  it("registers one listener per change and detaches when nothing is blocked", () => {
-    const { registrations, webRequest } = fakeWebRequest();
-    const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
-
-    expect(registrations).toHaveLength(0);
-
-    blocker.block(PATTERN);
-    blocker.block("*://*.example.com/*");
-    expect(registrations).toHaveLength(2);
-
-    blocker.unblock(PATTERN);
-    expect(registrations).toHaveLength(3);
-    expect(blocker.patterns()).toEqual(["*://*.example.com/*"]);
-
-    blocker.unblock("*://*.example.com/*");
-    expect(registrations.at(-1)).toBeNull();
-    expect(blocker.patterns()).toEqual([]);
-  });
-
-  it("keeps a blocked pattern until it is unblocked", () => {
+  it("keeps a blocked pattern until it is unblocked", async () => {
     const { registrations, webRequest } = fakeWebRequest();
     const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
 
     blocker.block(PATTERN);
     blocker.block(PATTERN);
+    await flushSync();
 
     expect(blocker.patterns()).toEqual([PATTERN]);
-    expect(
-      ask(registrations.at(-1) ?? null, "https://music.youtube.com/pagead/x")
-    ).toBe(true);
-  });
-
-  it("detaches on dispose, so a disposed runtime blocks nothing", () => {
-    const { registrations, webRequest } = fakeWebRequest();
-    const blocker = createRequestBlocker({ info: vi.fn(), webRequest });
-
-    blocker.block(PATTERN);
-    blocker.dispose();
-
-    expect(registrations.at(-1)).toBeNull();
-    expect(blocker.patterns()).toEqual([]);
+    expect(registrations.at(-1)?.filter).toEqual({ urls: [PATTERN] });
+    const { listener } = lastRegistration(registrations);
+    expect(ask(listener, "https://music.youtube.com/pagead/x")).toBe(true);
   });
 });
