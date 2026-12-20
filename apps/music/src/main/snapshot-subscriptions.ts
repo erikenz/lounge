@@ -54,6 +54,8 @@ export interface SnapshotSubscriptionsPorts {
    * the state that already exists.
    */
   readonly prime: (sender: SubscriptionSenderLike) => void;
+  /** The app's renderer output directory, for the shared document predicate. */
+  readonly rendererRoot: string;
 }
 
 export interface SnapshotSubscriptions {
@@ -168,7 +170,7 @@ export const createSnapshotSubscriptions = (
       // The trust rule, enforced again here so it holds even if the sender
       // policy ever misses: a record may only exist for a document a snapshot
       // could already reach. An untrusted origin gains nothing by subscribing.
-      !isSnapshotDocumentUrl(sender.getURL())
+      !isSnapshotDocumentUrl(sender.getURL(), ports.rendererRoot)
     ) {
       return;
     }

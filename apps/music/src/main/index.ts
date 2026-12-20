@@ -52,7 +52,7 @@ import {
 import { createPushService } from "./push-service";
 import { toWebRequestLike } from "./request-block";
 import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
-import { selectSnapshotTargets } from "./snapshot-targets";
+import { isPluginStateTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { startMusicSession } from "./startup-sequence";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
@@ -233,6 +233,7 @@ const subscriptions = createSnapshotSubscriptions({
       pushService.pushTo(window, "state-snapshot");
     }
   },
+  rendererRoot: RENDERER_ROOT,
 });
 
 pushService.register("state-snapshot", {
@@ -247,7 +248,7 @@ pushService.register("state-snapshot", {
   // `did-finish-load` — a reload re-subscribes from its fresh document and is
   // primed then, and an unsubscribed window gets zero pushes.
   select: (windows) =>
-    selectSnapshotTargets(windows).filter((window) =>
+    selectSnapshotTargets(windows, RENDERER_ROOT).filter((window) =>
       subscriptions.subscribed(window.webContents)
     ),
 });
@@ -259,9 +260,7 @@ pushService.register("plugin-state", {
   primeOnLoad: true,
   select: () => {
     const target = settingsWindow;
-    return target !== undefined &&
-      !target.isDestroyed() &&
-      !target.webContents.isDestroyed()
+    return target !== undefined && isPluginStateTarget(target, RENDERER_ROOT)
       ? [target]
       : [];
   },
@@ -272,7 +271,7 @@ pushService.register("update-state", {
   // Both surfaces that render update state: the settings window and the music
   // page's toast, selected by the same rule as snapshots.
   primeOnLoad: true,
-  select: selectSnapshotTargets,
+  select: (windows) => selectSnapshotTargets(windows, RENDERER_ROOT),
 });
 
 /** Only same-origin music.youtube.com targets are ever loaded on request. */

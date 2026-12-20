@@ -172,6 +172,17 @@ describe("renderPanelScript", () => {
     expect(script).toContain("https://translate.googleapis.com");
     expect(script.match(/https:\/\//gu)).toEqual(["https://", "https://"]);
   });
+
+  it("escapes config values that could close the inline script", () => {
+    const script = renderPanelScript({
+      ...translating,
+      targetLang: "</script><script>alert(1)</script>",
+    });
+
+    expect(script).not.toContain("<script>alert");
+    expect(script).not.toContain("</script>");
+    expect(() => new Script(script)).not.toThrow();
+  });
 });
 describe("panel runtime", () => {
   it("says so when the track has no lyrics", async () => {

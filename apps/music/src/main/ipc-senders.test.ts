@@ -67,6 +67,7 @@ describe("isAllowedSender", () => {
   it("refuses a file: document outside the app's renderer output", () => {
     for (const url of [
       "file:///app/out/main/index.js",
+      "file:///etc/passwd",
       "file:///app/out/renderer/../../etc/passwd",
       "file:///somewhere/renderer/settings/index.html",
       "file:///app/out/renderer",
@@ -78,13 +79,14 @@ describe("isAllowedSender", () => {
   });
 
   it("refuses a data: document that is not an html panel", () => {
-    expect(
-      isAllowedSender(
-        "plugin-command",
-        mainFrame("data:text/plain,panel"),
-        options
-      )
-    ).toBe(false);
+    for (const url of [
+      "data:text/plain,panel",
+      "data:application/pdf;base64,JVBERi0=",
+    ]) {
+      expect(isAllowedSender("plugin-command", mainFrame(url), options)).toBe(
+        false
+      );
+    }
   });
 
   it("refuses a document nested in a frame, however trusted its URL", () => {

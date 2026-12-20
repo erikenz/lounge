@@ -16,17 +16,23 @@ import { generateKeyPairSync, sign } from "node:crypto";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  /** Mutable, so one test file can cover unpackaged and AppImage runs. */
-  app: { isPackaged: false },
-  autoUpdater: {
-    autoDownload: false,
-    autoInstallOnAppQuit: true,
-    checkForUpdates: vi.fn(async () => {}),
-    on: vi.fn(),
-    quitAndInstall: vi.fn(),
-  },
-}));
+const mocks = vi.hoisted(() => {
+  const listeners = new Map<string, (...args: unknown[]) => void>();
+  return {
+    /** Mutable, so one test file can cover unpackaged and AppImage runs. */
+    app: { isPackaged: false },
+    autoUpdater: {
+      autoDownload: false,
+      autoInstallOnAppQuit: true,
+      checkForUpdates: vi.fn(async () => {}),
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener);
+      }),
+      quitAndInstall: vi.fn(),
+    },
+    listeners,
+  };
+});
 
 vi.mock("electron", () => ({ app: mocks.app }));
 vi.mock("electron-updater", () => ({ autoUpdater: mocks.autoUpdater }));
@@ -132,11 +138,46 @@ const fakeController = (
   return { controller, loadUpdater };
 };
 
+/** Delivers the `update-downloaded` event the activated controller registered. */
+const emitDownloaded = (version = "9.9.9"): void => {
+  const listener = mocks.listeners.get("update-downloaded");
+
+  if (listener === undefined) {
+    throw new Error("update-downloaded listener was not registered");
+  }
+
+  listener({
+    downloadedFile: `/tmp/lounge-music-${version}.AppImage`,
+    files: [],
+    path: "",
+    releaseDate: "",
+    version,
+  });
+};
+
+/** Arms a packaged AppImage run and waits for the updater handlers to register. */
+const startArmed = async (
+  overrides: Partial<Parameters<typeof createUpdateController>[0]> = {}
+) => {
+  mocks.app.isPackaged = true;
+  vi.stubEnv("APPIMAGE", "/tmp/lounge-music.AppImage");
+  const harness = fakeController(overrides);
+
+  harness.controller.start();
+  await vi.waitFor(() => {
+    expect(mocks.listeners.has("update-downloaded")).toBe(true);
+  });
+
+  return harness;
+};
+
 describe("createUpdateController", () => {
   afterEach(() => {
     mocks.app.isPackaged = false;
+    mocks.autoUpdater.autoInstallOnAppQuit = true;
     mocks.autoUpdater.checkForUpdates.mockClear();
     mocks.autoUpdater.on.mockClear();
+    mocks.listeners.clear();
     vi.unstubAllEnvs();
     vi.useRealTimers();
   });
@@ -184,7 +225,8 @@ describe("createUpdateController", () => {
 
     expect(loadUpdater).toHaveBeenCalledOnce();
     expect(mocks.autoUpdater.autoDownload).toBe(true);
-    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
+    // Fail-closed: install-on-quit stays off until a downloaded feed verifies.
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
     // Available, not-available, downloaded, error: the four bus events.
     expect(mocks.autoUpdater.on).toHaveBeenCalledTimes(4);
     // Arming schedules the check; nothing has checked yet.
@@ -223,6 +265,82 @@ describe("createUpdateController", () => {
     controller.setCheckOnStart(true);
 
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledOnce();
+  });
+
+  it("keeps install-on-quit off while feed verification is in flight", async () => {
+    let settle: ((trusted: boolean) => void) | undefined;
+    const verifier = vi.fn(
+      () =>
+        // oxlint-disable-next-line promise/avoid-new -- SAFETY: a deferred lets the test observe the controller while verification is still pending.
+        new Promise<boolean>((resolve) => {
+          settle = resolve;
+        })
+    );
+
+    await startArmed({ isFeedTrusted: verifier });
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+
+    emitDownloaded();
+    await vi.waitFor(() => {
+      expect(verifier).toHaveBeenCalledOnce();
+    });
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+
+    settle?.(true);
+    await vi.waitFor(() => {
+      expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
+    });
+  });
+
+  it("enables install-on-quit when the downloaded feed verifies", async () => {
+    const { controller } = await startArmed({
+      isFeedTrusted: vi.fn(() => Promise.resolve(true)),
+    });
+
+    emitDownloaded("9.9.9");
+
+    await vi.waitFor(() => {
+      expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
+    });
+    expect(controller.state().ready?.version).toBe("9.9.9");
+  });
+
+  it("keeps install-on-quit off when the feed is refused", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+
+    await startArmed({
+      isFeedTrusted: vi.fn(() => Promise.resolve(false)),
+    });
+    emitDownloaded();
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("refused"));
+    });
+
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+    warn.mockRestore();
+  });
+
+  it("re-enables install-on-quit when a later feed verifies", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const verifier = vi
+      .fn(() => Promise.resolve(false))
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+
+    const { controller } = await startArmed({ isFeedTrusted: verifier });
+
+    emitDownloaded("1.0.0");
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("refused"));
+    });
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+
+    emitDownloaded("2.0.0");
+    await vi.waitFor(() => {
+      expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
+    });
+    expect(controller.state().ready?.version).toBe("2.0.0");
+    warn.mockRestore();
   });
 
   it("degrades to no updates when the loader fails", async () => {

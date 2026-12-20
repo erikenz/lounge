@@ -62,6 +62,30 @@ describe("redactFixture", () => {
     expect(header?.["authorization"]).toBe(REDACTED);
   });
 
+  it("strips InnerTube visitor ids from headers, bodies and URLs", () => {
+    const input = record({
+      headers: { "X-Goog-Visitor-Id": "CgtjYW5vbmljYWwxMjM=" },
+      responseJson: {
+        responseContext: { visitorData: "CgtjYW5vbmljYWwxMjM=" },
+      },
+      url: "https://music.youtube.com/youtubei/v1/player?key=abc+/def==ghi+jkl&v=abcdefghijk&prettyPrint=false",
+    });
+
+    const output = redactFixture(input) as Record<string, FixtureValue>;
+    const headers = output["headers"] as Record<string, FixtureValue>;
+    const response = output["responseJson"] as Record<string, FixtureValue>;
+    const responseContext = response["responseContext"] as Record<
+      string,
+      FixtureValue
+    >;
+
+    expect(headers["X-Goog-Visitor-Id"]).toBe(REDACTED);
+    expect(responseContext["visitorData"]).toBe(REDACTED);
+    expect(output["url"]).toBe(
+      "https://music.youtube.com/youtubei/v1/player?key=[redacted]&v=abcdefghijk&prettyPrint=false"
+    );
+  });
+
   it("passes clean entries through unchanged", () => {
     const input = record({
       lyrics: { lines: ["one", "two"], kind: "timed" },

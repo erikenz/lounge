@@ -13,6 +13,8 @@
  * typechecked and unit-tested. Every serialised function must stay
  * self-contained (see `./panel-runtime` and `./translate`).
  */
+import { toJsonScriptLiteral } from "@lounge/plugin-kit";
+
 import { computeActiveLineIndex } from "./active-line";
 import type { SyncedLyricsConfig } from "./config";
 import { installPanel } from "./panel-runtime";
@@ -56,7 +58,7 @@ export const renderPanelScript = (config: SyncedLyricsConfig): string => {
 
   return [
     `const hooks = {\n${hooks}\n};`,
-    `(${installPanel.toString()})(${JSON.stringify(config)}, hooks);`,
+    `(${installPanel.toString()})(${toJsonScriptLiteral(config)}, hooks);`,
   ].join("\n");
 };
 
