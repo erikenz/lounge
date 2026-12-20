@@ -12,6 +12,7 @@ import type { Harness } from "./support/harness";
 import { createHarness } from "./support/harness";
 import {
   BROWSE_URL,
+  GET_LYRICS_URL,
   GET_TRANSCRIPT_URL,
   HEARTBEAT_URL,
   NEXT_CONTINUATION_URL,
@@ -110,12 +111,12 @@ const DRIVES: readonly Drive[] = [
   {
     drive: (harness) => {
       harness.deliver(
-        BROWSE_URL,
+        GET_LYRICS_URL,
         loadFixtureJson("browse/lyrics-static-shelf")
       );
     },
     families: ["browse"],
-    name: "browse/lyrics-static-shelf",
+    name: "get_lyrics/lyrics-static-shelf",
   },
   {
     drive: (harness) => {
@@ -149,7 +150,10 @@ describe("state snapshot contract", () => {
     const harness = open();
     harness.deliver(PLAYER_URL, loadFixtureJson("player/canonical"));
     harness.deliver(NEXT_URL, loadFixtureJson("next/initial-queue"));
-    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-static-shelf"));
+    harness.deliver(
+      GET_LYRICS_URL,
+      loadFixtureJson("browse/lyrics-static-shelf")
+    );
 
     const state = harness.state();
     // Core's lyrics already are the wire union, so no field needs adaptation.
