@@ -17,6 +17,17 @@ export type ParsedLyrics =
 
 export const NO_LYRICS: ParsedLyrics = { kind: "none" };
 
+/**
+ * Upper bound on timed lyric lines taken from one response.
+ *
+ * Lyrics are a bounded, chronological list: it is read from the start of the
+ * track, so the tail is past anything a reader can reach. Stopping at the
+ * limit keeps a crafted or corrupted payload from building an arbitrarily
+ * large lyric list that would then be merged into the state snapshot broadcast
+ * to every window.
+ */
+export const MAX_LYRIC_LINES = 1000;
+
 const toTimedLine = (value: unknown): TimedLyric | null => {
   if (!isRecord(value)) {
     return null;
@@ -63,7 +74,9 @@ const collectTimedLines = (responseJson: JsonValue): TimedLyric[] => {
     seen.add(key);
     return true;
   });
-  return unique.toSorted((a, b) => a.startTimeMs - b.startTimeMs);
+  return unique
+    .toSorted((a, b) => a.startTimeMs - b.startTimeMs)
+    .slice(0, MAX_LYRIC_LINES);
 };
 
 const collectStaticLyrics = (responseJson: JsonValue): StaticLyrics | null => {

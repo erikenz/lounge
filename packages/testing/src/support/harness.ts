@@ -63,8 +63,8 @@ export const createFakeCdp = (): FakeCdp => {
   const sent: string[] = [];
   const bodies = new Map<string, string>();
   const pendingBodies = new Map<string, string | null>();
-  let messageListener: CdpMessageListener | null = null;
-  let detachListener: CdpDetachListener | null = null;
+  const messageListeners = new Set<CdpMessageListener>();
+  const detachListeners = new Set<CdpDetachListener>();
   let attachCount = 0;
   let detachCount = 0;
   let attached = false;
@@ -97,22 +97,31 @@ export const createFakeCdp = (): FakeCdp => {
     },
     on: ((event: "message" | "detach", listener: never) => {
       if (event === "message") {
-        messageListener = listener as CdpMessageListener;
+        messageListeners.add(listener);
         return;
       }
-      detachListener = listener as CdpDetachListener;
+      detachListeners.add(listener);
     }) as CdpDebuggerLike["on"],
+    removeListener: ((event: "message" | "detach", listener: never) => {
+      if (event === "message") {
+        messageListeners.delete(listener);
+        return;
+      }
+      detachListeners.delete(listener);
+    }) as CdpDebuggerLike["removeListener"],
     removeAllListeners: (event) => {
       if (event === "message") {
-        messageListener = null;
+        messageListeners.clear();
         return;
       }
-      detachListener = null;
+      detachListeners.clear();
     },
   };
 
   const emit = (method: string, params: unknown): void => {
-    messageListener?.(null, method, params);
+    for (const listener of new Set(messageListeners)) {
+      listener(null, method, params);
+    }
   };
 
   return {
@@ -144,7 +153,9 @@ export const createFakeCdp = (): FakeCdp => {
     },
     detachCalls: () => detachCount,
     emitDetach: (reason) => {
-      detachListener?.(null, reason);
+      for (const listener of new Set(detachListeners)) {
+        listener(null, reason);
+      }
     },
     isAttached: () => attached,
     sentMethods: () => [...sent],

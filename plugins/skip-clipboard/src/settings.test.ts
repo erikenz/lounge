@@ -47,6 +47,7 @@ describe("skip-clipboard settings", () => {
     expect(schema?.safeParse({ cap: MAX_CAPACITY }).success).toBe(true);
     expect(schema?.safeParse({ cap: 0 }).success).toBe(false);
     expect(schema?.safeParse({ cap: MAX_CAPACITY + 1 }).success).toBe(false);
+    expect(schema?.safeParse({ cap: MIN_CAPACITY + 0.5 }).success).toBe(false);
   });
 });
 

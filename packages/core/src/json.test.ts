@@ -48,6 +48,13 @@ describe("parseClockDuration", () => {
     expect(parseClockDuration("")).toBeNull();
     expect(parseClockDuration(null)).toBeNull();
   });
+
+  it("bounds durations to one day", () => {
+    expect(parseClockDuration("23:59:59")).toBe(86_399);
+    expect(parseClockDuration("24:00:00")).toBe(86_400);
+    expect(parseClockDuration("24:00:01")).toBeNull();
+    expect(parseClockDuration("999999999:59")).toBeNull();
+  });
 });
 
 describe("normalizeUrl", () => {

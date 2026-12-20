@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import cuesFixture from "../../fixtures/transcript-cues.json";
 import junkFixture from "../../fixtures/transcript-junk.json";
-import { NO_LYRICS } from "./parse-lyrics";
+import { MAX_LYRIC_LINES, NO_LYRICS } from "./parse-lyrics";
 import { parseTranscript } from "./parse-transcript";
 
 describe("parseTranscript", () => {
@@ -68,5 +68,25 @@ describe("parseTranscript", () => {
   it("returns none when the response carries no cue at all", () => {
     expect(parseTranscript({ actions: [] })).toEqual(NO_LYRICS);
     expect(parseTranscript(null)).toEqual(NO_LYRICS);
+  });
+
+  it("caps a huge transcript at the line limit, keeping the chronological head", () => {
+    const cues = Array.from({ length: 1200 }, (_, index) => ({
+      transcriptCueRenderer: {
+        startMs: String((1199 - index) * 1000),
+        snippet: { simpleText: `Line ${1199 - index}` },
+      },
+    }));
+
+    const parsed = parseTranscript({ actions: [{ cues }] });
+
+    expect(parsed.kind).toBe("timed");
+    if (parsed.kind !== "timed") {
+      return;
+    }
+    expect(parsed.lines).toHaveLength(MAX_LYRIC_LINES);
+    expect(parsed.lines[0]).toEqual({ startTimeMs: 0, text: "Line 0" });
+    const starts = parsed.lines.map((line) => line.startTimeMs);
+    expect(starts).toEqual([...starts].toSorted((a, b) => a - b));
   });
 });

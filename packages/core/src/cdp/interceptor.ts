@@ -352,8 +352,8 @@ export const createNetworkInterceptor = (
       return;
     }
     listening = false;
-    debuggerLike.removeAllListeners?.("message");
-    debuggerLike.removeAllListeners?.("detach");
+    debuggerLike.removeListener("message", onMessage);
+    debuggerLike.removeListener("detach", onDetach);
   };
 
   const start = (): void => {

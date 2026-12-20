@@ -111,6 +111,36 @@ describe("lounge store", () => {
     });
   });
 
+  it("delivers the triggering snapshot before a reentrant sibling update", () => {
+    const store = createLoungeStore();
+    const observed = vi.fn<(state: LoungeState) => void>();
+    const late = vi.fn<(state: LoungeState) => void>();
+    const triggering = { status: "OK", reason: null } as const;
+    const reentrant = { status: "UNPLAYABLE", reason: "nope" } as const;
+    let triggered = false;
+
+    store.subscribe(observed);
+    store.subscribe((state) => {
+      if (triggered || state.playability?.status !== "OK") {
+        return;
+      }
+      triggered = true;
+      store.update({ playability: reentrant });
+    });
+    store.subscribe(late);
+
+    store.update({ playability: triggering });
+
+    expect(observed.mock.calls.map(([state]) => state.playability)).toEqual([
+      triggering,
+      reentrant,
+    ]);
+    expect(late.mock.calls.map(([state]) => state.playability)).toEqual([
+      reentrant,
+      triggering,
+    ]);
+  });
+
   it("survives a subscriber that unsubscribes during notification", () => {
     const store = createLoungeStore();
     const second = vi.fn();

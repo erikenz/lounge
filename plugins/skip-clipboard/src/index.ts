@@ -104,6 +104,7 @@ const plugin: PluginDefinition = {
       [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       cap: z
         .number()
+        .int()
         .min(MIN_CAPACITY)
         .max(MAX_CAPACITY)
         .default(SKIP_LIST_CAPACITY),
