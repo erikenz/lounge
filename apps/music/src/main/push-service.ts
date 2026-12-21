@@ -79,9 +79,9 @@ export interface PushService<TRegistry extends ChannelRegistry> {
   /**
    * Pushes one channel's current payload to exactly one window.
    *
-   * For a window a `select` rule cannot name yet: a settings window created
-   * before the instance tracking it is assigned still gets its first
-   * `plugin-state` at its own load, targeted at itself.
+   * For a window a `select` rule cannot name yet, such as a window created
+   * before the instance tracking it is assigned; it still gets a channel's
+   * current payload targeted at itself.
    */
   readonly pushTo: (
     target: SnapshotWindowLike,

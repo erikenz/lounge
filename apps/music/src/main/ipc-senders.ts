@@ -34,11 +34,13 @@ export type SenderTrust =
 /**
  * Channel -> trust.
  *
- * Settings, panel and update-setting commands are a window's own conversation
- * with main, so they come from documents the app itself shipped: our `file:`
- * pages and the `data:` overlay panels. Video reports describe the music page's
- * `<video>` element, and the update toast is rendered into that page, so those
- * channels come from the music origin and nowhere else.
+ * Panel commands are a window's own conversation with main, so they come from
+ * documents the app itself shipped: the `data:` overlay panels. The settings
+ * dialog and update toast are rendered into the music page, so their channels
+ * (`settings-command`, `update-command`, `update-toast-command`) and the video
+ * reports come from the music origin and nowhere else. The threat-model ceiling
+ * of that trust is documented at the channel definitions in `@lounge/ipc`
+ * (`channels.ts`); main stays the validation authority either way.
  *
  * `subscription-command` is the preload bridge's own bookkeeping: a record can
  * only narrow pushed delivery among windows the snapshot targeting rule already
@@ -49,9 +51,9 @@ export type SenderTrust =
  */
 export const CHANNEL_SENDER_TRUST: Readonly<Record<string, SenderTrust>> = {
   "plugin-command": "local-app-document",
-  "settings-command": "local-app-document",
+  "settings-command": "music-origin",
   "subscription-command": "app-or-music",
-  "update-command": "local-app-document",
+  "update-command": "music-origin",
   "update-toast-command": "music-origin",
   "video-event": "music-origin",
   "video-health": "music-origin",

@@ -21,7 +21,7 @@
  * `handlePanelCommand`. The plugin performs its normal writes against its real
  * context, so a panel cannot invent a second data path.
  *
- * The settings window uses the same seams for its two needs: a command that
+ * The settings dialog uses the same seams for its two needs: a command that
  * enables/disables a plugin, writes one config path or resets a plugin's
  * settings to schema defaults (`dispatchSettingsCommand`), and the registry
  * snapshot it renders (`pluginState`).
@@ -757,7 +757,7 @@ export const openPluginPanel = (
 export interface MusicPluginRuntime extends PluginRuntime {
   /** Handles one `plugin-command` sent by an overlay panel. */
   readonly dispatchPanelCommand: (command: PluginCommand) => void;
-  /** Handles one `settings-command` sent by the settings window. */
+  /** Handles one `settings-command` sent by the settings dialog. */
   readonly dispatchSettingsCommand: (command: SettingsCommand) => Promise<void>;
   /**
    * Opens one plugin's panel on demand (the Plugins menu entry).
@@ -766,7 +766,7 @@ export interface MusicPluginRuntime extends PluginRuntime {
    * command and needs a panel to have sent it.
    */
   readonly openPluginPanel: (pluginId: string) => void;
-  /** The snapshot the settings window renders; rebuilt on every push. */
+  /** The snapshot the settings dialog renders; rebuilt on every push. */
   readonly pluginState: () => PluginState;
 }
 
@@ -929,7 +929,7 @@ export const createMusicPluginRuntime = (
  * Enables everything the user had enabled last run, in persisted order.
  *
  * One failing plugin must not stop the others, so each enable is caught and
- * logged on its own, and recorded in `failures` so the settings window can
+ * logged on its own, and recorded in `failures` so the settings dialog can
  * badge the plugin that did not start. Returns the ids that are now running.
  *
  * A failure must not erase the user's intent: the runtime persists the enable

@@ -18,7 +18,7 @@ const RENDERER_ROOT = "/app/out/renderer";
 const options = { rendererRoot: RENDERER_ROOT };
 
 const MUSIC = "https://music.youtube.com/watch?v=1";
-const SETTINGS = "file:///app/out/renderer/settings/index.html";
+const LOCAL_PAGE = "file:///app/out/renderer/debug/index.html";
 const PANEL = "data:text/html;charset=utf-8,%3Cp%3Epanel%3C%2Fp%3E";
 const FOREIGN = "https://example.com/";
 /** Starts with the music origin; a different origin all the same. */
@@ -32,15 +32,23 @@ const event = (frame: SenderFrame) => ({
   senderFrame: { parent: null, url: frame.url },
 });
 
-/** Settings, panel and update commands: the app's own documents. */
-const LOCAL_CHANNELS = ["settings-command", "plugin-command", "update-command"];
-/** Video reports and the in-page update toast: the music page and nothing else. */
-const MUSIC_CHANNELS = ["video-event", "video-health", "update-toast-command"];
+/** Panel commands: the app's own overlay documents. */
+const LOCAL_CHANNELS = ["plugin-command"];
+/** Settings dialog, update toast and video reports: the music page and nothing else. */
+const MUSIC_CHANNELS = [
+  "settings-command",
+  "update-command",
+  "update-toast-command",
+  "video-event",
+  "video-health",
+];
 
 describe("isAllowedSender", () => {
   it("accepts each channel only from the document it belongs to", () => {
     for (const channel of LOCAL_CHANNELS) {
-      expect(isAllowedSender(channel, mainFrame(SETTINGS), options)).toBe(true);
+      expect(isAllowedSender(channel, mainFrame(LOCAL_PAGE), options)).toBe(
+        true
+      );
       expect(isAllowedSender(channel, mainFrame(PANEL), options)).toBe(true);
       expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(false);
       expect(isAllowedSender(channel, mainFrame(FOREIGN), options)).toBe(false);
@@ -48,7 +56,7 @@ describe("isAllowedSender", () => {
 
     for (const channel of MUSIC_CHANNELS) {
       expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(true);
-      expect(isAllowedSender(channel, mainFrame(SETTINGS), options)).toBe(
+      expect(isAllowedSender(channel, mainFrame(LOCAL_PAGE), options)).toBe(
         false
       );
       expect(isAllowedSender(channel, mainFrame(PANEL), options)).toBe(false);
@@ -69,10 +77,10 @@ describe("isAllowedSender", () => {
       "file:///app/out/main/index.js",
       "file:///etc/passwd",
       "file:///app/out/renderer/../../etc/passwd",
-      "file:///somewhere/renderer/settings/index.html",
+      "file:///somewhere/renderer/debug/index.html",
       "file:///app/out/renderer",
     ]) {
-      expect(isAllowedSender("settings-command", mainFrame(url), options)).toBe(
+      expect(isAllowedSender("plugin-command", mainFrame(url), options)).toBe(
         false
       );
     }
@@ -90,10 +98,13 @@ describe("isAllowedSender", () => {
   });
 
   it("refuses a document nested in a frame, however trusted its URL", () => {
-    for (const url of [SETTINGS, PANEL]) {
-      expect(isAllowedSender("settings-command", subFrame(url), options)).toBe(
-        false
-      );
+    for (const channel of LOCAL_CHANNELS) {
+      for (const url of [LOCAL_PAGE, PANEL]) {
+        expect(isAllowedSender(channel, subFrame(url), options)).toBe(false);
+      }
+    }
+    for (const channel of MUSIC_CHANNELS) {
+      expect(isAllowedSender(channel, subFrame(MUSIC), options)).toBe(false);
     }
   });
 
@@ -112,7 +123,7 @@ describe("isAllowedSender", () => {
 
   it("refuses a channel that never declared its trust", () => {
     expect(CHANNEL_SENDER_TRUST["plugin-state"]).toBeUndefined();
-    expect(isAllowedSender("plugin-state", mainFrame(SETTINGS), options)).toBe(
+    expect(isAllowedSender("plugin-state", mainFrame(MUSIC), options)).toBe(
       false
     );
     expect(
@@ -123,7 +134,7 @@ describe("isAllowedSender", () => {
   it("accepts the subscription report from any document a snapshot could reach", () => {
     const channel = "subscription-command";
 
-    expect(isAllowedSender(channel, mainFrame(SETTINGS), options)).toBe(true);
+    expect(isAllowedSender(channel, mainFrame(LOCAL_PAGE), options)).toBe(true);
     expect(isAllowedSender(channel, mainFrame(PANEL), options)).toBe(true);
     expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(true);
     // The narrowing rule never widens: a foreign document, a lookalike origin

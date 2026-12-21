@@ -20,7 +20,7 @@ import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
 import { PRELOAD_PATH } from "./paths";
 
 /** Which window is being created; only `overlay` gets the extra argument. */
-export type AppWindowRole = "debug-overlay" | "music" | "settings";
+export type AppWindowRole = "debug-overlay" | "music";
 
 /**
  * The sandbox block every app window gets, owned here so no window creation

@@ -26,7 +26,7 @@ export interface AppMenuInput {
   readonly enabledIds: () => readonly string[];
   /** Runs an enable/disable settings command; rejections are logged, not surfaced. */
   readonly dispatch: (command: SettingsCommand) => Promise<void>;
-  /** Opens (or focuses) the settings window. */
+  /** Opens the in-page settings dialog. */
   readonly openSettings: () => void;
   /**
    * Opens one plugin's panel window on demand.

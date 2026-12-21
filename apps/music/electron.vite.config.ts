@@ -7,12 +7,12 @@ import { defineConfig } from "electron-vite";
  *
  * Renderer: scoped to the local pages only. The music window loads
  * https://music.youtube.com directly, so no renderer bundle is ever injected
- * into it; the local entries are `src/renderer/debug/index.html` (opened when
- * `LOUNGE_DEBUG_STATE=1` is set) and `src/renderer/settings/index.html` (opened
- * by Ctrl+, or `LOUNGE_SETTINGS=1`). Their output lands at
- * `out/renderer/{debug,settings}/index.html`, next to `out/main` and
- * `out/preload`. The update toast is not a renderer entry: it is a DOM component
- * the preload builds into the music page (`src/preload/update-toast.ts`).
+ * into it; the only local entry is `src/renderer/debug/index.html` (opened when
+ * `LOUNGE_DEBUG_STATE=1` is set), whose output lands at
+ * `out/renderer/debug/index.html`, next to `out/main` and `out/preload`. Neither
+ * the update toast nor the settings dialog is a renderer entry: both are DOM
+ * components the preload builds into the music page (`src/preload/update-toast.ts`,
+ * `src/preload/settings-dialog.ts`).
  */
 export default defineConfig({
   main: {
@@ -84,7 +84,6 @@ export default defineConfig({
       rolldownOptions: {
         input: {
           debug: "debug/index.html",
-          settings: "settings/index.html",
         },
       },
     },

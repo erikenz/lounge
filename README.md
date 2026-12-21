@@ -4,7 +4,7 @@ Lounge is an Electron desktop app for [YouTube Music](https://music.youtube.com)
 
 ## Features
 
-- **Desktop shell:** keyboard shortcuts, native menu, settings window, window geometry and volume persistence, and a debug state overlay.
+- **Desktop shell:** keyboard shortcuts, native menu, in-page settings dialog, window geometry and volume persistence, and a debug state overlay.
 - **Wire-level playback state:** an in-process Chrome DevTools Protocol interceptor reads YouTube Music's InnerTube traffic instead of scraping the page's DOM.
 - **Plugin runtime:** first-party plugins can contribute settings, panel commands, overlays, global shortcuts, notifications and page integrations.
 - **Desktop integration:** Linux MPRIS media controls, global media keys, desktop notifications and picture-in-picture.
@@ -67,7 +67,7 @@ Twelve first-party plugins ship with Lounge:
 | `notifications`      | One desktop notification whenever a new track starts.                                                 |
 | `sleep-timer`        | A countdown that pauses playback when it reaches zero.                                                |
 
-Plugins are enabled and configured from the settings window (`Ctrl+,`, or `Cmd+,` on macOS). Two plugins (`synced-lyrics` and `vim-mode`) inject into the YouTube Music page and declare `capabilities: { dom: true }`; enabling either shows a warning and asks for confirmation.
+Plugins are enabled and configured from the settings dialog (`Ctrl+,`, or `Cmd+,` on macOS). Two plugins (`synced-lyrics` and `vim-mode`) inject into the YouTube Music page and declare `capabilities: { dom: true }`; enabling either shows a warning and asks for confirmation.
 
 ## Data and network
 
