@@ -1,6 +1,8 @@
 import type { PluginDefinition } from "@lounge/plugin-kit";
 import { INJECTION_WARNING } from "@lounge/plugin-kit";
 import preciseVolume from "@lounge/plugin-precise-volume";
+import sleepTimer from "@lounge/plugin-sleep-timer";
+import vimMode from "@lounge/plugin-vim-mode";
 import type { JsonValue } from "@lounge/store";
 import { describe, expect, it, vi } from "vitest";
 
@@ -169,6 +171,20 @@ describe("buildPluginState", () => {
     expect(Object.hasOwn(state.plugins[0] ?? {}, "settings")).toBe(false);
   });
 
+  it("marks a plugin that owns a panel and omits the flag for one that does not", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({ id: "panel-owner", openPanel: () => null }),
+        definition({ id: "plain" }),
+      ],
+      enabled: [],
+    });
+
+    expect(state.plugins[0]?.hasPanel).toBe(true);
+    expect(Object.hasOwn(state.plugins[1] ?? {}, "hasPanel")).toBe(false);
+  });
+
   it("omits the warning for a plain plugin", () => {
     const state = buildPluginState({
       configStore: emptyStore,
@@ -190,7 +206,7 @@ describe("buildPluginState", () => {
     expect(Object.hasOwn(state.plugins[0] ?? {}, "values")).toBe(false);
   });
 
-  it("drops a field the settings window cannot render instead of failing", () => {
+  it("drops a field the settings dialog cannot render instead of failing", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
 
     const state = buildPluginState({
@@ -198,8 +214,8 @@ describe("buildPluginState", () => {
       definitions: [
         definition({
           id: "half-broken",
-          // A plugin can declare anything; the window can only render four types.
-          // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a field type the settings window cannot render is exactly the case under test.
+          // A plugin can declare anything; the dialog can only render four types.
+          // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a field type the settings dialog cannot render is exactly the case under test.
           settings: {
             fields: [
               { key: "mode", label: "Mode", type: "color" },
@@ -230,5 +246,90 @@ describe("buildPluginState", () => {
       type: "number",
     });
     expect(state.plugins[0]?.values).toStrictEqual({ step: 0.02 });
+    expect(state.plugins[0]?.defaults).toStrictEqual({
+      autoOpenPanel: false,
+      step: 0.01,
+    });
+  });
+
+  it("ships each field's schema default so an empty store still shows real values", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [sleepTimer],
+      enabled: [],
+    });
+
+    // Nothing was ever written: no stored values at all, but the schema default
+    // the plugin runs with is still on the entry for the window to prefill.
+    expect(state.plugins[0]?.values).toBeUndefined();
+    expect(state.plugins[0]?.defaults).toStrictEqual({
+      autoOpenPanel: false,
+      defaultMinutes: 30,
+    });
+  });
+
+  it("keeps stored values and schema defaults separate on the same entry", () => {
+    const state = buildPluginState({
+      configStore: configStore({ "sleep-timer": { defaultMinutes: 45 } }),
+      definitions: [sleepTimer],
+      enabled: [],
+    });
+
+    expect(state.plugins[0]?.values).toStrictEqual({ defaultMinutes: 45 });
+    expect(state.plugins[0]?.defaults).toStrictEqual({
+      autoOpenPanel: false,
+      defaultMinutes: 30,
+    });
+  });
+
+  it("reads dotted schema defaults too, as a nested plugin declares them", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [vimMode],
+      enabled: [],
+    });
+
+    const defaults = state.plugins[0]?.defaults;
+    expect(defaults?.hintAction).toBe("focus");
+    expect(definitionsDefaultFor(state, "keymap.scrollDown")).toBe("j");
+  });
+
+  it("carries a startup failure message on the plugin that failed to start", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({ id: "sleep-timer" }),
+        definition({ id: "adblocker" }),
+      ],
+      enabled: ["adblocker"],
+      startFailures: new Map([["sleep-timer", "setup threw"]]),
+    });
+
+    expect(state.plugins[0]?.failedToStart).toBe("setup threw");
+    expect(state.plugins[0]?.enabled).toBe(false);
+    expect(Object.hasOwn(state.plugins[1] ?? {}, "failedToStart")).toBe(false);
+  });
+
+  it("omits defaults when a plugin's schema gives none for its fields", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({
+          id: "no-schema",
+          settings: {
+            fields: [{ key: "mode", label: "Mode", type: "string" }],
+          },
+        }),
+      ],
+      enabled: [],
+    });
+
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "defaults")).toBe(false);
   });
 });
+
+/** Reads one default off the first entry, keeping the assertion type-safe. */
+const definitionsDefaultFor = (
+  state: ReturnType<typeof buildPluginState>,
+  key: string
+): unknown => state.plugins[0]?.defaults?.[key];

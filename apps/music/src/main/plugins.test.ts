@@ -91,9 +91,16 @@ describe("disposePluginRuntime", () => {
  * stand-in writes through `setPluginConfig` too: what the store holds afterwards
  * is what a real first run leaves behind for the next launch.
  */
-const firstRunFixture = (failingId: string) => {
+const startupFixture = (options: {
+  readonly failingId: string;
+  readonly persisted?: readonly string[];
+}) => {
   const data = new Map<string, unknown>();
+  if (options.persisted !== undefined) {
+    data.set(ENABLED_PLUGINS_CONFIG_ID, { enabled: [...options.persisted] });
+  }
   const enabled: string[] = [];
+  const attempts: string[] = [];
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a two-method config-store double on purpose; the plugin only reads and writes one config id through it.
   const configStore = {
     getPluginConfig: (pluginId: string) => data.get(pluginId),
@@ -107,7 +114,8 @@ const firstRunFixture = (failingId: string) => {
     disable: () => null,
     dispose: () => null,
     enable: (id: string) => {
-      if (id === failingId) {
+      attempts.push(id);
+      if (id === options.failingId) {
         return Promise.reject(new Error("setup threw"));
       }
       enabled.push(id);
@@ -118,31 +126,96 @@ const firstRunFixture = (failingId: string) => {
     },
     enabled: () => [...enabled],
   } as unknown as PluginRuntime;
-  return { configStore, data, runtime };
+  return { attempts, configStore, data, runtime };
 };
 
 describe("enablePersistedPlugins", () => {
-  it("skips a plugin that throws on first run instead of aborting startup", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
-    const info = vi.spyOn(console, "info").mockImplementation(() => null);
-    const failing = firstPartyPluginDefinitions[0].id;
-    const expected = firstPartyPluginDefinitions
-      .slice(1)
-      .map((definition) => definition.id);
-    const fixture = firstRunFixture(failing);
+  it("enables nothing on first run and persists an empty selection", async () => {
+    const fixture = startupFixture({ failingId: "" });
+    const failures = new Map<string, string>();
 
     const running = await enablePersistedPlugins(
       fixture.runtime,
-      fixture.configStore
+      fixture.configStore,
+      failures
     );
 
-    expect(running).toEqual(expected);
-    // The list now exists, so the next launch takes the persisted path instead of
-    // replaying this loop — and the plugins that did start are what runs.
+    expect(running).toEqual([]);
+    expect(fixture.attempts).toEqual([]);
+    expect(failures.size).toBe(0);
+    // Persisted on first run too, so "all off" is indistinguishable from a list
+    // the user cleared on purpose.
     expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
-      enabled: expected,
+      enabled: [],
     });
+  });
+
+  it("keeps everything off when the persisted list was cleared on purpose", async () => {
+    const fixture = startupFixture({ failingId: "", persisted: [] });
+
+    const running = await enablePersistedPlugins(
+      fixture.runtime,
+      fixture.configStore,
+      new Map<string, string>()
+    );
+
+    expect(running).toEqual([]);
+    expect(fixture.attempts).toEqual([]);
+    expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
+      enabled: [],
+    });
+  });
+
+  it("keeps a failed plugin in the persisted intent and retries it next launch", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const info = vi.spyOn(console, "info").mockImplementation(() => null);
+    const persisted = firstPartyPluginDefinitions
+      .slice(0, 3)
+      .map((definition) => definition.id);
+    const failing = persisted[1] ?? "";
+    const fixture = startupFixture({ failingId: failing, persisted });
+    const failures = new Map<string, string>();
+
+    const running = await enablePersistedPlugins(
+      fixture.runtime,
+      fixture.configStore,
+      failures
+    );
+
+    expect(running).toEqual([persisted[0], persisted[2]]);
+    expect(failures.get(failing)).toBe("setup threw");
+    // The runtime persists each successful activate, so the failed id would be
+    // dropped without the restore: the original intent (order included) stays.
+    expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
+      enabled: persisted,
+    });
+
+    // Next launch: the same persisted list is read and the failed plugin is
+    // attempted again.
+    const next = startupFixture({ failingId: "", persisted });
+    await enablePersistedPlugins(
+      next.runtime,
+      next.configStore,
+      new Map<string, string>()
+    );
+    expect(next.attempts).toEqual(persisted);
     warn.mockRestore();
+    info.mockRestore();
+  });
+
+  it("clears a stale failure when the plugin starts", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => null);
+    const persisted = [firstPartyPluginDefinitions[0]?.id ?? ""];
+    const fixture = startupFixture({ failingId: "", persisted });
+    const failures = new Map([[persisted[0] ?? "", "old failure"]]);
+
+    await enablePersistedPlugins(
+      fixture.runtime,
+      fixture.configStore,
+      failures
+    );
+
+    expect(failures.has(persisted[0] ?? "")).toBe(false);
     info.mockRestore();
   });
 });
@@ -403,9 +476,9 @@ describe("createOverlayGeometryStore", () => {
 /**
  * The app's on-demand panel path, over stand-in lookups.
  *
- * `openPluginPanel` is the Plugins menu's own entry point: a panel cannot ask to
- * be opened (the `plugin-command` that would open it can only come FROM a panel),
- * so this is what a menu click calls.
+ * `openPluginPanel` is the context menu's and settings dialog's entry point: a
+ * panel cannot ask to be opened (the `plugin-command` that would open it can only
+ * come FROM a panel), so this is what those clicks call.
  */
 const panelTargets = (options: {
   readonly enabled?: boolean;

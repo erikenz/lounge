@@ -34,12 +34,15 @@ import type {
   ConfigSchema,
   JsonValue,
   LoungeConfig,
+  MenuConfig,
   UpdatesConfig,
   WindowState,
 } from "./schema";
 
 /** Compiled-time allow-list of readable/writable config paths. */
 export type ConfigPath =
+  | "menu"
+  | "menu.autoHide"
   | "plugins"
   | "updates"
   | "updates.checkOnStart"
@@ -61,11 +64,15 @@ type PathValue<P extends ConfigPath> = P extends `window.${infer K}`
         ? UpdatesConfig
         : P extends "updates.checkOnStart"
           ? boolean
-          : P extends "volume" | "version"
-            ? number
-            : P extends "plugins"
-              ? Record<string, JsonValue>
-              : never;
+          : P extends "menu"
+            ? MenuConfig
+            : P extends "menu.autoHide"
+              ? boolean
+              : P extends "volume" | "version"
+                ? number
+                : P extends "plugins"
+                  ? Record<string, JsonValue>
+                  : never;
 
 export interface ConfigStoreOptions {
   /** Directory holding the config file; created on first write. */

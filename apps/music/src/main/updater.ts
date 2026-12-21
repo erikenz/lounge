@@ -286,7 +286,7 @@ export interface UpdateController {
   readonly setCheckOnStart: (enabled: boolean) => void;
   /** Arms the session's check. Idempotent. */
   readonly start: () => void;
-  /** What the settings window and the toast render. */
+  /** What the settings dialog and the toast render. */
   readonly state: () => UpdateState;
 }
 

@@ -5,9 +5,8 @@
  * session's `webRequest` BEFORE the main window's first navigation to the music
  * origin leaves the session. Plugins used to come up after the first page load,
  * so a whole start's worth of ad and tracker requests (`pagead`,
- * `googletagmanager.com`, …) escaped the `adblocker` unblocked, and a fresh
- * install — where the default plugins enable on first run — was never protected
- * on its very first load.
+ * `googletagmanager.com`, …) escaped the `adblocker` unblocked, and a plugin the
+ * user had enabled was never protected on its very first load.
  *
  * This module is that ordering as code, and the seam the startup test holds:
  * plugins start first and are awaited to completion, and only then does the

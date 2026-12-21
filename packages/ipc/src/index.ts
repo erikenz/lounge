@@ -70,6 +70,8 @@ export {
 } from "./preload-api";
 
 export {
+  appCommandSchema,
+  appStateSchema,
   lyricsSchema,
   playabilitySchema,
   playbackCommandSchema,
@@ -80,6 +82,7 @@ export {
   pluginStateSchema,
   settingsCommandSchema,
   settingsDescriptorSchema,
+  settingsDialogCommandSchema,
   settingsFieldSchema,
   SPEED_MAX,
   SPEED_MIN,
@@ -97,6 +100,8 @@ export {
   videoEventSchema,
   videoHealthSchema,
   videoHookHealthSchema,
+  type AppCommand,
+  type AppState,
   type Lyrics,
   type Playability,
   type Playback,
@@ -107,6 +112,7 @@ export {
   type PluginStateEntry,
   type SettingsCommand,
   type SettingsDescriptor,
+  type SettingsDialogCommand,
   type SettingsField,
   type StateSnapshot,
   type SubscriptionCommand,

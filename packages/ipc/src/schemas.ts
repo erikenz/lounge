@@ -190,7 +190,7 @@ export const pluginConfigWriteSchema = z.strictObject({
 export type PluginConfigWrite = z.infer<typeof pluginConfigWriteSchema>;
 
 /**
- * One editable setting a plugin exposes to the settings window.
+ * One editable setting a plugin exposes to the settings dialog.
  *
  * Mirrors the kit's `SettingsField` union: `key` is the plugin-scoped config path
  * a write goes to, and the rest is purely what a form control needs. The
@@ -250,19 +250,38 @@ export const settingsDescriptorSchema = z.strictObject({
 export type SettingsDescriptor = z.infer<typeof settingsDescriptorSchema>;
 
 /**
- * One plugin as the settings window sees it: identity, state, editor shape, and
- * the current value of each field it can edit.
+ * One plugin as the settings dialog sees it: identity, state, editor shape, and
+ * the values of each field it can edit.
  */
 export const pluginStateEntrySchema = z.strictObject({
+  /**
+   * Field key (the plugin-scoped config path) to the default the plugin's own
+   * config schema computes for it. Absent when the schema gives no default (or
+   * the plugin has no settings), and a key is left out when that field has no
+   * schema default, so the dialog can fall back to stored ?? default without
+   * inventing values.
+   */
+  defaults: z.record(z.string(), z.json()).optional(),
   description: z.string().optional(),
   enabled: z.boolean(),
+  /**
+   * Why this plugin failed to start despite the persisted enable list still
+   * naming it. Absent when startup succeeded (or was never attempted).
+   */
+  failedToStart: z.string().min(1).optional(),
+  /**
+   * Whether the plugin owns an on-demand panel (`definition.openPanel`).
+   * Absent for a plugin with no panel, so the card offers "Open panel" only for
+   * a plugin that actually has one to open.
+   */
+  hasPanel: z.boolean().optional(),
   id: z.string().min(1),
   name: z.string().min(1),
   settings: settingsDescriptorSchema.optional(),
   /**
    * Field key (the plugin-scoped config path) to its currently stored value.
    * Absent for a plugin with no stored config, and a key is left out when
-   * nothing is stored there, so the control keeps its own empty state.
+   * nothing is stored there, so the control falls back to its schema default.
    */
   values: z.record(z.string(), z.json()).optional(),
   /**
@@ -276,11 +295,11 @@ export const pluginStateEntrySchema = z.strictObject({
 export type PluginStateEntry = z.infer<typeof pluginStateEntrySchema>;
 
 /**
- * The full plugin-state snapshot pushed to the settings window.
+ * The full plugin-state snapshot pushed to the music page's settings dialog.
  *
  * Like `state-snapshot` it carries the whole picture rather than a delta, so a
- * window that opens late converges on the first message it receives. Only the
- * settings window subscribes; the music page never sees it.
+ * dialog that opens late converges on the first message it receives. Only the
+ * music page subscribes; no other document sees it.
  */
 export const pluginStateSchema = z.strictObject({
   plugins: z.array(pluginStateEntrySchema),
@@ -289,16 +308,25 @@ export const pluginStateSchema = z.strictObject({
 export type PluginState = z.infer<typeof pluginStateSchema>;
 
 /**
- * One command the settings window sends to the main process.
+ * One command the in-page settings dialog sends to the main process.
  *
  * `enable` / `disable` are runtime operations the kit owns; `set-config` writes
  * one plugin-scoped config path through that plugin's own `ctx.set`, so the
- * plugin's config schema stays the only validator. `path` and `value` are only
- * meaningful for `set-config` and are validated there, not here: the bridge
- * guarantees the envelope, main guarantees the write.
+ * plugin's config schema stays the only validator; `reset-config` writes every
+ * settings field back to its schema default; `open-panel` asks main to open a
+ * plugin's panel window (main still checks that the plugin owns one and is
+ * enabled). `path` and `value` are only meaningful for `set-config` and are
+ * validated there, not here: the bridge guarantees the envelope, main
+ * guarantees the write.
  */
 export const settingsCommandSchema = z.strictObject({
-  action: z.enum(["enable", "disable", "set-config"]),
+  action: z.enum([
+    "enable",
+    "disable",
+    "open-panel",
+    "reset-config",
+    "set-config",
+  ]),
   /**
    * Set by a window that spent its warning click on `enable`.
    *
@@ -357,6 +385,20 @@ export const stateSnapshotSchema = z.strictObject({
 export type StateSnapshot = z.infer<typeof stateSnapshotSchema>;
 
 /**
+ * The command main pushes to open the in-page settings dialog.
+ *
+ * Whether the dialog is on screen is page state owned by the preload; main only
+ * says when to open it (app menu, Ctrl+, or `LOUNGE_SETTINGS`). There is no
+ * close command: closing is a local interaction with the dialog's close button
+ * or Esc.
+ */
+export const settingsDialogCommandSchema = z.strictObject({
+  action: z.literal("open"),
+});
+
+export type SettingsDialogCommand = z.infer<typeof settingsDialogCommandSchema>;
+
+/**
  * A downloaded update the user can install by restarting.
  *
  * `changelogUrl` is composed in main, never in a renderer: the window that shows
@@ -371,10 +413,10 @@ export const updateReadySchema = z.strictObject({
 export type UpdateReady = z.infer<typeof updateReadySchema>;
 
 /**
- * The update picture the settings window and the in-page toast render.
+ * The update picture the in-page settings dialog and update toast render.
  *
- * One channel for both: the settings window reads `checkOnStart` (the toggle it
- * owns) and the toast reads `ready` (what it announces). `ready` is null until a
+ * One channel for both: the dialog reads `checkOnStart` (the toggle it owns)
+ * and the toast reads `ready` (what it announces). `ready` is null until a
  * download finishes, and stays null on a build that does not update itself.
  */
 export const updateStateSchema = z.strictObject({
@@ -385,13 +427,12 @@ export const updateStateSchema = z.strictObject({
 export type UpdateState = z.infer<typeof updateStateSchema>;
 
 /**
- * One action the settings window sends about updates.
+ * One action the in-page settings dialog sends about updates.
  *
- * Only the persisted toggle travels on this channel, because only the settings
- * window may send it. The actions the in-page toast offers live on their own
- * channel ({@link updateToastCommandSchema}), so each channel carries exactly the
- * sender trust it needs: this one is a local app document, that one is the music
- * origin and nothing else.
+ * Only the persisted toggle travels on this channel, because only the dialog's
+ * App section may send it. The actions the update toast offers live on their own
+ * channel ({@link updateToastCommandSchema}); both are trusted to the music
+ * origin now that the dialog and toast both render in the music page.
  */
 export const updateCommandSchema = z.strictObject({
   action: z.literal("set-check-on-start"),
@@ -416,6 +457,31 @@ export const updateToastCommandSchema = z.discriminatedUnion("action", [
 export type UpdateToastCommand = z.infer<typeof updateToastCommandSchema>;
 
 /**
+ * App-level preferences the in-page settings dialog renders.
+ *
+ * The App section's menu-bar toggle is not part of the update picture, so it
+ * travels on its own state rather than widening `update-state`.
+ */
+export const appStateSchema = z.strictObject({
+  menuAutoHide: z.boolean(),
+});
+
+export type AppState = z.infer<typeof appStateSchema>;
+
+/**
+ * One action the in-page settings dialog sends about app-level preferences.
+ *
+ * Only the dialog's App section may send it, and the value is the one boolean
+ * that preference stores; main validates and persists it.
+ */
+export const appCommandSchema = z.strictObject({
+  action: z.literal("set-menu-auto-hide"),
+  value: z.boolean(),
+});
+
+export type AppCommand = z.infer<typeof appCommandSchema>;
+
+/**
  * Every `main->renderer` channel a renderer may hold a subscription on.
  *
  * Kept as a literal list rather than derived from the registry so the schema
@@ -428,7 +494,9 @@ export const SUBSCRIBABLE_CHANNEL_NAMES = [
   "playback-command",
   "transport-command",
   "plugin-state",
+  "settings-dialog",
   "update-state",
+  "app-state",
 ] as const;
 
 /**

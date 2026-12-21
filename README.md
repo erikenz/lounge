@@ -4,7 +4,7 @@ Lounge is an Electron desktop app for [YouTube Music](https://music.youtube.com)
 
 ## Features
 
-- **Desktop shell:** keyboard shortcuts, native menu, settings window, window geometry and volume persistence, and a debug state overlay.
+- **Desktop shell:** keyboard shortcuts, native menu and right-click context menu, in-page settings dialog, window geometry and volume persistence, and a debug state overlay.
 - **Wire-level playback state:** an in-process Chrome DevTools Protocol interceptor reads YouTube Music's InnerTube traffic instead of scraping the page's DOM.
 - **Plugin runtime:** first-party plugins can contribute settings, panel commands, overlays, global shortcuts, notifications and page integrations.
 - **Desktop integration:** Linux MPRIS media controls, global media keys, desktop notifications and picture-in-picture.
@@ -67,13 +67,15 @@ Twelve first-party plugins ship with Lounge:
 | `notifications`      | One desktop notification whenever a new track starts.                                                 |
 | `sleep-timer`        | A countdown that pauses playback when it reaches zero.                                                |
 
-Plugins are enabled and configured from the settings window (`Ctrl+,`, or `Cmd+,` on macOS). Two plugins (`synced-lyrics` and `vim-mode`) inject into the YouTube Music page and declare `capabilities: { dom: true }`; enabling either shows a warning and asks for confirmation.
+Plugins are enabled and configured from the settings dialog (`Ctrl+,`, or `Cmd+,` on macOS). Running plugins that own a panel can also be opened from the page's right-click menu. Two plugins (`synced-lyrics` and `vim-mode`) inject into the YouTube Music page and declare `capabilities: { dom: true }`; enabling either shows a warning and asks for confirmation.
+
+The menu bar is shown by default; **Settings → App** can auto-hide it until `Alt` is pressed.
 
 ## Data and network
 
 Lounge has no user accounts, backend service, analytics or telemetry. Settings, plugin configuration and plugin storage live under Electron's user data directory; deleting that directory resets the app and signs you out of YouTube Music.
 
-The app observes YouTube Music's network traffic locally and does not forward it. The `synced-lyrics` plugin (enabled by default) sends the current track's artist, title and duration to `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text to `translate.googleapis.com`. AppImage builds also query GitHub Releases for updates unless disabled in Settings.
+The app observes YouTube Music's network traffic locally and does not forward it. The `synced-lyrics` plugin, once enabled, sends the current track's artist, title and duration to `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text to `translate.googleapis.com`. AppImage builds also query GitHub Releases for updates unless disabled in Settings.
 
 ## Development
 

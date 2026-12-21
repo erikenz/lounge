@@ -36,7 +36,7 @@ describe("isMusicUrl", () => {
       "http://music.youtube.com/watch?v=1",
       "https://music.youtube.com:8443/watch?v=1",
       "https://www.youtube.com/watch?v=1",
-      "file:///app/out/renderer/settings/index.html",
+      "file:///app/out/renderer/debug/index.html",
       "data:text/html,panel",
     ]) {
       expect(isMusicUrl(url)).toBe(false);

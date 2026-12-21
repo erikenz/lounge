@@ -119,6 +119,30 @@ export const parsePluginConfig = (
     : toPluginConfigValue(parsed.data);
 };
 
+/**
+ * The config a plugin's schema produces from an empty document.
+ *
+ * Runs the plugin's own schema with `{}` and returns its output: on a zod
+ * object every defaulted key is filled in, which is the same default document
+ * the plugin reads before a user has written anything. A plugin with no schema,
+ * or one whose schema rejects an empty document (a required key without a
+ * default), has no computed defaults and yields `undefined` rather than a made-up
+ * document.
+ */
+export const readPluginConfigDefaults = (
+  definition: PluginDefinition
+): JsonValue | undefined => {
+  const schema = definition.config?.schema;
+  if (schema === undefined) {
+    return undefined;
+  }
+  const parsed = schema.safeParse({});
+  if (!parsed.success || parsed.data === undefined) {
+    return undefined;
+  }
+  return parsed.data;
+};
+
 /** What the host app injects to build plugin contexts. */
 export interface PluginContextDeps {
   readonly stateStore: LoungeStore;

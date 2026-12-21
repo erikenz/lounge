@@ -6,6 +6,7 @@ import type { LoungeMusicApi } from "../shared/api";
 import { MUSIC_ORIGIN } from "../shared/music-origin";
 import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
 import { installPageTransport, requestTransportAction } from "./media-session";
+import { startSettingsDialog } from "./settings-dialog";
 import { startUpdateToast } from "./update-toast";
 import { startVideoHook } from "./video-hook";
 
@@ -97,7 +98,7 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
     // Never throw out of the preload: a broken hook must not break the page.
   }
 
-  // Last, and separately guarded: the update toast is the one piece of app UI
+  // Last, and separately guarded: the update toast is one piece of app UI
   // that lives in this document, so it fails alone and never takes the hook with
   // it. A no-op until main pushes a downloaded update (see `update-toast.ts`).
   try {
@@ -120,5 +121,60 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
     });
   } catch {
     // A toast that cannot render is not a reason to break the page.
+  }
+
+  // Separately guarded too: the in-page settings dialog stays absent until main
+  // sends its open command. It subscribes up front so a state push that lands
+  // while it is closed is already there when it opens.
+  try {
+    startSettingsDialog({
+      document,
+      sendSettings: async (command) => {
+        await api.invoke("settings-command", command);
+      },
+      sendApp: async (command) => {
+        await api.invoke("app-command", command);
+      },
+      sendUpdate: async (command) => {
+        await api.invoke("update-command", command);
+      },
+      subscribeAppState: (handler) =>
+        api.subscribe("app-state", handler, (failure) => {
+          console.warn(
+            "[lounge-music] app state rejected",
+            failure.code,
+            failure.message
+          );
+        }),
+      subscribePluginState: (handler) =>
+        api.subscribe("plugin-state", handler, (failure) => {
+          console.warn(
+            "[lounge-music] plugin state rejected",
+            failure.code,
+            failure.message
+          );
+        }),
+      subscribeSettingsDialog: (handler) =>
+        api.subscribe("settings-dialog", handler, (failure) => {
+          console.warn(
+            "[lounge-music] settings dialog command rejected",
+            failure.code,
+            failure.message
+          );
+        }),
+      subscribeUpdateState: (handler) =>
+        api.subscribe("update-state", handler, (failure) => {
+          console.warn(
+            "[lounge-music] update state rejected",
+            failure.code,
+            failure.message
+          );
+        }),
+      warn: (message) => {
+        console.warn(`[lounge-music] ${message}`);
+      },
+    });
+  } catch {
+    // A dialog that cannot render is not a reason to break the page.
   }
 }

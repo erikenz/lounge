@@ -4,18 +4,25 @@ import { createIntegrationCore } from "@lounge/core";
 import type { IntegrationCore } from "@lounge/core";
 import { createMainBridge, loungeChannels } from "@lounge/ipc";
 import type {
+  AppCommand,
+  AppState,
   IpcInvokeEvent,
   LoungeChannels,
   MainBridge,
   PluginCommand,
   SettingsCommand,
+  SettingsDialogCommand,
   SubscriptionCommand,
   UpdateCommand,
   UpdateToastCommand,
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
-import { createConfigStore, DEFAULT_CHECK_ON_START } from "@lounge/store";
+import {
+  createConfigStore,
+  DEFAULT_CHECK_ON_START,
+  DEFAULT_MENU_AUTO_HIDE,
+} from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
 import {
   app,
@@ -34,6 +41,7 @@ import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
 import type { AboutInfo } from "./about";
 import { createAppWindow } from "./app-window";
 import { toWebContentsLike } from "./cdp-adapter";
+import { buildContextMenuTemplate } from "./context-menu";
 import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
 import { withSenderPolicy } from "./ipc-senders";
@@ -51,8 +59,9 @@ import {
 } from "./plugins";
 import { createPushService } from "./push-service";
 import { toWebRequestLike } from "./request-block";
+import { settingsShortcutAction } from "./settings-shortcut";
 import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
-import { isPluginStateTarget, selectSnapshotTargets } from "./snapshot-targets";
+import { isMusicWindowTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { startMusicSession } from "./startup-sequence";
 import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
@@ -163,20 +172,12 @@ const devEnv = (name: string): string | undefined =>
   app.isPackaged ? undefined : process.env[name];
 const DEBUG_OVERLAY_WIDTH = 400;
 const DEBUG_OVERLAY_HEIGHT = 560;
-/** The settings window is a small, ordinary window: not a panel, not on top. */
-const SETTINGS_WIDTH = 420;
-const SETTINGS_HEIGHT = 560;
-const SETTINGS_MIN_WIDTH = 380;
-const SETTINGS_MIN_HEIGHT = 480;
-/** Key that opens the settings window: Ctrl+, (Cmd+, on macOS). */
-const SETTINGS_SHORTCUT_KEY = ",";
 
 // The main process is bundled to CommonJS (electron-vite's default for a
 // non-ESM package), so `__dirname` is the real runtime global here.
 // oxlint-disable-next-line unicorn/prefer-module
 const RENDERER_ROOT = path.join(__dirname, "../renderer");
 const DEBUG_OVERLAY_PATH = path.join(RENDERER_ROOT, "debug/index.html");
-const SETTINGS_PAGE_PATH = path.join(RENDERER_ROOT, "settings/index.html");
 
 let activeCore: IntegrationCore | undefined;
 let activeBridge: MainBridge<LoungeChannels> | undefined;
@@ -186,8 +187,6 @@ let updates: UpdateController | undefined;
 let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
 /** The exported MPRIS player; undefined when the session bus is unavailable. */
 let mprisService: MprisService | undefined;
-/** The single settings window; destroyed on close, recreated on the next open. */
-let settingsWindow: BrowserWindow | undefined;
 /** The music window, for the menu entry that steers it back home. */
 let musicWindow: BrowserWindow | undefined;
 let shuttingDown = false;
@@ -255,23 +254,37 @@ pushService.register("state-snapshot", {
 
 pushService.register("plugin-state", {
   payload: () => pluginRuntime?.pluginState(),
-  // Only the settings window subscribes to `plugin-state`: the music page has
-  // no use for it, and an overlay panel is `data:` with nothing to render it in.
+  // The in-page settings dialog renders this snapshot, so the music window is
+  // the only target: a `data:` overlay panel or a `file:` debug page has no
+  // dialog to render it in.
   primeOnLoad: true,
-  select: () => {
-    const target = settingsWindow;
-    return target !== undefined && isPluginStateTarget(target, RENDERER_ROOT)
-      ? [target]
-      : [];
-  },
+  select: (windows) => windows.filter((window) => isMusicWindowTarget(window)),
+});
+
+pushService.register("settings-dialog", {
+  // Opening the dialog is an event, not state: the dialog stays closed until
+  // main says open (menu, Ctrl+, or LOUNGE_SETTINGS), and a reload must not
+  // resurrect it on its own.
+  payload: (): SettingsDialogCommand => ({ action: "open" }),
+  select: (windows) => windows.filter((window) => isMusicWindowTarget(window)),
 });
 
 pushService.register("update-state", {
   payload: () => updates?.state(),
-  // Both surfaces that render update state: the settings window and the music
-  // page's toast, selected by the same rule as snapshots.
+  // The in-page update toast (and the dialog's App section) read this; selected
+  // by the same rule as snapshots so a reload primes the music page too.
   primeOnLoad: true,
   select: (windows) => selectSnapshotTargets(windows, RENDERER_ROOT),
+});
+
+pushService.register("app-state", {
+  // The dialog's App section renders the persisted menu-bar preference. Like
+  // `plugin-state`, only the music window holds the dialog.
+  payload: (): AppState => ({
+    menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
+  }),
+  primeOnLoad: true,
+  select: (windows) => windows.filter((window) => isMusicWindowTarget(window)),
 });
 
 /** Only same-origin music.youtube.com targets are ever loaded on request. */
@@ -304,6 +317,22 @@ const loadInWindow = async (
   } catch (error: unknown) {
     console.error("[lounge-music] failed to load", url, error);
   }
+};
+
+/**
+ * Sends the music window back to YouTube Music.
+ *
+ * The window has no address bar and no back button, and the sign-in flow it
+ * may follow (`./navigation-policy`) can be abandoned; without this a user who
+ * closes Google's page is left with no way home. Both the View menu and the
+ * page's context menu point here.
+ */
+const steerBackToMusic = (): void => {
+  const window = musicWindow;
+  if (window === undefined || window.isDestroyed()) {
+    return;
+  }
+  void loadInWindow(window, MUSIC_ORIGIN);
 };
 
 interface Debounced {
@@ -354,12 +383,33 @@ const windowOptionsFrom = (
   return { height, width };
 };
 
-const createMainWindow = (geometry: WindowState): BrowserWindow => {
+/**
+ * Applies the menu-bar preference to one live window.
+ *
+ * `setAutoHideMenuBar(true)` does not hide an already visible bar on its own, so
+ * the visibility is set alongside it: the toggle takes effect immediately and
+ * Alt still brings an auto-hidden bar back.
+ */
+const applyMenuAutoHide = (
+  window: BrowserWindow | undefined,
+  autoHide: boolean
+): void => {
+  if (window === undefined || window.isDestroyed()) {
+    return;
+  }
+  window.setAutoHideMenuBar(autoHide);
+  window.setMenuBarVisibility(!autoHide);
+};
+
+const createMainWindow = (
+  geometry: WindowState,
+  menuAutoHide: boolean
+): BrowserWindow => {
   const window = createAppWindow("music", {
     ...windowOptionsFrom(geometry),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    autoHideMenuBar: true,
+    autoHideMenuBar: menuAutoHide,
     backgroundColor: "#030303",
     show: false,
   });
@@ -422,6 +472,28 @@ const createMainWindow = (geometry: WindowState): BrowserWindow => {
     }
     console.info("[lounge-music] ignoring page unload veto during shutdown");
     event.preventDefault();
+  });
+
+  // The page's native right-click menu is built from live state on every
+  // popup: plugin runtime enablement can change after startup, so a cached
+  // template would list panels that are no longer running or miss new ones.
+  window.webContents.on("context-menu", (_event, params) => {
+    const menu = Menu.buildFromTemplate(
+      buildContextMenuTemplate({
+        backToMusic: steerBackToMusic,
+        definitions: firstPartyPluginDefinitions,
+        editFlags: params.editFlags,
+        enabledIds: () => pluginRuntime?.enabled() ?? [],
+        isEditable: params.isEditable,
+        openPanel: (pluginId) => {
+          // The runtime is absent only before startup finished; a click there
+          // is still a no-op rather than a crash.
+          pluginRuntime?.openPluginPanel(pluginId);
+        },
+        openSettings: openSettingsDialog,
+      })
+    );
+    menu.popup({ frame: params.frame ?? undefined, window });
   });
 
   window.once("ready-to-show", () => {
@@ -497,10 +569,10 @@ const createUpdates = (store: ConfigStore): UpdateController =>
   });
 
 /**
- * The settings window's update action: persist the toggle.
+ * The settings dialog's update action: persist the toggle.
  *
- * The sender policy has already established that this came from one of the app's
- * own documents, and the toggle is the only thing this channel can change.
+ * The sender policy has already established that this came from the music page,
+ * and the toggle is the only thing this channel can change.
  */
 const handleUpdateCommand = (payload: UpdateCommand): void => {
   const controller = updates;
@@ -508,6 +580,32 @@ const handleUpdateCommand = (payload: UpdateCommand): void => {
     throw new Error("the update controller is not running");
   }
   controller.setCheckOnStart(payload.value);
+};
+
+/**
+ * The settings dialog's app-level preference actions.
+ *
+ * Main is the only writer of `menu.autoHide`: the preference is persisted first,
+ * then applied to the live music window and pushed back to the dialog so a
+ * rejected or coalesced write still converges on the stored truth.
+ */
+const handleAppCommand = (payload: AppCommand): void => {
+  const store = configStore;
+  if (store === undefined) {
+    throw new Error("the config store is not running");
+  }
+  switch (payload.action) {
+    case "set-menu-auto-hide": {
+      store.set("menu.autoHide", payload.value);
+      applyMenuAutoHide(musicWindow, payload.value);
+      pushService.push("app-state");
+      return;
+    }
+    default: {
+      // Unreachable: the wire schema enumerates the actions.
+      throw new Error(`unknown app action: ${String(payload.action)}`);
+    }
+  }
 };
 
 /**
@@ -562,42 +660,23 @@ const showAboutDialog = async (): Promise<void> => {
 };
 
 /**
- * Installs (or re-installs) the application menu with current plugin
- * enablement. Called after startup and after every accepted settings command,
- * so the Plugins checkboxes always match reality.
+ * Installs (or re-installs) the application menu.
+ *
+ * Called once after startup and whenever the update picture changes, which is
+ * the only thing the menu depends on now that plugin controls live in the
+ * settings dialog and the page's context menu.
  */
 const refreshAppMenu = (): void => {
-  const runtime = pluginRuntime;
   const menu = Menu.buildFromTemplate(
     buildAppMenuTemplate({
       about: aboutInfo(),
-      definitions: firstPartyPluginDefinitions,
-      enabledIds: () => runtime?.enabled() ?? [],
       // A packaged build ships the menu the README describes: no debugger on the
       // signed-in session and no force-reload that skips the app's own handling.
       debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
-      dispatch: async (command) => {
-        const active = pluginRuntime;
-        if (active === undefined) {
-          throw new Error("the plugin runtime is not running");
-        }
-        await active.dispatchSettingsCommand(command);
-      },
       openSettings: () => {
-        void openSettingsWindow();
+        openSettingsDialog();
       },
-      openPanel: (pluginId) => {
-        // The runtime is absent only before startup finished; a click there is
-        // still a no-op rather than a crash.
-        runtime?.openPluginPanel(pluginId);
-      },
-      backToMusic: () => {
-        const window = musicWindow;
-        if (window === undefined || window.isDestroyed()) {
-          return;
-        }
-        void loadInWindow(window, MUSIC_ORIGIN);
-      },
+      backToMusic: steerBackToMusic,
       showAbout: () => {
         void showAboutDialog();
       },
@@ -613,68 +692,23 @@ const refreshAppMenu = (): void => {
 };
 
 /**
- * The settings window: a local page, never remote content, no video hook.
+ * Tells the music page's preload to open the in-page settings dialog.
  *
- * It reuses the same sandboxed preload as every other window; the preload only
- * starts the video hook for a music.youtube.com origin, so a `file:` page gets
- * the bridge and nothing else. Truly closing it destroys it — state lives in the
- * plugin runtime, so reopening rebuilds the view from a fresh snapshot.
+ * The dialog is page UI, not a window: main owns only the "open" event and
+ * pushes the two snapshots it renders alongside it, so a dialog that opens
+ * while a state push was missed still converges on its first frame. It stays
+ * modeless over the player and closes itself on its own button or Esc.
  */
-const createSettingsWindow = async (): Promise<BrowserWindow> => {
-  const window = createAppWindow("settings", {
-    width: SETTINGS_WIDTH,
-    height: SETTINGS_HEIGHT,
-    minWidth: SETTINGS_MIN_WIDTH,
-    minHeight: SETTINGS_MIN_HEIGHT,
-    autoHideMenuBar: true,
-    backgroundColor: "#101014",
-    show: false,
-    title: "Lounge settings",
-  });
-
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // The first `plugin-state` is pushed at THIS window's load, targeted at it:
-  // the load finishes before `settingsWindow` is assigned, so the service's
-  // select-by-lookup would drop it. (`update-state` reaches the window through
-  // the priming hook; a reload re-pushes both for free.)
-  window.webContents.on("did-finish-load", () => {
-    pushService.pushTo(window, "plugin-state");
-  });
-  window.once("ready-to-show", () => {
-    window.show();
-  });
-  window.on("closed", () => {
-    if (settingsWindow === window) {
-      settingsWindow = undefined;
-    }
-  });
-
-  try {
-    await window.loadFile(SETTINGS_PAGE_PATH);
-  } catch (error: unknown) {
-    console.error("[lounge-music] settings window failed to load", error);
+const openSettingsDialog = (): void => {
+  const channels = [
+    "settings-dialog",
+    "plugin-state",
+    "update-state",
+    "app-state",
+  ] as const;
+  for (const channel of channels) {
+    pushService.push(channel);
   }
-
-  return window;
-};
-
-/** Opens the settings window, focusing the live one instead of adding a second. */
-const openSettingsWindow = async (): Promise<void> => {
-  const existing = settingsWindow;
-
-  if (existing !== undefined && !existing.isDestroyed()) {
-    if (existing.isMinimized()) {
-      existing.restore();
-    }
-    existing.focus();
-    // The two states a reopened settings window re-renders from scratch.
-    for (const channel of ["plugin-state", "update-state"] as const) {
-      pushService.push(channel);
-    }
-    return;
-  }
-
-  settingsWindow = await createSettingsWindow();
 };
 
 /**
@@ -691,27 +725,28 @@ const openEnvironmentWindows = async (): Promise<void> => {
     pushService.push("state-snapshot");
   }
   if (process.env[SETTINGS_ENV] === "1") {
-    await openSettingsWindow();
+    openSettingsDialog();
   }
 };
 
 /**
- * Ctrl+, (Cmd+, on macOS) on the music window opens settings.
+ * Ctrl+, (Cmd+, on macOS) on the music window opens the settings dialog.
  *
  * `before-input-event` is the only keyboard seam a page's own listeners cannot
  * swallow, so the shortcut works even while YouTube's UI has focus.
  */
 const attachSettingsShortcut = (window: BrowserWindow): void => {
   window.webContents.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown" || input.key !== SETTINGS_SHORTCUT_KEY) {
+    const action = settingsShortcutAction(input, process.platform === "darwin");
+    if (action === "ignore") {
       return;
     }
-    const opened = process.platform === "darwin" ? input.meta : input.control;
-    if (!opened) {
-      return;
+    // Only the keyDown half can keep the key from the page; a keyUp open
+    // cannot retroactively suppress a keydown the page already saw.
+    if (action === "open-prevented") {
+      event.preventDefault();
     }
-    event.preventDefault();
-    void openSettingsWindow();
+    openSettingsDialog();
   });
 };
 
@@ -905,12 +940,15 @@ const bootstrap = async (): Promise<void> => {
     // restore target (`volume-loop.ts`).
     const storedVolume = configStore.get("volume");
 
-    const mainWindow = createMainWindow(configStore.get("window") ?? {});
+    const mainWindow = createMainWindow(
+      configStore.get("window") ?? {},
+      configStore.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+    );
     musicWindow = mainWindow;
 
     // The update controller exists before any window that renders update state:
-    // the settings window and the music page's toast both read it, and the config
-    // store is the only authority on the toggle.
+    // the settings dialog and the update toast both read it, and the config store
+    // is the only authority on the toggle.
     updates = createUpdates(configStore);
 
     // The bridge is wired through the sender policy: every invoke listener
@@ -960,13 +998,12 @@ const bootstrap = async (): Promise<void> => {
             throw new Error("the plugin runtime is not running");
           }
           await runtime.dispatchSettingsCommand(payload);
-          // Every accepted command changes what the window shows: the plugin's
+          // Every accepted command changes what the dialog shows: the plugin's
           // enabled flag, a setting, or both. A rejected one throws above and
           // pushes nothing.
           pushService.push("plugin-state");
-          // Keep the Plugins checkboxes in sync with the settings window.
-          refreshAppMenu();
         },
+        "app-command": handleAppCommand,
         "update-command": handleUpdateCommand,
         "update-toast-command": handleUpdateToastCommand,
         "subscription-command": (
@@ -988,9 +1025,13 @@ const bootstrap = async (): Promise<void> => {
     attachSettingsShortcut(mainWindow);
     // The music window exists before `browser-window-created` is registered, so
     // it is primed here, naming its channels: a reload must re-render a toast
-    // main still has. (`state-snapshot` was never primed for this window; the
-    // store pushes cover it.)
-    pushService.primeWindow(mainWindow, ["update-state"]);
+    // main still has and restore the settings dialog's snapshot. (`state-snapshot`
+    // was never primed for this window; the store pushes cover it.)
+    pushService.primeWindow(mainWindow, [
+      "app-state",
+      "plugin-state",
+      "update-state",
+    ]);
 
     // Every window the app opens after this point — a plugin's overlay panel
     // included, since panels are BrowserWindows like any other — starts from the
@@ -1004,19 +1045,17 @@ const bootstrap = async (): Promise<void> => {
     // Startup ordering (issue #70): the persisted request-blocking rules must be
     // registered on the session's `webRequest` BEFORE the first navigation to
     // the music origin leaves the session — otherwise a whole start's worth of
-    // ad and tracker requests escapes the `adblocker` unblocked, and a fresh
-    // install (default plugins enable on first run) is never protected on its
-    // very first load. Plugins that depend on a loaded document stay safe: their
+    // ad and tracker requests escapes the `adblocker` unblocked, and an enabled
+    // adblocker never protects the very first load. Plugins that depend on a
+    // loaded document stay safe: their
     // page scripts run through the inject seam's `did-finish-load` re-injection
     // contract (the seam re-runs every remembered script once the first real
     // document finishes loading), and overlays are independent windows. The
     // bridge and the music window's own web-request filter are the app halves of
     // the two optional plugin seams (`ctx.transport`, `ctx.requests`).
     //
-    // The menu shows plugin checkboxes; it is refreshed inside the seam, once
-    // enablement is known.
     await startMusicSession({
-      loadMusicPage: () => loadInWindow(mainWindow, MUSIC_ORIGIN),
+      loadMusicPage: async () => await loadInWindow(mainWindow, MUSIC_ORIGIN),
       startPlugins: async () => {
         // Read the module-level store here: a closure does not keep the
         // bootstrap-scope narrowing, and the same guard pattern as the bridge
@@ -1025,9 +1064,14 @@ const bootstrap = async (): Promise<void> => {
         if (store === undefined) {
           throw new Error("the config store is not running");
         }
+        // Startup enable failures are recorded here and read by `pluginState`
+        // so the settings card can badge a plugin that did not start without
+        // dropping it from the persisted selection.
+        const startFailures = new Map<string, string>();
         const runtime = createMusicPluginRuntime({
           bridge,
           configStore: store,
+          startFailures,
           stateStore: core.store,
           storedVolume,
           webRequest: toWebRequestLike(
@@ -1035,7 +1079,9 @@ const bootstrap = async (): Promise<void> => {
           ),
         });
         pluginRuntime = runtime;
-        await enablePersistedPlugins(runtime, store);
+        await enablePersistedPlugins(runtime, store, startFailures);
+        // The application menu needs the update controller, which exists; plugin
+        // enablement no longer affects it, so this installs the menu once.
         refreshAppMenu();
       },
     });
@@ -1044,7 +1090,7 @@ const bootstrap = async (): Promise<void> => {
     // the app does, and it must never delay or depend on the shell's startup.
     // Starting the controller is what arms the delayed check (and honours the
     // `updates.checkOnStart` setting, or `LOUNGE_FAKE_UPDATE`); a finished
-    // download rebuilds the menu and reaches the toast through
+    // download rebuilds the menu and reaches the dialog and toast through
     // `onUpdateStateChange`.
     updates.start();
 
@@ -1078,7 +1124,10 @@ const bootstrap = async (): Promise<void> => {
 
     app.on("activate", () => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
-        const window = createMainWindow(configStore?.get("window") ?? {});
+        const window = createMainWindow(
+          configStore?.get("window") ?? {},
+          configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+        );
         musicWindow = window;
         bindWindowGeometry(window);
         attachSettingsShortcut(window);

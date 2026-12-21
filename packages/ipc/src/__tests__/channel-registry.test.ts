@@ -8,11 +8,14 @@ import type {
 import { defineChannels, loungeChannels } from "../channels";
 import { IpcBridgeError } from "../errors";
 import {
+  appCommandSchema,
+  appStateSchema,
   playbackCommandSchema,
   pluginCommandSchema,
   pluginConfigWriteSchema,
   pluginStateSchema,
   settingsCommandSchema,
+  settingsDialogCommandSchema,
   stateSnapshotSchema,
   transportCommandSchema,
   updateCommandSchema,
@@ -85,10 +88,13 @@ describe("loungeChannels", () => {
       "transport-command",
       "plugin-command",
       "settings-command",
+      "settings-dialog",
       "plugin-state",
       "update-state",
       "update-command",
       "update-toast-command",
+      "app-state",
+      "app-command",
       "subscription-command",
     ]);
     expect(loungeChannels["video-event"].payload).toBe(videoEventSchema);
@@ -111,6 +117,10 @@ describe("loungeChannels", () => {
       settingsCommandSchema
     );
     expect(loungeChannels["settings-command"].direction).toBe("renderer->main");
+    expect(loungeChannels["settings-dialog"].payload).toBe(
+      settingsDialogCommandSchema
+    );
+    expect(loungeChannels["settings-dialog"].direction).toBe("main->renderer");
     expect(loungeChannels["plugin-state"].payload).toBe(pluginStateSchema);
     expect(loungeChannels["plugin-state"].direction).toBe("main->renderer");
     expect(loungeChannels["update-state"].payload).toBe(updateStateSchema);
@@ -123,12 +133,34 @@ describe("loungeChannels", () => {
     expect(loungeChannels["update-toast-command"].direction).toBe(
       "renderer->main"
     );
+    expect(loungeChannels["app-state"].payload).toBe(appStateSchema);
+    expect(loungeChannels["app-state"].direction).toBe("main->renderer");
+    expect(loungeChannels["app-command"].payload).toBe(appCommandSchema);
+    expect(loungeChannels["app-command"].direction).toBe("renderer->main");
     expect(loungeChannels["subscription-command"].payload).toBe(
       subscriptionCommandSchema
     );
     expect(loungeChannels["subscription-command"].direction).toBe(
       "renderer->main"
     );
+  });
+});
+
+describe("settings dialog commands", () => {
+  it("accepts only the open action", () => {
+    expect(
+      settingsDialogCommandSchema.safeParse({ action: "open" }).success
+    ).toBe(true);
+    for (const command of [
+      { action: "close" },
+      { action: "toggle" },
+      {},
+      { action: "open", pluginId: "sleep-timer" },
+    ]) {
+      expect(settingsDialogCommandSchema.safeParse(command).success).toBe(
+        false
+      );
+    }
   });
 });
 
@@ -170,8 +202,8 @@ describe("update schemas", () => {
       }).success
     ).toBe(true);
 
-    // The page-owned actions are not accepted here: only the settings window may
-    // persist the toggle, and only the music page may install or open a link.
+    // The page-owned actions are not accepted here: only the settings dialog may
+    // persist the toggle, and only the toast may install or open a link.
     for (const command of [
       { action: "set-check-on-start" },
       { action: "set-check-on-start", value: "no" },
@@ -195,6 +227,36 @@ describe("update schemas", () => {
       {},
     ]) {
       expect(updateToastCommandSchema.safeParse(command).success).toBe(false);
+    }
+  });
+});
+
+describe("app settings schemas", () => {
+  it("accepts a boolean menu auto-hide state and nothing else", () => {
+    expect(appStateSchema.safeParse({ menuAutoHide: true }).success).toBe(true);
+    expect(appStateSchema.safeParse({ menuAutoHide: false }).success).toBe(
+      true
+    );
+    for (const state of [{}, { menuAutoHide: "yes" }, { autoHide: true }]) {
+      expect(appStateSchema.safeParse(state).success).toBe(false);
+    }
+  });
+
+  it("accepts only the menu auto-hide command with a boolean value", () => {
+    expect(
+      appCommandSchema.safeParse({
+        action: "set-menu-auto-hide",
+        value: true,
+      }).success
+    ).toBe(true);
+
+    for (const command of [
+      { action: "set-menu-auto-hide" },
+      { action: "set-menu-auto-hide", value: "yes" },
+      { action: "set-check-on-start", value: true },
+      { action: "set-menu-auto-hide", value: true, extra: 1 },
+    ]) {
+      expect(appCommandSchema.safeParse(command).success).toBe(false);
     }
   });
 });

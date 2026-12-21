@@ -21,9 +21,10 @@
  * `handlePanelCommand`. The plugin performs its normal writes against its real
  * context, so a panel cannot invent a second data path.
  *
- * The settings window uses the same seams for its two needs: a command that
- * enables/disables a plugin or writes one config path (`dispatchSettingsCommand`),
- * and the registry snapshot it renders (`pluginState`).
+ * The settings dialog uses the same seams for its two needs: a command that
+ * enables/disables a plugin, writes one config path or resets a plugin's
+ * settings to schema defaults (`dispatchSettingsCommand`), and the registry
+ * snapshot it renders (`pluginState`).
  */
 
 import { isRecord } from "@lounge/core";
@@ -662,6 +663,17 @@ const createKeyboardShortcutHost = (
   };
 };
 
+/**
+ * One start failure's message for the settings badge.
+ *
+ * Non-empty by contract: the wire schema rejects an empty reason, and an error
+ * whose message was blank should still say what happened on the card.
+ */
+const startFailureMessage = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.trim() === "" ? "plugin failed to start" : message;
+};
+
 export interface MusicPluginRuntimeOptions {
   /** The app's config store; plugin config lives under `plugins[<id>]`. */
   readonly configStore: ConfigStore;
@@ -688,14 +700,21 @@ export interface MusicPluginRuntimeOptions {
    * was stored) restores nothing.
    */
   readonly storedVolume?: number;
+  /**
+   * Per-plugin startup failures, shared with {@link enablePersistedPlugins} so
+   * the snapshot can badge a plugin that did not start. Optional for tests that
+   * build the runtime without startup at all.
+   */
+  readonly startFailures?: Map<string, string>;
 }
 
 /**
- * Opens one plugin's panel because a user asked for it from the Plugins menu.
+ * Opens one plugin's panel because a user asked for it from the context menu or
+ * the settings dialog.
  *
  * The panel normally opens through `plugin-command`, but that command only
  * arrives FROM a panel — a panel that is not open cannot ask to be opened — so
- * the menu needs a direct path. This is that path, and it reuses the plugin's
+ * those surfaces need a direct path. This is that path, and it reuses the plugin's
  * own `openPanel`, which is not gated by the `autoOpenPanel` config: that config
  * decides what happens at startup, not what a click does.
  *
@@ -739,16 +758,17 @@ export const openPluginPanel = (
 export interface MusicPluginRuntime extends PluginRuntime {
   /** Handles one `plugin-command` sent by an overlay panel. */
   readonly dispatchPanelCommand: (command: PluginCommand) => void;
-  /** Handles one `settings-command` sent by the settings window. */
+  /** Handles one `settings-command` sent by the settings dialog. */
   readonly dispatchSettingsCommand: (command: SettingsCommand) => Promise<void>;
   /**
-   * Opens one plugin's panel on demand (the Plugins menu entry).
+   * Opens one plugin's panel on demand (the context menu and the dialog's
+   * open-panel action).
    *
    * Absent from {@link dispatchPanelCommand} on purpose: that one carries a panel
    * command and needs a panel to have sent it.
    */
   readonly openPluginPanel: (pluginId: string) => void;
-  /** The snapshot the settings window renders; rebuilt on every push. */
+  /** The snapshot the settings dialog renders; rebuilt on every push. */
   readonly pluginState: () => PluginState;
 }
 
@@ -786,6 +806,8 @@ export const createMusicPluginRuntime = (
     options.webRequest === undefined
       ? undefined
       : createRequestBlocker({ webRequest: options.webRequest });
+
+  const startFailures = options.startFailures ?? new Map<string, string>();
 
   const registry = createPluginRegistry();
   for (const definition of firstPartyPluginDefinitions) {
@@ -834,6 +856,7 @@ export const createMusicPluginRuntime = (
   };
 
   const settingsTargets: SettingsCommandTargets = {
+    configStore: options.configStore,
     context: (pluginId) => contexts.get(pluginId),
     definition: (pluginId) => definitions.get(pluginId),
     disable: (pluginId) => {
@@ -851,7 +874,14 @@ export const createMusicPluginRuntime = (
       shortcutsHost.release(pluginId);
     },
     enable: async (pluginId) => {
-      await runtime.enable(pluginId);
+      try {
+        await runtime.enable(pluginId);
+        // A successful retry makes the startup failure badge stale.
+        startFailures.delete(pluginId);
+      } catch (error: unknown) {
+        startFailures.set(pluginId, startFailureMessage(error));
+        throw error;
+      }
     },
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
@@ -872,6 +902,7 @@ export const createMusicPluginRuntime = (
         configStore: options.configStore,
         definitions: firstPartyPluginDefinitions,
         enabled: runtime.enabled(),
+        startFailures,
       }),
     // The volume loop and the two seams outlive individual plugins, so they are
     // stopped with the runtime rather than with a plugin disposer.
@@ -900,53 +931,58 @@ export const createMusicPluginRuntime = (
  * Enables everything the user had enabled last run, in persisted order.
  *
  * One failing plugin must not stop the others, so each enable is caught and
- * logged on its own. Returns the ids that are now running.
+ * logged on its own, and recorded in `failures` so the settings dialog can
+ * badge the plugin that did not start. Returns the ids that are now running.
+ *
+ * A failure must not erase the user's intent: the runtime persists the enable
+ * list on every successful activate, so a failed id would otherwise disappear
+ * from the list the moment a later plugin starts. When any startup enable fails
+ * the original persisted selection is written back (with any ids the runtime
+ * enabled on its own appended), so the failed plugin is retried next launch.
  */
 export const enablePersistedPlugins = async (
   runtime: PluginRuntime,
-  configStore: ConfigStore
+  configStore: ConfigStore,
+  failures: Map<string, string>
 ): Promise<readonly string[]> => {
   const running: string[] = [];
 
-  // First run (enable list never persisted): all first-party plugins start
-  // enabled. Once the list exists, only the user's persisted selection runs —
-  // clearing it on purpose must keep everything off.
+  // First run (enable list never persisted): enable nothing and persist the
+  // empty selection. "All off" and "cleared on purpose" then mean the same
+  // thing, so clearing the list cannot silently be undone by a later launch.
   if (configStore.getPluginConfig(ENABLED_PLUGINS_CONFIG_ID) === undefined) {
-    for (const definition of firstPartyPluginDefinitions) {
-      try {
-        // oxlint-disable-next-line no-await-in-loop
-        await runtime.enable(definition.id);
-        running.push(definition.id);
-        console.info(
-          `[lounge-music] plugin enabled by default: ${definition.id}`
-        );
-      } catch (error: unknown) {
-        // Same rule as the persisted path below, and more is at stake here: a
-        // throw would escape into `bootstrap` and skip the rest of startup
-        // (menu, updates, MPRIS, env windows) while leaving the enable list
-        // unwritten — so the next launch would replay the same failure forever.
-        // The runtime persists the list on every successful activate, so the
-        // plugins that did start survive as the persisted selection.
-        console.warn(
-          `[lounge-music] plugin enable failed: ${definition.id}`,
-          error
-        );
-      }
-    }
+    configStore.setPluginConfig(ENABLED_PLUGINS_CONFIG_ID, { enabled: [] });
     return running;
   }
 
-  for (const id of readEnabledPluginIds(configStore)) {
+  const persisted = readEnabledPluginIds(configStore);
+  let failed = false;
+
+  for (const id of persisted) {
     try {
       // Sequential on purpose: the persisted list is enable-ordered, and one
       // failing plugin must not cancel the ones behind it.
       // oxlint-disable-next-line no-await-in-loop
       await runtime.enable(id);
       running.push(id);
+      failures.delete(id);
       console.info(`[lounge-music] plugin enabled: ${id}`);
     } catch (error: unknown) {
+      failed = true;
+      failures.set(id, startFailureMessage(error));
       console.warn(`[lounge-music] plugin enable failed: ${id}`, error);
     }
+  }
+
+  if (failed) {
+    const runningNow = runtime.enabled();
+    const intent = [
+      ...persisted,
+      ...runningNow.filter((id) => !persisted.includes(id)),
+    ];
+    configStore.setPluginConfig(ENABLED_PLUGINS_CONFIG_ID, {
+      enabled: intent,
+    });
   }
 
   return running;

@@ -65,7 +65,7 @@ describe("isSignInUrl", () => {
       "https://accounts.google.com:8443/ServiceLogin",
       "https://myaccount.google.com/",
       "https://music.youtube.com/",
-      "file:///app/out/renderer/settings/index.html",
+      "file:///app/out/renderer/debug/index.html",
     ]) {
       expect(isSignInUrl(url)).toBe(false);
     }

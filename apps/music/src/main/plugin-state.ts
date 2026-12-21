@@ -1,27 +1,31 @@
 /**
- * Plugin-state snapshot: the registry as the settings window needs to see it.
+ * Plugin-state snapshot: the registry as the settings dialog needs to see it.
  *
  * A pure function over the registration list plus the runtime's enabled set, so
- * the settings window never talks to the runtime itself — it renders what main
+ * the settings dialog never talks to the runtime itself — it renders what main
  * pushes and asks main to act.
  *
  * Settings descriptors are re-validated here against the wire schema rather than
  * trusted: a descriptor is plain data written by plugin code, and a field the
- * settings window cannot render must not reach it. Such a field is dropped with
+ * settings dialog cannot render must not reach it. Such a field is dropped with
  * a warning instead of failing the whole snapshot, so one bad descriptor cannot
  * take the window down. Plugin config schemas stay the only validators of
  * config *values*; this only validates the editor shape.
  *
  * The entry also carries each field's *currently stored* value, read from the
- * app's config store under the plugin id, so the settings window opens on the
- * real config instead of on empty controls. Those values are passed through
- * as stored — already valid JSON, already validated by the plugin's schema.
+ * app's config store under the plugin id, plus the *schema default* the plugin
+ * declares for it (computed main-side by running the plugin's own config schema
+ * on an empty document). The settings dialog opens on stored ?? default, so a
+ * field the user has never written still shows the value the plugin actually
+ * runs with instead of an empty control. Stored values are passed through as
+ * stored — already valid JSON, already validated by the plugin's schema.
  */
 import type { PluginState, PluginStateEntry, SettingsField } from "@lounge/ipc";
 import { settingsFieldSchema } from "@lounge/ipc";
 import {
   describeSettings,
   readPluginConfigPath,
+  readSettingsDefaults,
   splitPluginConfigPath,
 } from "@lounge/plugin-kit";
 import type { PluginDefinition } from "@lounge/plugin-kit";
@@ -45,6 +49,12 @@ export interface PluginStateInput {
   readonly enabled: readonly string[];
   /** The app's config store: where each plugin's stored config lives. */
   readonly configStore: PluginConfigReader;
+  /**
+   * Startup enable failures keyed by plugin id, when there are any. A plugin
+   * named here is not running even though the persisted enable list still holds
+   * its id, which is what the settings card's badge explains.
+   */
+  readonly startFailures?: ReadonlyMap<string, string>;
 }
 
 const wireFields = (definition: PluginDefinition): readonly SettingsField[] =>
@@ -54,7 +64,7 @@ const wireFields = (definition: PluginDefinition): readonly SettingsField[] =>
       return [parsed.data];
     }
     console.warn(
-      `[lounge-music] plugin "${definition.id}" declares a settings field the settings window cannot render`,
+      `[lounge-music] plugin "${definition.id}" declares a settings field the settings dialog cannot render`,
       field
     );
     return [];
@@ -95,18 +105,44 @@ const storedValues = (
   return Object.keys(values).length === 0 ? undefined : values;
 };
 
-const toEntry = (
-  configStore: PluginConfigReader,
+/** The schema defaults of the fields the wire schema accepted, keyed by field key. */
+const defaultValues = (
   definition: PluginDefinition,
-  enabled: readonly string[]
+  fields: readonly SettingsField[]
+): Record<string, JsonValue> | undefined => {
+  const defaults = readSettingsDefaults(definition);
+  const values: Record<string, JsonValue> = {};
+  for (const field of fields) {
+    if (Object.hasOwn(defaults, field.key)) {
+      values[field.key] = defaults[field.key];
+    }
+  }
+  return Object.keys(values).length === 0 ? undefined : values;
+};
+
+const toEntry = (
+  input: PluginStateInput,
+  definition: PluginDefinition
 ): PluginStateEntry => {
   const entry: PluginStateEntry = {
-    enabled: enabled.includes(definition.id),
+    enabled: input.enabled.includes(definition.id),
     id: definition.id,
     name: definition.name,
   };
   if (definition.description !== undefined) {
     entry.description = definition.description;
+  }
+
+  const failure = input.startFailures?.get(definition.id);
+  if (failure !== undefined && failure !== "") {
+    entry.failedToStart = failure;
+  }
+
+  // Presence of the opener is "owns a panel": the dialog offers "Open panel"
+  // only when this is set and the plugin is enabled, and main re-checks both
+  // before acting on the open-panel command.
+  if (definition.openPanel !== undefined) {
+    entry.hasPanel = true;
   }
 
   // The kit owns the wording and the "declared means injecting" rule; this only
@@ -119,9 +155,13 @@ const toEntry = (
   const fields = wireFields(definition);
   if (fields.length > 0) {
     entry.settings = { fields: [...fields] };
-    const values = storedValues(configStore, definition, fields);
+    const values = storedValues(input.configStore, definition, fields);
     if (values !== undefined) {
       entry.values = values;
+    }
+    const defaults = defaultValues(definition, fields);
+    if (defaults !== undefined) {
+      entry.defaults = defaults;
     }
   }
 
@@ -130,7 +170,5 @@ const toEntry = (
 
 /** Builds the whole snapshot; every registered plugin appears, enabled or not. */
 export const buildPluginState = (input: PluginStateInput): PluginState => ({
-  plugins: input.definitions.map((definition) =>
-    toEntry(input.configStore, definition, input.enabled)
-  ),
+  plugins: input.definitions.map((definition) => toEntry(input, definition)),
 });

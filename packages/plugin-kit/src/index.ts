@@ -37,7 +37,7 @@ export {
   INJECTION_WARNING,
   injectsIntoPage,
 } from "./capabilities";
-export { describeSettings } from "./settings";
+export { describeSettings, readSettingsDefaults } from "./settings";
 
 export { isStringArray } from "./guards";
 export { escapeHtml, toJsonScriptLiteral } from "./html";
@@ -75,6 +75,7 @@ export type {
 export {
   createPluginContext,
   parsePluginConfig,
+  readPluginConfigDefaults,
   readPluginConfigPath,
   splitPluginConfigPath,
   toPluginConfigValue,

@@ -17,7 +17,9 @@ import { StoreError } from "./errors";
 import { createSilentLogger } from "./logger";
 import {
   DEFAULT_CHECK_ON_START,
+  DEFAULT_MENU_AUTO_HIDE,
   DEFAULT_VOLUME,
+  menuSchema,
   updatesSchema,
 } from "./schema";
 import { createConfigStore } from "./store";
@@ -65,6 +67,7 @@ describe("createConfigStore", () => {
     expect(store.get("window")).toEqual({});
     expect(store.get("plugins")).toEqual({});
     expect(store.get("updates.checkOnStart")).toBe(DEFAULT_CHECK_ON_START);
+    expect(store.get("menu.autoHide")).toBe(DEFAULT_MENU_AUTO_HIDE);
     expect(await fileExists(filePath)).toBe(false);
 
     await store.dispose();
@@ -82,6 +85,18 @@ describe("createConfigStore", () => {
     await reopened.dispose();
   });
 
+  it("persists the menu auto-hide toggle and reloads it", async () => {
+    const store = await openStore();
+    store.set("menu.autoHide", true);
+    await store.flush();
+    await store.dispose();
+
+    const reopened = await openStore();
+
+    expect(reopened.get("menu.autoHide")).toBe(true);
+    await reopened.dispose();
+  });
+
   it("gives a file written before the updates key the default", async () => {
     // The key was added after the file format shipped: an older document must
     // load as-is, not be backed up as invalid.
@@ -93,6 +108,7 @@ describe("createConfigStore", () => {
     const store = await openStore();
 
     expect(store.get("updates.checkOnStart")).toBe(DEFAULT_CHECK_ON_START);
+    expect(store.get("menu.autoHide")).toBe(DEFAULT_MENU_AUTO_HIDE);
     expect(store.get("volume")).toBe(0.5);
     await store.dispose();
   });
@@ -325,6 +341,7 @@ describe("createConfigStore", () => {
         updates: updatesSchema.default({
           checkOnStart: DEFAULT_CHECK_ON_START,
         }),
+        menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
       }),
     });
 

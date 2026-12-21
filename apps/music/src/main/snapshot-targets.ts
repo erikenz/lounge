@@ -3,7 +3,7 @@
  *
  * Every window the app opens runs the same sandboxed preload, so every window
  * can subscribe to `state-snapshot` and render live state from it (the debug
- * overlay does, a plugin panel does, the settings window may). What a window
+ * overlay does, a plugin panel does). What a window
  * must NOT be is somebody else's page: a window that has drifted to a foreign
  * origin (a navigation, a redirect the app did not steer) is not a snapshot
  * target, and neither is a window whose renderer is already gone during the quit
@@ -63,23 +63,20 @@ export const isSnapshotTarget = (
 };
 
 /**
- * Whether a window is the `plugin-state` target: alive, and showing one of the
- * app's own documents.
+ * Whether a window is a music-page target: alive, and showing the music origin.
  *
- * Unlike snapshots, `plugin-state` is for the settings window only and must not
- * reach the music origin: the settings window can drift to a foreign document
- * after a navigation, so the document itself has to be checked beside the
- * destroyed guards.
+ * `plugin-state` and `settings-dialog` are consumed by the in-page settings
+ * dialog, so only the music window may receive them. An overlay is a `data:`
+ * document and the debug page is a `file:` page; neither has the dialog. The
+ * origin is compared by parsed origin ({@link isMusicUrl}), never by prefix, so
+ * a lookalike host never becomes a target.
  */
-export const isPluginStateTarget = (
-  window: SnapshotWindowLike,
-  rendererRoot: string
-): boolean => {
+export const isMusicWindowTarget = (window: SnapshotWindowLike): boolean => {
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
     return false;
   }
 
-  return isAppDocumentUrl(window.webContents.getURL(), rendererRoot);
+  return isMusicUrl(window.webContents.getURL());
 };
 
 /**

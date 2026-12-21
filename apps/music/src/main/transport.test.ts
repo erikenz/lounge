@@ -72,7 +72,7 @@ describe("isTransportTarget", () => {
     for (const url of [
       "https://example.com/",
       "https://www.youtube.com/watch?v=1",
-      "file:///app/out/renderer/settings/index.html",
+      "file:///app/out/renderer/debug/index.html",
       "data:text/html,panel",
       "about:blank",
       "",
@@ -107,7 +107,7 @@ describe("sendTransportCommand", () => {
     const bridge = fakeBridge(accepted);
     const overlay = fakeWindow({ url: "data:text/html,<p>panel</p>" });
     const settings = fakeWindow({
-      url: "file:///app/out/renderer/settings/index.html",
+      url: "file:///app/out/renderer/debug/index.html",
     });
 
     const delivered = sendTransportCommand(bridge, [overlay, settings], "play");

@@ -15,7 +15,7 @@ import type { PluginCapabilities, PluginDefinition } from "./types";
  * The one text a DOM-injecting plugin is labelled with, wherever it is shown.
  *
  * It says what the plugin does, what it costs, and where to go when the cost is
- * paid. One constant, so the settings window, the docs and a future plugin list
+ * paid. One constant, so the settings dialog, the docs and a future plugin list
  * cannot drift into three different promises.
  */
 export const INJECTION_WARNING =
