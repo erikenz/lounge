@@ -37,8 +37,8 @@ export type SenderTrust =
  * Panel commands are a window's own conversation with main, so they come from
  * documents the app itself shipped: the `data:` overlay panels. The settings
  * dialog and update toast are rendered into the music page, so their channels
- * (`settings-command`, `update-command`, `update-toast-command`) and the video
- * reports come from the music origin and nowhere else. The threat-model ceiling
+ * (`settings-command`, `update-command`, `update-toast-command`, `app-command`)
+ * and the video reports come from the music origin and nowhere else. The threat-model ceiling
  * of that trust is documented at the channel definitions in `@lounge/ipc`
  * (`channels.ts`); main stays the validation authority either way.
  *
@@ -50,6 +50,7 @@ export type SenderTrust =
  * never widen delivery.
  */
 export const CHANNEL_SENDER_TRUST: Readonly<Record<string, SenderTrust>> = {
+  "app-command": "music-origin",
   "plugin-command": "local-app-document",
   "settings-command": "music-origin",
   "subscription-command": "app-or-music",

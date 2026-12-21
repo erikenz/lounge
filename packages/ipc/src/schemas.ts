@@ -457,6 +457,31 @@ export const updateToastCommandSchema = z.discriminatedUnion("action", [
 export type UpdateToastCommand = z.infer<typeof updateToastCommandSchema>;
 
 /**
+ * App-level preferences the in-page settings dialog renders.
+ *
+ * The App section's menu-bar toggle is not part of the update picture, so it
+ * travels on its own state rather than widening `update-state`.
+ */
+export const appStateSchema = z.strictObject({
+  menuAutoHide: z.boolean(),
+});
+
+export type AppState = z.infer<typeof appStateSchema>;
+
+/**
+ * One action the in-page settings dialog sends about app-level preferences.
+ *
+ * Only the dialog's App section may send it, and the value is the one boolean
+ * that preference stores; main validates and persists it.
+ */
+export const appCommandSchema = z.strictObject({
+  action: z.literal("set-menu-auto-hide"),
+  value: z.boolean(),
+});
+
+export type AppCommand = z.infer<typeof appCommandSchema>;
+
+/**
  * Every `main->renderer` channel a renderer may hold a subscription on.
  *
  * Kept as a literal list rather than derived from the registry so the schema
@@ -471,6 +496,7 @@ export const SUBSCRIBABLE_CHANNEL_NAMES = [
   "plugin-state",
   "settings-dialog",
   "update-state",
+  "app-state",
 ] as const;
 
 /**

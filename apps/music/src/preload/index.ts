@@ -132,9 +132,20 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
       sendSettings: async (command) => {
         await api.invoke("settings-command", command);
       },
+      sendApp: async (command) => {
+        await api.invoke("app-command", command);
+      },
       sendUpdate: async (command) => {
         await api.invoke("update-command", command);
       },
+      subscribeAppState: (handler) =>
+        api.subscribe("app-state", handler, (failure) => {
+          console.warn(
+            "[lounge-music] app state rejected",
+            failure.code,
+            failure.message
+          );
+        }),
       subscribePluginState: (handler) =>
         api.subscribe("plugin-state", handler, (failure) => {
           console.warn(

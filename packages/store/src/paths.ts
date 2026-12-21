@@ -17,6 +17,7 @@ import { StoreError } from "./errors";
 import type { JsonValue } from "./schema";
 
 export const CONFIG_TOP_LEVEL_KEYS = new Set([
+  "menu",
   "plugins",
   "updates",
   "version",

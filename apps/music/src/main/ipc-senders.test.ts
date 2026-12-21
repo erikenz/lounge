@@ -36,6 +36,7 @@ const event = (frame: SenderFrame) => ({
 const LOCAL_CHANNELS = ["plugin-command"];
 /** Settings dialog, update toast and video reports: the music page and nothing else. */
 const MUSIC_CHANNELS = [
+  "app-command",
   "settings-command",
   "update-command",
   "update-toast-command",

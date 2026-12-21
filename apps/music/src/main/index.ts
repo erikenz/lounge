@@ -4,6 +4,8 @@ import { createIntegrationCore } from "@lounge/core";
 import type { IntegrationCore } from "@lounge/core";
 import { createMainBridge, loungeChannels } from "@lounge/ipc";
 import type {
+  AppCommand,
+  AppState,
   IpcInvokeEvent,
   LoungeChannels,
   MainBridge,
@@ -16,7 +18,11 @@ import type {
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
-import { createConfigStore, DEFAULT_CHECK_ON_START } from "@lounge/store";
+import {
+  createConfigStore,
+  DEFAULT_CHECK_ON_START,
+  DEFAULT_MENU_AUTO_HIDE,
+} from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
 import {
   app,
@@ -271,6 +277,16 @@ pushService.register("update-state", {
   select: (windows) => selectSnapshotTargets(windows, RENDERER_ROOT),
 });
 
+pushService.register("app-state", {
+  // The dialog's App section renders the persisted menu-bar preference. Like
+  // `plugin-state`, only the music window holds the dialog.
+  payload: (): AppState => ({
+    menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
+  }),
+  primeOnLoad: true,
+  select: (windows) => windows.filter((window) => isMusicWindowTarget(window)),
+});
+
 /** Only same-origin music.youtube.com targets are ever loaded on request. */
 const toMusicUrl = (candidate: string): string | undefined => {
   try {
@@ -351,12 +367,33 @@ const windowOptionsFrom = (
   return { height, width };
 };
 
-const createMainWindow = (geometry: WindowState): BrowserWindow => {
+/**
+ * Applies the menu-bar preference to one live window.
+ *
+ * `setAutoHideMenuBar(true)` does not hide an already visible bar on its own, so
+ * the visibility is set alongside it: the toggle takes effect immediately and
+ * Alt still brings an auto-hidden bar back.
+ */
+const applyMenuAutoHide = (
+  window: BrowserWindow | undefined,
+  autoHide: boolean
+): void => {
+  if (window === undefined || window.isDestroyed()) {
+    return;
+  }
+  window.setAutoHideMenuBar(autoHide);
+  window.setMenuBarVisibility(!autoHide);
+};
+
+const createMainWindow = (
+  geometry: WindowState,
+  menuAutoHide: boolean
+): BrowserWindow => {
   const window = createAppWindow("music", {
     ...windowOptionsFrom(geometry),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    autoHideMenuBar: true,
+    autoHideMenuBar: menuAutoHide,
     backgroundColor: "#030303",
     show: false,
   });
@@ -508,6 +545,32 @@ const handleUpdateCommand = (payload: UpdateCommand): void => {
 };
 
 /**
+ * The settings dialog's app-level preference actions.
+ *
+ * Main is the only writer of `menu.autoHide`: the preference is persisted first,
+ * then applied to the live music window and pushed back to the dialog so a
+ * rejected or coalesced write still converges on the stored truth.
+ */
+const handleAppCommand = (payload: AppCommand): void => {
+  const store = configStore;
+  if (store === undefined) {
+    throw new Error("the config store is not running");
+  }
+  switch (payload.action) {
+    case "set-menu-auto-hide": {
+      store.set("menu.autoHide", payload.value);
+      applyMenuAutoHide(musicWindow, payload.value);
+      pushService.push("app-state");
+      return;
+    }
+    default: {
+      // Unreachable: the wire schema enumerates the actions.
+      throw new Error(`unknown app action: ${String(payload.action)}`);
+    }
+  }
+};
+
+/**
  * The in-page toast's update actions.
  *
  * The toast is rendered into the music page, so its channel is trusted to the
@@ -618,7 +681,12 @@ const refreshAppMenu = (): void => {
  * modeless over the player and closes itself on its own button or Esc.
  */
 const openSettingsDialog = (): void => {
-  const channels = ["settings-dialog", "plugin-state", "update-state"] as const;
+  const channels = [
+    "settings-dialog",
+    "plugin-state",
+    "update-state",
+    "app-state",
+  ] as const;
   for (const channel of channels) {
     pushService.push(channel);
   }
@@ -852,7 +920,10 @@ const bootstrap = async (): Promise<void> => {
     // restore target (`volume-loop.ts`).
     const storedVolume = configStore.get("volume");
 
-    const mainWindow = createMainWindow(configStore.get("window") ?? {});
+    const mainWindow = createMainWindow(
+      configStore.get("window") ?? {},
+      configStore.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+    );
     musicWindow = mainWindow;
 
     // The update controller exists before any window that renders update state:
@@ -914,6 +985,7 @@ const bootstrap = async (): Promise<void> => {
           // Keep the Plugins checkboxes in sync with the dialog.
           refreshAppMenu();
         },
+        "app-command": handleAppCommand,
         "update-command": handleUpdateCommand,
         "update-toast-command": handleUpdateToastCommand,
         "subscription-command": (
@@ -937,7 +1009,11 @@ const bootstrap = async (): Promise<void> => {
     // it is primed here, naming its channels: a reload must re-render a toast
     // main still has and restore the settings dialog's snapshot. (`state-snapshot`
     // was never primed for this window; the store pushes cover it.)
-    pushService.primeWindow(mainWindow, ["plugin-state", "update-state"]);
+    pushService.primeWindow(mainWindow, [
+      "app-state",
+      "plugin-state",
+      "update-state",
+    ]);
 
     // Every window the app opens after this point — a plugin's overlay panel
     // included, since panels are BrowserWindows like any other — starts from the
@@ -1030,7 +1106,10 @@ const bootstrap = async (): Promise<void> => {
 
     app.on("activate", () => {
       if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
-        const window = createMainWindow(configStore?.get("window") ?? {});
+        const window = createMainWindow(
+          configStore?.get("window") ?? {},
+          configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+        );
         musicWindow = window;
         bindWindowGeometry(window);
         attachSettingsShortcut(window);

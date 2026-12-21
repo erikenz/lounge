@@ -10,6 +10,8 @@
  */
 // oxlint-disable max-classes-per-file -- the fake DOM models the element and document pair the dialog touches.
 import type {
+  AppCommand,
+  AppState,
   PluginState,
   PluginStateEntry,
   SettingsCommand,
@@ -228,6 +230,8 @@ const plugin = (
 });
 
 interface Handlers {
+  readonly appCommands: AppCommand[];
+  readonly appStates: ((state: AppState) => void)[];
   readonly pluginStates: ((state: PluginState) => void)[];
   readonly settings: SettingsCommand[];
   readonly updateStates: ((state: UpdateState) => void)[];
@@ -243,6 +247,8 @@ const createHarness = (
   const fake = new FakeDocument();
   const document = canonicalDocument(fake);
   const handlers: Handlers = {
+    appCommands: [],
+    appStates: [],
     pluginStates: [],
     settings: [],
     updateStates: [],
@@ -259,9 +265,22 @@ const createHarness = (
         ? Promise.resolve()
         : Promise.reject(rejection);
     },
+    sendApp: (command) => {
+      handlers.appCommands.push(command);
+      return Promise.resolve();
+    },
     sendUpdate: (command) => {
       handlers.updates.push(command);
       return Promise.resolve();
+    },
+    subscribeAppState: (handler) => {
+      handlers.appStates.push(handler);
+      return () => {
+        const index = handlers.appStates.indexOf(handler);
+        if (index !== -1) {
+          handlers.appStates.splice(index, 1);
+        }
+      };
     },
     subscribePluginState: (handler) => {
       handlers.pluginStates.push(handler);
@@ -305,6 +324,11 @@ const createHarness = (
         throw new Error("the dialog did not subscribe to its open command");
       }
       openHandler({ action: "open" });
+    },
+    pushAppState: (state: AppState) => {
+      for (const handler of handlers.appStates) {
+        handler(state);
+      }
     },
     pushPluginState: (state: PluginState) => {
       for (const handler of handlers.pluginStates) {
@@ -620,6 +644,54 @@ describe("startSettingsDialog", () => {
     ]);
   });
 
+  it("sends the menu auto-hide toggle on the app channel", () => {
+    const harness = createHarness();
+    harness.open();
+    harness.pushAppState({ menuAutoHide: false });
+
+    const box = fieldControl(harness.document, "lounge-menu-auto-hide");
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatch("change");
+
+    expect(harness.handlers.appCommands).toStrictEqual([
+      { action: "set-menu-auto-hide", value: true },
+    ]);
+  });
+
+  it("renders the pushed menu auto-hide state on open and while open", () => {
+    const harness = createHarness();
+    harness.pushAppState({ menuAutoHide: true });
+    harness.open();
+
+    const box = fieldControl(harness.document, "lounge-menu-auto-hide");
+    expect(box.checked).toBe(true);
+
+    harness.pushAppState({ menuAutoHide: false });
+    expect(box.checked).toBe(false);
+  });
+
+  it("keeps the menu checkbox unchanged while it holds focus", () => {
+    const harness = createHarness();
+    harness.open();
+    harness.pushAppState({ menuAutoHide: true });
+
+    const box = fieldControl(harness.document, "lounge-menu-auto-hide");
+    expect(box.checked).toBe(true);
+    box.checked = false;
+    box.focus();
+
+    // The user's click sent false and main pushes the true value it still held:
+    // the focused control is not rewritten mid-interaction.
+    harness.pushAppState({ menuAutoHide: true });
+    expect(box.checked).toBe(false);
+
+    box.remove();
+    harness.document.activeElement = harness.document.body;
+    harness.pushAppState({ menuAutoHide: false });
+    expect(box.checked).toBe(false);
+  });
+
   it("shows the update state and a downloaded version line", () => {
     const harness = createHarness();
     harness.pushUpdateState({
@@ -748,6 +820,7 @@ describe("startSettingsDialog", () => {
 
     expect(hostOf(harness.document)).toBeUndefined();
     expect(harness.document.listenerCount("keydown")).toBe(0);
+    expect(harness.handlers.appStates).toStrictEqual([]);
     expect(harness.handlers.pluginStates).toStrictEqual([]);
     expect(harness.handlers.updateStates).toStrictEqual([]);
     expect(() => {

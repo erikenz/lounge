@@ -2,6 +2,8 @@ import type { z } from "zod";
 
 import { createFailure, IpcBridgeError } from "./errors";
 import {
+  appCommandSchema,
+  appStateSchema,
   playbackCommandSchema,
   pluginCommandSchema,
   pluginStateSchema,
@@ -140,18 +142,25 @@ export const defineChannels = <
  * `update-toast-command` is the toast asking main to install the download or open
  * its changelog.
  *
- * ## Trust: why the music page may send settings and update commands
+ * The app group carries the dialog's other App-section preference: `app-state`
+ * is main pushing it and `app-command` is the dialog persisting the menu-bar
+ * auto-hide toggle. It stays separate from `update-state`/`update-command`
+ * because that pair is the update picture, not general app preferences.
+ *
+ * ## Trust: why the music page may send settings, update and app commands
  *
  * The settings dialog and update toast are rendered into the music page by the
  * preload, so their channels (`settings-command`, `update-command`,
- * `update-toast-command`) are trusted to the music origin, and nowhere else.
+ * `update-toast-command`, `app-command`) are trusted to the music origin, and
+ * nowhere else.
  * The old split — settings commands from a local `file:` window, toast commands
  * from the music origin — is gone with the settings window, but the bound it
  * protected is still the point:
  *
  * - A compromised music page could toggle plugins, rewrite plugin config
- *   (including disabling the adblocker), flip the update-on-start toggle, open
- *   panels or trigger notifications. That is bounded nuisance, not escalation:
+ *   (including disabling the adblocker), flip the update-on-start toggle, flip
+ *   the menu-bar auto-hide preference, open panels or trigger notifications.
+ *   That is bounded nuisance, not escalation:
  *   every plugin is bundled first-party code, so no attacker-chosen code runs.
  * - It cannot exfiltrate data: these commands return nothing and expose no file,
  *   secret or arbitrary network capability; the push payloads are the settings
@@ -227,6 +236,16 @@ export const loungeChannels = defineChannels([
     channel: "update-toast-command",
     direction: "renderer->main",
     payload: updateToastCommandSchema,
+  },
+  {
+    channel: "app-state",
+    direction: "main->renderer",
+    payload: appStateSchema,
+  },
+  {
+    channel: "app-command",
+    direction: "renderer->main",
+    payload: appCommandSchema,
   },
   {
     // The preload bridge's subscription bookkeeping: every `subscribe()` on a

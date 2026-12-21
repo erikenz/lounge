@@ -70,6 +70,8 @@ export {
 } from "./preload-api";
 
 export {
+  appCommandSchema,
+  appStateSchema,
   lyricsSchema,
   playabilitySchema,
   playbackCommandSchema,
@@ -98,6 +100,8 @@ export {
   videoEventSchema,
   videoHealthSchema,
   videoHookHealthSchema,
+  type AppCommand,
+  type AppState,
   type Lyrics,
   type Playability,
   type Playback,

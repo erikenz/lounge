@@ -2,8 +2,9 @@
  * The in-page settings dialog, as a DOM component inside the music page.
  *
  * `main` pushes `settings-dialog` to open it; the dialog subscribes to
- * `plugin-state` and `update-state` and renders two sections: App (the updates
- * toggle) and Plugins (one card per registered plugin). Nothing about it is a
+ * `plugin-state`, `update-state` and `app-state` and renders two sections: App
+ * (the updates toggle and menu-bar preference) and Plugins (one card per
+ * registered plugin). Nothing about it is a
  * window: it is a modeless panel positioned with `position: fixed`, so it lands
  * centered on every compositor — including native Wayland, where a client
  * cannot place a window. The player stays usable while it is open; it closes
@@ -34,6 +35,8 @@
  * settings UI must never be the reason the music page breaks.
  */
 import type {
+  AppCommand,
+  AppState,
   PluginState,
   PluginStateEntry,
   SettingsCommand,
@@ -309,6 +312,7 @@ interface DialogParts {
   readonly list: HTMLElement;
   readonly status: HTMLElement;
   readonly checkOnStart: HTMLInputElement;
+  readonly autoHideMenuBar: HTMLInputElement;
   readonly updateReady: HTMLParagraphElement;
 }
 
@@ -323,6 +327,8 @@ export interface SettingsDialogOptions {
   readonly sendSettings: (command: SettingsCommand) => Promise<void>;
   /** Sends one update command; rejection is surfaced in the status line. */
   readonly sendUpdate: (command: UpdateCommand) => Promise<void>;
+  /** Sends one app preference command; rejection is surfaced in the status line. */
+  readonly sendApp: (command: AppCommand) => Promise<void>;
   /** Subscribes to the main->page open command; returns a disposer. */
   readonly subscribeSettingsDialog: (
     handler: (command: SettingsDialogCommand) => void
@@ -334,6 +340,10 @@ export interface SettingsDialogOptions {
   /** Subscribes to update-state pushes; returns a disposer. */
   readonly subscribeUpdateState: (
     handler: (state: UpdateState) => void
+  ) => () => void;
+  /** Subscribes to app-state pushes; returns a disposer. */
+  readonly subscribeAppState: (
+    handler: (state: AppState) => void
   ) => () => void;
   readonly warn: (message: string) => void;
 }
@@ -399,6 +409,7 @@ export const startSettingsDialog = (
   let parts: DialogParts | undefined;
   let pluginState: PluginState | undefined;
   let updateState: UpdateState | undefined;
+  let appState: AppState | undefined;
   let renderedSignature = "";
 
   /** Capability plugins whose first click armed the second one. */
@@ -445,6 +456,18 @@ export const startSettingsDialog = (
 
   const sendUpdate = (command: UpdateCommand): void => {
     void sendUpdateCommand(command);
+  };
+
+  const sendAppCommand = async (command: AppCommand): Promise<void> => {
+    try {
+      await options.sendApp(command);
+    } catch (error: unknown) {
+      showStatus(`${command.action} rejected: ${describeError(error)}`, true);
+    }
+  };
+
+  const sendApp = (command: AppCommand): void => {
+    void sendAppCommand(command);
   };
 
   const sendConfig = (
@@ -914,6 +937,19 @@ export const startSettingsDialog = (
         : `Version ${version} is downloaded and installs when the app quits.`;
   };
 
+  const applyAppState = (): void => {
+    const current = parts;
+    if (current === undefined || appState === undefined) {
+      return;
+    }
+
+    // Same focus rule as the updates checkbox: the user's own click already
+    // moved it, and the echo of that write must not fight the control.
+    if (document.activeElement !== current.autoHideMenuBar) {
+      current.autoHideMenuBar.checked = appState.menuAutoHide;
+    }
+  };
+
   // --- lifecycle ---------------------------------------------------------
 
   const updatesCard = (): {
@@ -960,6 +996,44 @@ export const startSettingsDialog = (
     return { card: container, checkOnStart: box, updateReady: ready };
   };
 
+  const menuCard = (): {
+    readonly card: HTMLElement;
+    readonly autoHideMenuBar: HTMLInputElement;
+  } => {
+    const container = document.createElement("section");
+    container.className = "plugin";
+
+    const head = document.createElement("div");
+    head.className = "head";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = "Menu bar";
+    head.append(name);
+    container.append(head);
+
+    const description = document.createElement("p");
+    description.className = "description";
+    description.textContent =
+      "The application menu sits at the top of the window. Auto-hide keeps it out of the way until you press Alt.";
+    container.append(description);
+
+    const row = document.createElement("div");
+    row.className = "field";
+    const label = document.createElement("label");
+    label.textContent = "Auto-hide menu bar";
+    const box = document.createElement("input");
+    box.id = "lounge-menu-auto-hide";
+    box.type = "checkbox";
+    label.htmlFor = box.id;
+    box.addEventListener("change", () => {
+      sendApp({ action: "set-menu-auto-hide", value: box.checked });
+    });
+    row.append(label, box);
+    container.append(row);
+
+    return { autoHideMenuBar: box, card: container };
+  };
+
   const build = (): DialogParts => {
     const host = document.createElement("div");
     host.id = HOST_ID;
@@ -998,7 +1072,8 @@ export const startSettingsDialog = (
     appHeading.textContent = "App";
     const app = document.createElement("div");
     const updates = updatesCard();
-    app.append(updates.card);
+    const menu = menuCard();
+    app.append(updates.card, menu.card);
 
     const pluginsHeading = document.createElement("h2");
     pluginsHeading.textContent = "Plugins";
@@ -1013,6 +1088,7 @@ export const startSettingsDialog = (
     root.append(style, panel);
 
     return {
+      autoHideMenuBar: menu.autoHideMenuBar,
       checkOnStart: updates.checkOnStart,
       host,
       list,
@@ -1025,6 +1101,7 @@ export const startSettingsDialog = (
   const openDialog = (): void => {
     if (parts !== undefined) {
       applyUpdateState();
+      applyAppState();
       renderPlugins();
       return;
     }
@@ -1033,6 +1110,7 @@ export const startSettingsDialog = (
     parts = build();
     (document.body ?? document.documentElement).append(parts.host);
     applyUpdateState();
+    applyAppState();
     renderPlugins();
   };
 
@@ -1091,6 +1169,12 @@ export const startSettingsDialog = (
     options.subscribeUpdateState((state) => {
       updateState = state;
       applyUpdateState();
+    })
+  );
+  track("app-state", () =>
+    options.subscribeAppState((state) => {
+      appState = state;
+      applyAppState();
     })
   );
 

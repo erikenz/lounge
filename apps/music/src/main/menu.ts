@@ -3,8 +3,9 @@
  *
  * Lounge never touches YouTube's own page UI (the three-dot menu and sidebar
  * are the page's DOM), so user-facing controls live here: a standard Electron
- * application menu. The window sets `autoHideMenuBar`, so the bar stays out of
- * the way until Alt is pressed.
+ * application menu. The bar is shown by default; a window whose `menu.autoHide`
+ * setting is on sets `autoHideMenuBar`, so the bar stays out of the way until
+ * Alt is pressed.
  *
  * The template is built from plain data (testable without Electron); the
  * installer wraps it with `Menu.buildFromTemplate`. Plugin checkboxes are

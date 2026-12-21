@@ -23,6 +23,20 @@ export type JsonValue =
 export const DEFAULT_VOLUME = 0.8;
 
 /**
+ * Whether the music window hides its menu bar until Alt is pressed.
+ *
+ * Off by default: the menu is the app's only surface for Settings, About and
+ * quitting, so it starts visible and hiding it is an opt-in preference.
+ */
+export const DEFAULT_MENU_AUTO_HIDE = false;
+
+export const menuSchema = z.object({
+  autoHide: z.boolean().default(DEFAULT_MENU_AUTO_HIDE),
+});
+
+export type MenuConfig = z.infer<typeof menuSchema>;
+
+/**
  * Whether a packaged AppImage checks GitHub Releases for a newer version.
  *
  * On by default: an update the user has to remember to look for is an update
@@ -57,6 +71,7 @@ export const configSchema = z.object({
   // Added after the file format shipped: a stored document that predates this
   // key parses to the default, so no migration step is needed.
   updates: updatesSchema.default({ checkOnStart: DEFAULT_CHECK_ON_START }),
+  menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
 });
 
 export type LoungeConfig = z.infer<typeof configSchema>;
@@ -71,4 +86,5 @@ export const createDefaultConfig = (): LoungeConfig => ({
   volume: DEFAULT_VOLUME,
   plugins: {},
   updates: { checkOnStart: DEFAULT_CHECK_ON_START },
+  menu: { autoHide: DEFAULT_MENU_AUTO_HIDE },
 });
