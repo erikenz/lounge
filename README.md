@@ -1,17 +1,18 @@
 # Lounge
 
-A privacy-first Electron shell for [YouTube Music](https://music.youtube.com) on Linux. Lounge adds precise volume control, global media keys, per-channel defaults, synced lyrics and more without rewriting the page, without a server, and without telemetry.
+Lounge is an Electron desktop app for [YouTube Music](https://music.youtube.com). It runs the web player in a desktop window, tracks playback state from the page's own network traffic, and extends the app through a built-in plugin runtime.
 
 ## Features
 
-- **No accounts, no backend, no analytics.** Everything Lounge stores lives on your machine and is yours to delete.
-- **The page stays the page.** YouTube Music loads as it does in a browser. Lounge reads the page's own InnerTube traffic in-process over CDP rather than scraping YouTube's markup, CSS or selectors.
-- **Reactive now-playing state.** A responsibility-ordered resolver turns network traffic and playback events into one authoritative state for plugins and windows.
-- **First-party plugins.** The plugins below ship with the app, are reviewed like app code, and run in the main process.
+- **Desktop shell:** keyboard shortcuts, native menu, settings window, window geometry and volume persistence, and a debug state overlay.
+- **Wire-level playback state:** an in-process Chrome DevTools Protocol interceptor reads YouTube Music's InnerTube traffic instead of scraping the page's DOM.
+- **Plugin runtime:** first-party plugins can contribute settings, panel commands, overlays, global shortcuts, notifications and page integrations.
+- **Desktop integration:** Linux MPRIS media controls, global media keys, desktop notifications and picture-in-picture.
+- **Packaged updates:** AppImage builds check GitHub Releases and can download and install updates in the background.
 
 ## Install
 
-Prebuilt Linux packages are published on [GitHub Releases](https://github.com/erikenz/lounge/releases) for `x86_64` / `amd64`.
+Prebuilt packages are published on [GitHub Releases](https://github.com/erikenz/lounge/releases) for Linux (`x86_64` / `amd64`).
 
 ### AppImage
 
@@ -20,7 +21,7 @@ chmod +x lounge-music-x86_64.AppImage
 ./lounge-music-x86_64.AppImage
 ```
 
-The AppImage updates itself in place. Nothing restarts until you choose **Restart to update**. The check can be turned off in settings.
+The AppImage checks for updates on startup and installs a verified update when you quit, or immediately when you choose **Restart to update** from the toast or menu. Update checks can be disabled in Settings.
 
 ### Debian / Ubuntu
 
@@ -36,9 +37,9 @@ sudo pacman -U ./lounge-music-<version>-x64.pacman
 
 The deb and pacman packages update through the system package manager.
 
-### Verifying release downloads
+### Verify release downloads
 
-Release artifacts and `SHA256SUMS` carry detached GPG signatures (`.sig`) when the release signing key is configured. The Lounge Releases key fingerprint is `D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68`. To verify a download:
+When a release is signed, its artifacts and `SHA256SUMS` include detached GPG signatures (`.sig`). The Lounge Releases key fingerprint is `D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68`.
 
 ```sh
 gpg --keyserver hkps://keyserver.ubuntu.com \
@@ -66,24 +67,28 @@ Twelve first-party plugins ship with Lounge:
 | `notifications`      | One desktop notification whenever a new track starts.                                                 |
 | `sleep-timer`        | A countdown that pauses playback when it reaches zero.                                                |
 
-Plugin configuration lives in the settings window (`Ctrl+,` or `Cmd+,`) under `plugins.<id>`. Two plugins (`synced-lyrics`, `vim-mode`) inject into the YouTube Music page and declare `capabilities: { dom: true }`; enabling a DOM-injecting plugin shows a warning and asks for confirmation each time.
+Plugins are enabled and configured from the settings window (`Ctrl+,`, or `Cmd+,` on macOS). Two plugins (`synced-lyrics` and `vim-mode`) inject into the YouTube Music page and declare `capabilities: { dom: true }`; enabling either shows a warning and asks for confirmation.
 
-**Optional network features:** `synced-lyrics` sends the current track's artist, title and duration to `lrclib.net` to look up lyrics. If translation is enabled, it sends lyrics text to Google's public translation endpoint. Both are opt-in and off unless configured. All other Lounge data stays local.
+## Data and network
+
+Lounge has no user accounts, backend service, analytics or telemetry. Settings, plugin configuration and plugin storage live under Electron's user data directory; deleting that directory resets the app and signs you out of YouTube Music.
+
+The app observes YouTube Music's network traffic locally and does not forward it. The `synced-lyrics` plugin (enabled by default) sends the current track's artist, title and duration to `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text to `translate.googleapis.com`. AppImage builds also query GitHub Releases for updates unless disabled in Settings.
 
 ## Development
 
-Requires **Node >= 22** (CI pins Node 22) and **pnpm 12.28** (pinned via `packageManager` in `package.json`).
+Requires **Node >= 22** (CI uses Node 22) and **pnpm 12.28** (pinned via `packageManager` in `package.json`).
 
 ```sh
 pnpm install
 pnpm turbo lint typecheck test build   # the gate CI runs
-pnpm -F lounge-music start             # run the built app
 pnpm -F lounge-music dev               # run in development
+pnpm -F lounge-music start             # run the built app
 pnpm -F lounge-music dist              # build AppImage, deb and pacman into apps/music/release/
 pnpm -F lounge-music dist:dir          # unpacked directory, for smoke-testing
 ```
 
-If the app exits instantly with no window, your shell may export `ELECTRON_RUN_AS_NODE`, which makes Electron run as plain Node. `dev` and `start` unset it; for a packaged AppImage run:
+If the app exits immediately because your shell exports `ELECTRON_RUN_AS_NODE`, the `dev` and `start` scripts unset it. For a packaged AppImage, launch it with:
 
 ```sh
 env -u ELECTRON_RUN_AS_NODE ./lounge-music-x86_64.AppImage
