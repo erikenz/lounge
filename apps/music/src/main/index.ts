@@ -59,6 +59,7 @@ import {
 } from "./plugins";
 import { createPushService } from "./push-service";
 import { toWebRequestLike } from "./request-block";
+import { settingsShortcutAction } from "./settings-shortcut";
 import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
 import { isMusicWindowTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { startMusicSession } from "./startup-sequence";
@@ -171,8 +172,6 @@ const devEnv = (name: string): string | undefined =>
   app.isPackaged ? undefined : process.env[name];
 const DEBUG_OVERLAY_WIDTH = 400;
 const DEBUG_OVERLAY_HEIGHT = 560;
-/** Key that opens the settings dialog: Ctrl+, (Cmd+, on macOS). */
-const SETTINGS_SHORTCUT_KEY = ",";
 
 // The main process is bundled to CommonJS (electron-vite's default for a
 // non-ESM package), so `__dirname` is the real runtime global here.
@@ -738,14 +737,15 @@ const openEnvironmentWindows = async (): Promise<void> => {
  */
 const attachSettingsShortcut = (window: BrowserWindow): void => {
   window.webContents.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown" || input.key !== SETTINGS_SHORTCUT_KEY) {
+    const action = settingsShortcutAction(input, process.platform === "darwin");
+    if (action === "ignore") {
       return;
     }
-    const opened = process.platform === "darwin" ? input.meta : input.control;
-    if (!opened) {
-      return;
+    // Only the keyDown half can keep the key from the page; a keyUp open
+    // cannot retroactively suppress a keydown the page already saw.
+    if (action === "open-prevented") {
+      event.preventDefault();
     }
-    event.preventDefault();
     openSettingsDialog();
   });
 };
