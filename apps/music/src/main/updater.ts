@@ -44,7 +44,6 @@
  * one, and whatever started the app (a menu entry, a shell alias) keeps starting
  * the old version. `build.appImage.artifactName` is therefore
  * `lounge-music-${arch}.AppImage` while deb and pacman keep the versioned name.
- * See `docs/DECISIONS.md` entry 13.
  *
  * ## What an update has to prove
  *
@@ -113,7 +112,7 @@ const FEED_SIGNATURE_SUFFIX = ".ed25519";
  * `latest-linux*.yml` with the matching private key (`openssl pkeyutl -sign
  * -rawin`, repo secret `ED25519_PRIVATE_KEY`) and publishes the `.ed25519`
  * sidecar as a release asset. From the build that carries this key on, a feed
- * that does not verify is refused (fail-closed, DECISIONS 17). Rotation is a
+ * that does not verify is refused (fail-closed). Rotation is a
  * re-pin: a new keypair, a new value here, and the release line that embeds it.
  */
 export const UPDATE_FEED_PUBLIC_KEY =

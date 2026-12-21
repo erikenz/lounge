@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: lyrics panel with the current line highlighted, plus optional translation",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

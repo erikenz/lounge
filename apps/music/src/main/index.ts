@@ -206,7 +206,7 @@ const videoEvents = createVideoEventBus();
  * The push service: every one-way main->renderer state delivery (`state-snapshot`,
  * `plugin-state`, `update-state`) goes through one guarded, primed implementation
  * (`push-service.ts`). The payload sources and targeting rules below are the ones
- * the per-channel helpers used to re-implement inline; ADR 14's channel split is
+ * the per-channel helpers used to re-implement inline; the channel split is
  * untouched.
  */
 const pushService = createPushService<LoungeChannels>({

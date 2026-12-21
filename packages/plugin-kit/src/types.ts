@@ -13,7 +13,7 @@
  *   integration layer fills from network traffic and `<video>` events. A plugin
  *   that also needs to touch the page declares {@link PluginCapabilities.dom};
  *   declaring labels it as page-injecting (and warns the user) but gates
- *   nothing — see `docs/DECISIONS.md` entry 12.
+ *   nothing.
  * - **Cleanup**: whatever a plugin attaches (timers, listeners, subscriptions)
  *   must be released when it is disabled. Return a disposer from `component`
  *   and let the kit close your overlays.
@@ -118,8 +118,7 @@ export interface PluginCapabilities {
    *
    * The only capability so far, and the only one with a warning attached: an
    * injected plugin is more likely to break when YouTube changes its DOM. That
-   * is a documented, accepted cost (entry 12), not something the host can
-   * prevent.
+   * is a documented, accepted cost, not something the host can prevent.
    */
   readonly dom?: boolean;
 }

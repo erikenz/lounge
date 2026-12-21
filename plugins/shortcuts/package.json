@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: global media hotkeys routed through the transport seam",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

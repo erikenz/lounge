@@ -9,10 +9,10 @@
  *
  * ## Why injection is acceptable here and nowhere else
  *
- * The app's rule is that the page stays the page (`docs/DECISIONS.md` entry 3),
- * and page injection is a per-plugin capability that carries a user-visible
- * warning (entry 12). This is the one exception and it is deliberately narrow
- * (entry 14): the component never reads the page, never looks at YouTube markup,
+ * The app's rule is that the page stays the page, and page injection is a
+ * per-plugin capability that carries a user-visible warning. This is the one
+ * exception and it is deliberately narrow: the component never reads the page,
+ * never looks at YouTube markup,
  * and touches exactly one thing — a host element the app appends to
  * `document.body`. It draws in a shadow root, so page CSS cannot style it
  * and app CSS cannot leak out, and it is the visible price of a toast that sits

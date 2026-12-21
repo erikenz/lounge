@@ -6,7 +6,7 @@
  * nothing here gates anything at runtime. The app reads the declaration to warn
  * the user, the docs derive from it, and code review is what keeps a declaration
  * honest. A plugin that injects and does not declare it is a review failure, not
- * a sandbox escape (see `docs/DECISIONS.md` entry 12).
+ * a sandbox escape.
  */
 import { PluginKitError } from "./errors";
 import type { PluginCapabilities, PluginDefinition } from "./types";

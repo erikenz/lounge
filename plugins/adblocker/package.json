@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: block conservative ad and tracker request patterns",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

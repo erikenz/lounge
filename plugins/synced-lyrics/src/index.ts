@@ -310,8 +310,8 @@ const overlay = (ctx: PluginContext): Promise<void> => {
 
 const plugin: PluginDefinition = {
   // The in-page lyrics layer (`./page` → `./layer-runtime`) builds DOM inside
-  // the music page through `inject.page`, so the consent flow (DECISIONS 12)
-  // has to treat this plugin as page-injecting.
+  // the music page through `inject.page`, so the consent flow has to treat this
+  // plugin as page-injecting.
   capabilities: { dom: true },
   component,
   config: { schema: configSchema },

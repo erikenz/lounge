@@ -5,8 +5,7 @@
   "description": "Fixture infrastructure and the exhaustive integration test matrix for Lounge",
   "files": [
     "fixtures",
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

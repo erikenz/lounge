@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: copy the current track and keep a local skip list",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

@@ -14,9 +14,9 @@
  * `enable` on a plugin that declares DOM injection additionally requires the
  * `confirmedWarning` flag: the settings window asks for that second click
  * (`renderer/settings/enabling.ts`) and reports it here, but the consent itself
- * is enforced here rather than trusted from the window — DECISIONS entry 12
- * makes the warning a precondition of enabling, and a document that invokes
- * `settings-command` directly never showed one.
+ * is enforced here rather than trusted from the window — the warning is a
+ * precondition of enabling, and a document that invokes `settings-command`
+ * directly never showed one.
  *
  * Nothing here imports Electron, so the whole validation order is unit-testable,
  * and a rejection is always a throw: `main-bridge` turns it into the bridge's

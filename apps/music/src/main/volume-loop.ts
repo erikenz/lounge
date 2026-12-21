@@ -12,8 +12,8 @@
  * ## The loop, one store snapshot at a time
  *
  * 1. **Forward.** A level that differs from the last forwarded one by more than
- *    {@link VOLUME_EPSILON} is a fresh write — a plugin (`ctx.set` → store, ADR
- *    8.4), a keyboard step, or the user's slider. It goes to the page's `<video>`
+ *    {@link VOLUME_EPSILON} is a fresh write — a plugin (`ctx.set` → store), a
+ *    keyboard step, or the user's slider. It goes to the page's `<video>`
  *    element and into `config.volume`. A level within the epsilon is the echo of
  *    our own command returning through the page: the loop ends there.
  * 2. **Adopt.** A fresh write is also the user's newest intent, so it becomes
@@ -50,7 +50,7 @@
  * the app-side loop, and they agree on 0.001.
  *
  * The write path itself is untouched: plugins still write through `ctx.set` →
- * store → this module's forward (ADR 8.4).
+ * store → this module's forward.
  */
 import type { LoungeState, LoungeStore } from "@lounge/core";
 

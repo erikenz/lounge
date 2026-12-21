@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: playback speed presets plus a per-track default rate",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

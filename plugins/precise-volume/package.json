@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: fine-grained volume panel with a numeric readout",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

@@ -1,7 +1,7 @@
 /**
  * Public API of `@lounge/core`.
  *
- * Consumed as TypeScript source (Bundler resolution) — see README.md.
+ * Consumed as TypeScript source (Bundler resolution).
  */
 
 export type {

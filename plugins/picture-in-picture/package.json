@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: a panel button that asks the page for picture-in-picture",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

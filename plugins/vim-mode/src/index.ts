@@ -83,8 +83,8 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
 
 const plugin: PluginDefinition = {
   // The engine (`./script`, run through `inject.page`) builds hint markers and
-  // the focus ring inside the music page, so the consent flow (DECISIONS 12)
-  // has to treat this plugin as page-injecting.
+  // the focus ring inside the music page, so the consent flow has to treat this
+  // plugin as page-injecting.
   capabilities: { dom: true },
   component,
   config: { schema: configSchema },
