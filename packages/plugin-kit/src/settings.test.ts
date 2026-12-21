@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { INJECTION_WARNING } from "./capabilities";
-import { describeSettings } from "./settings";
+import { describeSettings, readSettingsDefaults } from "./settings";
 import type { PluginDefinition } from "./types";
 
 const definition = (
@@ -96,5 +96,69 @@ describe("describeSettings", () => {
 
     const settings = describeSettings(descriptor);
     expect(structuredClone(settings)).toEqual(settings);
+  });
+});
+
+describe("readSettingsDefaults", () => {
+  const schemaWithDefaults = {
+    safeParse: () => ({
+      data: {
+        defaultMinutes: 30,
+        nested: { step: 0.01 },
+        untouched: "still here",
+      },
+      success: true,
+    }),
+  };
+
+  it("maps each editable field key, including nested paths, to its schema default", () => {
+    const plugin: PluginDefinition = {
+      config: { schema: schemaWithDefaults },
+      id: "settings-fixture",
+      name: "Settings fixture",
+      settings: {
+        fields: [
+          { key: "defaultMinutes", label: "Minutes", type: "number" },
+          { key: "nested.step", label: "Step", type: "number" },
+          { key: "noDefault", label: "No default", type: "string" },
+        ],
+      },
+    };
+
+    expect(readSettingsDefaults(plugin)).toStrictEqual({
+      defaultMinutes: 30,
+      "nested.step": 0.01,
+    });
+  });
+
+  it("returns no defaults for a plugin with no schema or no settings", () => {
+    expect(
+      readSettingsDefaults({ id: "no-schema", name: "No schema" })
+    ).toStrictEqual({});
+    expect(
+      readSettingsDefaults({
+        config: { schema: schemaWithDefaults },
+        id: "no-settings",
+        name: "No settings",
+      })
+    ).toStrictEqual({});
+  });
+
+  it("skips a malformed field key instead of failing the map", () => {
+    const plugin: PluginDefinition = {
+      config: { schema: schemaWithDefaults },
+      id: "settings-fixture",
+      name: "Settings fixture",
+      settings: {
+        fields: [
+          { key: "__proto__.polluted", label: "Bad", type: "boolean" },
+          { key: "defaultMinutes", label: "Minutes", type: "number" },
+        ],
+      },
+    };
+
+    expect(readSettingsDefaults(plugin)).toStrictEqual({
+      defaultMinutes: 30,
+    });
   });
 });

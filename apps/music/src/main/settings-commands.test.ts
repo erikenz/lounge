@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   dispatchSettingsCommand,
+  RESET_CONFIG_ACTION,
   SET_CONFIG_ACTION,
 } from "./settings-commands";
 import type { SettingsCommandTargets } from "./settings-commands";
@@ -83,6 +84,7 @@ const targetsFor = (
 ): Recording => {
   const calls: string[] = [];
   const targets: SettingsCommandTargets = {
+    configStore: ctx.configStore,
     context: (pluginId) =>
       options.context === false || pluginId !== definition.id ? undefined : ctx,
     definition: (pluginId) =>
@@ -290,6 +292,69 @@ describe("settings command dispatch", () => {
         value: 0.02,
       })
     ).rejects.toThrow(/has no active context/u);
+    await cleanup();
+  });
+
+  it("resets every settings field to its schema default through ctx.set when running", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    ctx.set("step", 0.05);
+    ctx.set("autoOpenPanel", true);
+    // Not an editable field: reset must leave remembered state alone.
+    ctx.set("volume", 0.3);
+    const listener = vi.fn();
+    ctx.onConfigChange(listener);
+
+    await run(targetsFor(preciseVolume, ctx), {
+      action: RESET_CONFIG_ACTION,
+      pluginId: preciseVolume.id,
+    });
+
+    expect(ctx.get("step")).toBe(0.01);
+    expect(ctx.get("autoOpenPanel")).toBe(false);
+    expect(ctx.get("volume")).toBe(0.3);
+    // A live plugin is notified through its own config subscription, so the
+    // reset reaches its running component like any other config write.
+    expect(listener).toHaveBeenCalled();
+    await cleanup();
+  });
+
+  it("rewrites the stored document when the plugin is off, keeping other stored data", async () => {
+    const { cleanup, ctx } = await createHarness(preciseVolume);
+    ctx.set("step", 0.05);
+    ctx.set("autoOpenPanel", true);
+    ctx.set("volume", 0.3);
+    const recording = targetsFor(preciseVolume, ctx, {
+      context: false,
+      enabled: false,
+    });
+
+    await run(recording, {
+      action: RESET_CONFIG_ACTION,
+      pluginId: preciseVolume.id,
+    });
+
+    expect(ctx.configStore.getPluginConfig(preciseVolume.id)).toStrictEqual({
+      autoOpenPanel: false,
+      step: 0.01,
+      volume: 0.3,
+    });
+    expect(recording.calls).toStrictEqual([]);
+    await cleanup();
+  });
+
+  it("refuses to reset a plugin with no config schema", async () => {
+    const noConfig: PluginDefinition = {
+      id: "no-config",
+      name: "No config",
+    };
+    const { cleanup, ctx } = await createHarness(noConfig);
+
+    await expect(
+      run(targetsFor(noConfig, ctx, { enabled: false }), {
+        action: RESET_CONFIG_ACTION,
+        pluginId: noConfig.id,
+      })
+    ).rejects.toThrow(/declares no config schema/u);
     await cleanup();
   });
 

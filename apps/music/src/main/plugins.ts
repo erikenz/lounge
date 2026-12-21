@@ -22,8 +22,9 @@
  * context, so a panel cannot invent a second data path.
  *
  * The settings window uses the same seams for its two needs: a command that
- * enables/disables a plugin or writes one config path (`dispatchSettingsCommand`),
- * and the registry snapshot it renders (`pluginState`).
+ * enables/disables a plugin, writes one config path or resets a plugin's
+ * settings to schema defaults (`dispatchSettingsCommand`), and the registry
+ * snapshot it renders (`pluginState`).
  */
 
 import { isRecord } from "@lounge/core";
@@ -834,6 +835,7 @@ export const createMusicPluginRuntime = (
   };
 
   const settingsTargets: SettingsCommandTargets = {
+    configStore: options.configStore,
     context: (pluginId) => contexts.get(pluginId),
     definition: (pluginId) => definitions.get(pluginId),
     disable: (pluginId) => {

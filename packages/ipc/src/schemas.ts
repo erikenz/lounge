@@ -251,9 +251,17 @@ export type SettingsDescriptor = z.infer<typeof settingsDescriptorSchema>;
 
 /**
  * One plugin as the settings window sees it: identity, state, editor shape, and
- * the current value of each field it can edit.
+ * the values of each field it can edit.
  */
 export const pluginStateEntrySchema = z.strictObject({
+  /**
+   * Field key (the plugin-scoped config path) to the default the plugin's own
+   * config schema computes for it. Absent when the schema gives no default (or
+   * the plugin has no settings), and a key is left out when that field has no
+   * schema default, so the window can fall back to stored ?? default without
+   * inventing values.
+   */
+  defaults: z.record(z.string(), z.json()).optional(),
   description: z.string().optional(),
   enabled: z.boolean(),
   id: z.string().min(1),
@@ -262,7 +270,7 @@ export const pluginStateEntrySchema = z.strictObject({
   /**
    * Field key (the plugin-scoped config path) to its currently stored value.
    * Absent for a plugin with no stored config, and a key is left out when
-   * nothing is stored there, so the control keeps its own empty state.
+   * nothing is stored there, so the control falls back to its schema default.
    */
   values: z.record(z.string(), z.json()).optional(),
   /**
@@ -293,12 +301,13 @@ export type PluginState = z.infer<typeof pluginStateSchema>;
  *
  * `enable` / `disable` are runtime operations the kit owns; `set-config` writes
  * one plugin-scoped config path through that plugin's own `ctx.set`, so the
- * plugin's config schema stays the only validator. `path` and `value` are only
+ * plugin's config schema stays the only validator; `reset-config` writes every
+ * settings field back to its schema default. `path` and `value` are only
  * meaningful for `set-config` and are validated there, not here: the bridge
  * guarantees the envelope, main guarantees the write.
  */
 export const settingsCommandSchema = z.strictObject({
-  action: z.enum(["enable", "disable", "set-config"]),
+  action: z.enum(["enable", "disable", "reset-config", "set-config"]),
   /**
    * Set by a window that spent its warning click on `enable`.
    *

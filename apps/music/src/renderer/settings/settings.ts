@@ -7,12 +7,12 @@
  * a `settings-command`; nothing here validates config values, because the
  * plugin's own schema is the only validator and main applies it.
  *
- * The descriptor says what a control is; the entry's `values` says what it
- * currently holds, so a control starts on the stored config instead of empty and
- * a write sends what the control reads. Re-rendering is signature-guarded: an
- * identical snapshot changes nothing on screen, a rebuild reuses the control the
- * user is typing in and restores focus to it, so a toggle never interrupts
- * typing in another card.
+ * The descriptor says what a control is; the entry's `values` and `defaults`
+ * say what it holds, so a control starts on stored ?? schema default instead of
+ * empty and a write sends what the control reads. Re-rendering is
+ * signature-guarded: an identical snapshot changes nothing on screen, a rebuild
+ * reuses the control the user is typing in and restores focus to it, so a toggle
+ * never interrupts typing in another card.
  *
  * `default-src 'none'; script-src 'self' file:` — the page never loads anything
  * off-disk.
@@ -29,6 +29,7 @@ import type {
 import type { JsonValue } from "@lounge/store";
 
 import type { LoungeMusicApi } from "../../shared/api";
+import { effectiveFieldValue } from "./card";
 import { toggleOutcome } from "./enabling";
 import type { ToggleOutcome } from "./enabling";
 
@@ -127,6 +128,11 @@ const sendConfig = (
   void sendCommand({ action: "set-config", path, pluginId, value });
 };
 
+const sendResetConfig = (pluginId: string): void => {
+  showStatus(`resetting ${pluginId}…`);
+  void sendCommand({ action: "reset-config", pluginId });
+};
+
 const sendEnabled = (
   pluginId: string,
   enabled: boolean,
@@ -213,8 +219,21 @@ const asNumber = (value: JsonValue): number | undefined =>
 const asBoolean = (value: JsonValue): boolean | undefined =>
   typeof value === "boolean" ? value : undefined;
 
-const asString = (value: JsonValue): string | undefined =>
-  typeof value === "string" ? value : undefined;
+const asString = (value: JsonValue): string | undefined => {
+  if (typeof value === "string") {
+    return value;
+  }
+  // `synced-lyrics` stores `knownLanguages` as a string array behind a scalar
+  // string field (the plugin's schema splits the comma-separated input), so
+  // display it the way the user would type it instead of hiding the value.
+  if (
+    Array.isArray(value) &&
+    value.every((entry): entry is string => typeof entry === "string")
+  ) {
+    return value.join(", ");
+  }
+  return undefined;
+};
 
 /** A rendered control: the four field types map onto two input shapes. */
 type FieldControl = HTMLInputElement | HTMLSelectElement;
@@ -235,9 +254,7 @@ const prefill = (
     return;
   }
 
-  // Nothing stored (or an explicit `null`) leaves the control as built: a field
-  // with no config has no value to show and must not invent one.
-  const stored = entry.values?.[field.key];
+  const stored = effectiveFieldValue(entry, field.key);
   if (stored === undefined || stored === null) {
     return;
   }
@@ -458,6 +475,18 @@ const toggle = (entry: PluginStateEntry): HTMLElement => {
   return button;
 };
 
+const resetButton = (entry: PluginStateEntry): HTMLElement => {
+  const button = document.createElement("button");
+  button.className = "reset";
+  button.type = "button";
+  button.textContent = "Reset to defaults";
+  button.title = "Reset this plugin's settings to their schema defaults";
+  button.addEventListener("click", () => {
+    sendResetConfig(entry.id);
+  });
+  return button;
+};
+
 const card = (entry: PluginStateEntry): HTMLElement => {
   const container = document.createElement("section");
   container.className = entry.enabled ? "plugin" : "plugin off";
@@ -492,7 +521,7 @@ const card = (entry: PluginStateEntry): HTMLElement => {
     const empty = document.createElement("p");
     empty.className = "empty";
     empty.textContent = "No editable settings.";
-    container.append(empty);
+    container.append(empty, resetButton(entry));
     return container;
   }
 
@@ -501,7 +530,7 @@ const card = (entry: PluginStateEntry): HTMLElement => {
   for (const field of fields) {
     body.append(fieldRow(entry, field));
   }
-  container.append(body);
+  container.append(body, resetButton(entry));
 
   return container;
 };

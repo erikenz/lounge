@@ -1,6 +1,8 @@
 import type { PluginDefinition } from "@lounge/plugin-kit";
 import { INJECTION_WARNING } from "@lounge/plugin-kit";
 import preciseVolume from "@lounge/plugin-precise-volume";
+import sleepTimer from "@lounge/plugin-sleep-timer";
+import vimMode from "@lounge/plugin-vim-mode";
 import type { JsonValue } from "@lounge/store";
 import { describe, expect, it, vi } from "vitest";
 
@@ -230,5 +232,74 @@ describe("buildPluginState", () => {
       type: "number",
     });
     expect(state.plugins[0]?.values).toStrictEqual({ step: 0.02 });
+    expect(state.plugins[0]?.defaults).toStrictEqual({
+      autoOpenPanel: false,
+      step: 0.01,
+    });
+  });
+
+  it("ships each field's schema default so an empty store still shows real values", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [sleepTimer],
+      enabled: [],
+    });
+
+    // Nothing was ever written: no stored values at all, but the schema default
+    // the plugin runs with is still on the entry for the window to prefill.
+    expect(state.plugins[0]?.values).toBeUndefined();
+    expect(state.plugins[0]?.defaults).toStrictEqual({
+      autoOpenPanel: false,
+      defaultMinutes: 30,
+    });
+  });
+
+  it("keeps stored values and schema defaults separate on the same entry", () => {
+    const state = buildPluginState({
+      configStore: configStore({ "sleep-timer": { defaultMinutes: 45 } }),
+      definitions: [sleepTimer],
+      enabled: [],
+    });
+
+    expect(state.plugins[0]?.values).toStrictEqual({ defaultMinutes: 45 });
+    expect(state.plugins[0]?.defaults).toStrictEqual({
+      autoOpenPanel: false,
+      defaultMinutes: 30,
+    });
+  });
+
+  it("reads dotted schema defaults too, as a nested plugin declares them", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [vimMode],
+      enabled: [],
+    });
+
+    const defaults = state.plugins[0]?.defaults;
+    expect(defaults?.hintAction).toBe("focus");
+    expect(definitionsDefaultFor(state, "keymap.scrollDown")).toBe("j");
+  });
+
+  it("omits defaults when a plugin's schema gives none for its fields", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({
+          id: "no-schema",
+          settings: {
+            fields: [{ key: "mode", label: "Mode", type: "string" }],
+          },
+        }),
+      ],
+      enabled: [],
+    });
+
+    expect(Object.hasOwn(state.plugins[0] ?? {}, "defaults")).toBe(false);
   });
 });
+
+/** Reads one default off the first entry, keeping the assertion type-safe. */
+const definitionsDefaultFor = (
+  state: ReturnType<typeof buildPluginState>,
+  key: string
+): unknown => state.plugins[0]?.defaults?.[key];

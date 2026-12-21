@@ -125,9 +125,10 @@ export const defineChannels = <
  * its plugin, and the plugin's own handler decides what that means.
  *
  * The settings pair is a second, narrower conversation: `settings-command` is the
- * settings window asking main to enable a plugin, disable it, or write one config
- * path, and `plugin-state` is main pushing back the registry snapshot that window
- * renders. Only the settings window subscribes to it.
+ * settings window asking main to enable a plugin, disable it, write one config
+ * path, or reset its settings to schema defaults, and `plugin-state` is main
+ * pushing back the registry snapshot that window renders. Only the settings
+ * window subscribes to it.
  *
  * The update pair is the third: `update-state` is main pushing the availability
  * picture to the two places that show it (the settings window and the in-page

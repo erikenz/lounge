@@ -1,7 +1,7 @@
 import { createLoungeStore, isRecord } from "@lounge/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createPluginContext } from "./context";
+import { createPluginContext, readPluginConfigDefaults } from "./context";
 import type { PluginContextDeps } from "./context";
 import { PluginKitError } from "./errors";
 import { createOverlayService } from "./overlay";
@@ -14,7 +14,7 @@ import type { ConfigSchemaLike, PluginDefinition } from "./types";
 const stores: TempConfigStore[] = [];
 
 afterEach(async () => {
-  await Promise.all(stores.map((temp) => temp.cleanup()));
+  await Promise.all(stores.map(async (temp) => await temp.cleanup()));
   stores.length = 0;
 });
 
@@ -114,7 +114,11 @@ describe("plugin context config", () => {
 
     expect(ctx.get("volume")).toBe(3);
     expect(store.getPluginConfig("volume")).toEqual({ volume: 3 });
-    expect(codeOf(() => ctx.set("volume", "loud"))).toBe("invalid-config");
+    expect(
+      codeOf(() => {
+        ctx.set("volume", "loud");
+      })
+    ).toBe("invalid-config");
     expect(store.getPluginConfig("volume")).toEqual({ volume: 3 });
   });
 
@@ -133,14 +137,26 @@ describe("plugin context config", () => {
     const { ctx } = await setup({ id: "demo" });
 
     expect(codeOf(() => ctx.get("__proto__.polluted"))).toBe("invalid-path");
-    expect(codeOf(() => ctx.set("", 1))).toBe("invalid-path");
-    expect(codeOf(() => ctx.set("editor..size", 1))).toBe("invalid-path");
+    expect(
+      codeOf(() => {
+        ctx.set("", 1);
+      })
+    ).toBe("invalid-path");
+    expect(
+      codeOf(() => {
+        ctx.set("editor..size", 1);
+      })
+    ).toBe("invalid-path");
   });
 
   it("rejects values that would not survive a JSON round-trip", async () => {
     const { ctx } = await setup({ id: "demo" });
 
-    expect(codeOf(() => ctx.set("callback", () => {}))).toBe("invalid-value");
+    expect(
+      codeOf(() => {
+        ctx.set("callback", () => {});
+      })
+    ).toBe("invalid-value");
   });
 
   it("returns undefined for a missing path", async () => {
@@ -259,5 +275,40 @@ describe("plugin context seams", () => {
     expect(ctx.notify).toBe(notify);
     expect(notify.show).toHaveBeenCalledWith("Track", "Channel");
     expect(ctx.transport).toBeUndefined();
+  });
+});
+
+describe("readPluginConfigDefaults", () => {
+  it("returns what the plugin's schema produces for an empty document", () => {
+    const data = { autoOpenPanel: false, minutes: 30 };
+    const definition: PluginDefinition = {
+      config: { schema: { safeParse: () => ({ data, success: true }) } },
+      id: "demo",
+      name: "Demo",
+    };
+
+    expect(readPluginConfigDefaults(definition)).toEqual(data);
+  });
+
+  it("returns undefined when the plugin has no config schema", () => {
+    expect(
+      readPluginConfigDefaults({ id: "demo", name: "Demo" })
+    ).toBeUndefined();
+  });
+
+  it("returns undefined when the schema cannot parse an empty document", () => {
+    const failing: PluginDefinition = {
+      config: { schema: { safeParse: () => ({ success: false }) } },
+      id: "demo",
+      name: "Demo",
+    };
+    const bodyless: PluginDefinition = {
+      config: { schema: { safeParse: () => ({ success: true }) } },
+      id: "demo",
+      name: "Demo",
+    };
+
+    expect(readPluginConfigDefaults(failing)).toBeUndefined();
+    expect(readPluginConfigDefaults(bodyless)).toBeUndefined();
   });
 });

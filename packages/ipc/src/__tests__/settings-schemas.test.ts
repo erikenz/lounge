@@ -8,6 +8,7 @@ describe("settingsCommandSchema", () => {
     const commands = [
       { action: "enable", pluginId: "precise-volume" },
       { action: "disable", pluginId: "precise-volume" },
+      { action: "reset-config", pluginId: "precise-volume" },
       {
         action: "set-config",
         path: "step",
@@ -158,10 +159,11 @@ describe("pluginStateSchema", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("accepts a plugin with a description, one field per type and its values", () => {
+  it("accepts a plugin with a description, one field per type, its values and defaults", () => {
     const parsed = pluginStateSchema.safeParse({
       plugins: [
         {
+          defaults: { mode: "exact", step: 0.01 },
           description: "Fine-grained volume",
           enabled: false,
           id: "precise-volume",

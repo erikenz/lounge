@@ -9,7 +9,10 @@
  * 2. `enable` / `disable` are the kit runtime's own operations, refused when the
  *    plugin is already in the state asked for instead of silently doing nothing,
  * 3. `set-config` writes through that plugin's real `ctx.set`, so the plugin's
- *    config schema stays the only validator of the value and the config path.
+ *    config schema stays the only validator of the value and the config path,
+ * 4. `reset-config` writes each settings field back to its schema default
+ *    through that same `ctx.set` when the plugin is running, and rebuilds and
+ *    validates the stored document with the same schema when it is off.
  *
  * `enable` on a plugin that declares DOM injection additionally requires the
  * `confirmedWarning` flag: the settings window asks for that second click
@@ -28,11 +31,32 @@
  * generic path `panel-commands` already applies with `ctx.set`.
  */
 import type { SettingsCommand } from "@lounge/ipc";
-import { injectsIntoPage } from "@lounge/plugin-kit";
+import {
+  injectsIntoPage,
+  parsePluginConfig,
+  readSettingsDefaults,
+  splitPluginConfigPath,
+  writePluginConfigPath,
+} from "@lounge/plugin-kit";
 import type { PluginContext, PluginDefinition } from "@lounge/plugin-kit";
+import type { JsonValue } from "@lounge/store";
 
 /** Action that writes one plugin-scoped config path. */
 export const SET_CONFIG_ACTION = "set-config";
+
+/** Action that writes every settings field back to its schema default. */
+export const RESET_CONFIG_ACTION = "reset-config";
+
+/**
+ * The config-store slice reset needs for a plugin that is not running.
+ *
+ * Typed structurally like the snapshot reader so a test needs a two-method fake
+ * and the real `ConfigStore` passes unchanged.
+ */
+export interface PluginConfigStore {
+  readonly getPluginConfig: (pluginId: string) => JsonValue | undefined;
+  readonly setPluginConfig: (pluginId: string, value: JsonValue) => unknown;
+}
 
 /**
  * What {@link dispatchSettingsCommand} needs to resolve one command.
@@ -51,6 +75,8 @@ export interface SettingsCommandTargets {
   readonly enable: (pluginId: string) => Promise<void>;
   /** `runtime.disable`; a no-op on an already disabled plugin. */
   readonly disable: (pluginId: string) => void;
+  /** The plugin-config store, for resetting a plugin with no active context. */
+  readonly configStore: PluginConfigStore;
 }
 
 /** Rejection with a message the bridge envelope carries back to the window. */
@@ -77,6 +103,54 @@ const applySetConfig = (
   // `ctx.set` re-validates the path and the merged config against the plugin's
   // own schema, so a rejected value never reaches the config store.
   ctx.set(configPath, value);
+};
+
+/** A stored plugin config as a plain object, or an empty base to build on. */
+const asConfigRecord = (
+  value: JsonValue | undefined
+): Record<string, JsonValue> => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return value;
+};
+
+const applyResetConfig = (
+  targets: SettingsCommandTargets,
+  definition: PluginDefinition,
+  pluginId: string
+): void => {
+  if (definition.config?.schema === undefined) {
+    return rejectCommand(`plugin "${pluginId}" declares no config schema`);
+  }
+
+  const defaults = readSettingsDefaults(definition);
+  const entries = Object.entries(defaults);
+  const ctx = targets.context(pluginId);
+
+  if (ctx !== undefined) {
+    // Running plugin: each default goes through the plugin's own `ctx.set`, so
+    // its schema validates the merged document and its `onConfigChange`
+    // listeners react exactly as they do to any other config write.
+    for (const [path, value] of entries) {
+      ctx.set(path, value);
+    }
+    return;
+  }
+
+  // No active context (the plugin is off): rebuild the stored document and run
+  // it through the same plugin schema `ctx.set` uses, so the store agrees
+  // without inventing a second validation path.
+  let candidate = asConfigRecord(targets.configStore.getPluginConfig(pluginId));
+  for (const [path, value] of entries) {
+    candidate = writePluginConfigPath(
+      candidate,
+      splitPluginConfigPath(path),
+      value
+    );
+  }
+  const validated = parsePluginConfig(pluginId, definition.config, candidate);
+  targets.configStore.setPluginConfig(pluginId, validated);
 };
 
 /**
@@ -123,6 +197,10 @@ export const dispatchSettingsCommand = async (
     }
     case SET_CONFIG_ACTION: {
       applySetConfig(targets, command);
+      return;
+    }
+    case RESET_CONFIG_ACTION: {
+      applyResetConfig(targets, definition, pluginId);
       return;
     }
     default: {
