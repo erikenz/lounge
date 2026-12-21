@@ -5,7 +5,7 @@ import noneFixture from "../../fixtures/browse-lyrics-none.json";
 import staticFixture from "../../fixtures/browse-lyrics-static.json";
 import timedFlatFixture from "../../fixtures/browse-lyrics-timed-flat.json";
 import timedFixture from "../../fixtures/browse-lyrics-timed.json";
-import { parseBrowseLyrics } from "./parse-lyrics";
+import { MAX_LYRIC_LINES, parseBrowseLyrics } from "./parse-lyrics";
 
 describe("parseBrowseLyrics", () => {
   it("extracts timed lyrics from lyricsData", () => {
@@ -96,5 +96,23 @@ describe("parseBrowseLyrics", () => {
         },
       })
     ).toEqual({ kind: "none" });
+  });
+
+  it("caps a huge lyric payload at the line limit, keeping the sorted head", () => {
+    const lyricLine = Array.from({ length: 1200 }, (_, index) => ({
+      text: `Line ${1199 - index}`,
+      startTimeMs: (1199 - index) * 1000,
+    }));
+
+    const parsed = parseBrowseLyrics({ lyricsData: { lyricLine } });
+
+    expect(parsed.kind).toBe("timed");
+    if (parsed.kind !== "timed") {
+      return;
+    }
+    expect(parsed.lines).toHaveLength(MAX_LYRIC_LINES);
+    expect(parsed.lines[0]).toEqual({ text: "Line 0", startTimeMs: 0 });
+    const starts = parsed.lines.map((line) => line.startTimeMs);
+    expect(starts).toEqual([...starts].toSorted((a, b) => a - b));
   });
 });

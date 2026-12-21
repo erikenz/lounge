@@ -23,6 +23,12 @@ export interface CdpDebuggerListen {
   (event: "detach", listener: CdpDetachListener): void;
 }
 
+/** Overloaded listener removal, as exposed by Electron's Debugger. */
+export interface CdpDebuggerRemoveListener {
+  (event: "message", listener: CdpMessageListener): void;
+  (event: "detach", listener: CdpDetachListener): void;
+}
+
 export interface CdpDebuggerLike {
   attach: (
     protocolVersion: string,
@@ -35,6 +41,8 @@ export interface CdpDebuggerLike {
     callback?: (error: Error | null, result?: unknown) => void
   ) => void;
   on: CdpDebuggerListen;
+  removeListener: CdpDebuggerRemoveListener;
+  /** Kept for Electron seam compatibility; the interceptor removes its own listeners. */
   removeAllListeners?: (event: "message" | "detach") => void;
 }
 

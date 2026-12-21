@@ -102,6 +102,17 @@ const timedLineTexts = (effects: readonly ResolverEffect[]): string[] => {
   return lyrics?.kind === "timed" ? lyrics.lines.map((line) => line.text) : [];
 };
 
+const playerFact = (videoId: string, lengthSeconds: number): JsonValue => ({
+  playerResponse: {
+    videoDetails: {
+      author: "Example Artist",
+      lengthSeconds,
+      title: `Song ${videoId}`,
+      videoId,
+    },
+  },
+});
+
 const createAnchored = () => {
   const resolver = createNowPlayingResolver();
   resolver.handleResponse(response("player", URLs.player, basicPlayer));
@@ -202,6 +213,27 @@ describe("now-playing resolver: identity", () => {
 
     resolver.handleVideoEvent(play(true));
     expect(resolver.handleVideoEvent(loadedMetadata(213, 3))).toHaveLength(2);
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+  });
+
+  it("does not switch when duration matches two prefetched neighbours", () => {
+    const resolver = createAnchored();
+    resolver.handleResponse(
+      response("player", URLs.player, playerFact("prefetch-a", 200), "p-a")
+    );
+    resolver.handleResponse(
+      response("player", URLs.player, playerFact("prefetch-b", 200), "p-b")
+    );
+
+    const effects = resolver.handleVideoEvent({
+      type: "seeked",
+      at: 3,
+      currentTime: 0,
+      duration: 200,
+      paused: false,
+    });
+
+    expect(ofType(effects, "track")).toEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 

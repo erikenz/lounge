@@ -35,8 +35,8 @@ export interface FakeWebContents {
 
 export const createFakeWebContents = (): FakeWebContents => {
   const sent: SentCommand[] = [];
-  let messageListener: CdpMessageListener | null = null;
-  let detachListener: CdpDetachListener | null = null;
+  const messageListeners = new Set<CdpMessageListener>();
+  const detachListeners = new Set<CdpDetachListener>();
   let attachCount = 0;
   let detachCount = 0;
   let attached = false;
@@ -77,17 +77,24 @@ export const createFakeWebContents = (): FakeWebContents => {
     },
     on: ((event: "message" | "detach", listener: never) => {
       if (event === "message") {
-        messageListener = listener as CdpMessageListener;
+        messageListeners.add(listener);
         return;
       }
-      detachListener = listener as CdpDetachListener;
+      detachListeners.add(listener);
     }) as CdpDebuggerLike["on"],
+    removeListener: ((event: "message" | "detach", listener: never) => {
+      if (event === "message") {
+        messageListeners.delete(listener);
+        return;
+      }
+      detachListeners.delete(listener);
+    }) as CdpDebuggerLike["removeListener"],
     removeAllListeners: (event) => {
       if (event === "message") {
-        messageListener = null;
+        messageListeners.clear();
         return;
       }
-      detachListener = null;
+      detachListeners.clear();
     },
   };
 
@@ -100,10 +107,14 @@ export const createFakeWebContents = (): FakeWebContents => {
     sentCommands: () => sent,
     sentMethods: () => sent.map((command) => command.method),
     emitMessage: (method: string, params: unknown) => {
-      messageListener?.(null, method, params);
+      for (const listener of new Set(messageListeners)) {
+        listener(null, method, params);
+      }
     },
     emitDetach: (reason: string) => {
-      detachListener?.(null, reason);
+      for (const listener of new Set(detachListeners)) {
+        listener(null, reason);
+      }
     },
     setResponseBody: (body: string | null) => {
       responseBody = body;

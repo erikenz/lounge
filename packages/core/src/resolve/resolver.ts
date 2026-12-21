@@ -339,14 +339,20 @@ export const createNowPlayingResolver = (
       // Nothing observed yet: stay pending (a heartbeat or anchor may still land).
       return;
     }
-    awaitingDurationMatch = false;
     const isCurrent = candidates.some(
       (fact) => fact.track.videoId === currentVideoId
     );
     if (isCurrent) {
+      awaitingDurationMatch = false;
       // Repeat-restart: same track restarted, no switch.
       return;
     }
+    if (candidates.length > 1) {
+      // Ambiguous match between prefetched neighbours: stay pending for the
+      // heartbeat instead of guessing the most recently recorded fact.
+      return;
+    }
+    awaitingDurationMatch = false;
     const chosen = candidates.at(-1);
     if (chosen) {
       switchTo(chosen.track, "duration-match", effects);

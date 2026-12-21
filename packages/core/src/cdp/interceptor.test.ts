@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createFakeWebContents } from "../test-support/fake-web-contents";
+import type { CdpDetachListener, CdpMessageListener } from "./cdp-types";
 import {
   CDP_PROTOCOL_VERSION,
   MAX_POST_DATA_SIZE,
@@ -339,6 +340,23 @@ describe("network interceptor", () => {
     expect(fake.detachCalls()).toBe(1);
     expect(interceptor.isAttached()).toBe(false);
     expect(fake.sentMethods()).toEqual(["Debugger.attach", "Network.enable"]);
+  });
+
+  it("keeps other listeners on the shared debugger after stop", () => {
+    const fake = createFakeWebContents();
+    const interceptor = createNetworkInterceptor(fake.webContents);
+    const otherMessage = vi.fn<CdpMessageListener>();
+    const otherDetach = vi.fn<CdpDetachListener>();
+    fake.debugger.on("message", otherMessage);
+    fake.debugger.on("detach", otherDetach);
+    interceptor.start();
+    interceptor.stop();
+
+    fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
+    fake.emitDetach("target closed");
+
+    expect(otherMessage).toHaveBeenCalledTimes(1);
+    expect(otherDetach).toHaveBeenCalledTimes(1);
   });
 
   it("unsubscribes handlers", () => {

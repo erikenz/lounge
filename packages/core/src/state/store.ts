@@ -71,9 +71,15 @@ export const createLoungeStore = (
       return;
     }
     state = { ...state, ...patch };
+    // Deliver the snapshot this update committed, even when an earlier
+    // listener re-enters `update()`: a reentrant write commits immediately for
+    // `get()` and starts its own notification pass, while this pass keeps
+    // delivering the snapshot that triggered it so later listeners never skip
+    // the intermediate state.
+    const delivered = state;
     for (const listener of new Set(listeners)) {
       try {
-        listener(state);
+        listener(delivered);
       } catch (error) {
         // The snapshot is already committed, so the loop continues: one broken
         // subscriber must never starve the others of state.

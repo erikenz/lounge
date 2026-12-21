@@ -14,7 +14,7 @@ import { deepFindAll } from "../deep-find";
 import { isRecord, readNumber, readText } from "../json";
 import type { JsonValue, UntrustedRecord } from "../json";
 import type { TimedLyric } from "../types";
-import { NO_LYRICS } from "./parse-lyrics";
+import { MAX_LYRIC_LINES, NO_LYRICS } from "./parse-lyrics";
 import type { ParsedLyrics } from "./parse-lyrics";
 
 /**
@@ -83,6 +83,8 @@ export const parseTranscript = (responseJson: JsonValue): ParsedLyrics => {
   }
   return {
     kind: "timed",
-    lines: lines.toSorted((a, b) => a.startTimeMs - b.startTimeMs),
+    lines: lines
+      .toSorted((a, b) => a.startTimeMs - b.startTimeMs)
+      .slice(0, MAX_LYRIC_LINES),
   };
 };

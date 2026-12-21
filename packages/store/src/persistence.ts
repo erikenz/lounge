@@ -17,9 +17,12 @@ export type LoadFileResult =
   | { status: "loaded"; value: unknown }
   | { status: "corrupt"; backupPath: string };
 
+let backupCounter = 0;
+
 const backupPathFor = (filePath: string): string => {
+  backupCounter += 1;
   const stamp = new Date().toISOString().replaceAll(/[:.]/gu, "-");
-  return `${filePath}.corrupt-${stamp}.bak`;
+  return `${filePath}.corrupt-${stamp}-${process.pid}-${backupCounter}.bak`;
 };
 
 /**

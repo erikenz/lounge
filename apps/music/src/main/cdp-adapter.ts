@@ -11,7 +11,8 @@
  *   throw is reported as success, see below);
  * - `detach()` throws -> `callback(error)`;
  * - `sendCommand()` returns a promise -> `callback(null, result)` / `callback(error)`;
- * - `on('message' | 'detach', listener)` -> forwarded unchanged.
+ * - `on('message' | 'detach', listener)` and `removeListener(...)` -> forwarded
+ *   unchanged.
  *
  * No callback is ever required: the core calls `send` without one (and `stop`
  * calls `detach` without one), so an uncalled callback must never throw.
@@ -40,6 +41,10 @@ export interface ElectronDebugger {
     commandParams?: UntrustedRecord
   ) => Promise<unknown>;
   readonly on: {
+    (event: "detach", listener: CdpDetachListener): void;
+    (event: "message", listener: CdpMessageListener): void;
+  };
+  readonly removeListener?: {
     (event: "detach", listener: CdpDetachListener): void;
     (event: "message", listener: CdpMessageListener): void;
   };
@@ -115,6 +120,25 @@ export const createDebuggerLike = (
     }
   };
 
+  const removeListener = (
+    event: "detach" | "message",
+    listener: CdpDetachListener | CdpMessageListener
+  ): void => {
+    switch (event) {
+      case "message": {
+        debuggerApi.removeListener?.("message", listener);
+        break;
+      }
+      case "detach": {
+        debuggerApi.removeListener?.("detach", listener as CdpDetachListener);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  };
+
   const removeAllListeners = (event?: "detach" | "message"): void => {
     debuggerApi.removeAllListeners?.(event);
   };
@@ -124,6 +148,7 @@ export const createDebuggerLike = (
     detach,
     on,
     removeAllListeners,
+    removeListener,
     send,
   };
 

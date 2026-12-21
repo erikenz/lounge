@@ -101,6 +101,13 @@ export const readText = (value: unknown): string => {
 const CLOCK_PART = /^\d+$/u;
 
 /**
+ * Longest plausible clock duration, in seconds (one day). Anything past this
+ * is junk input rather than a track length; the branch is declared width
+ * 32-bit in MPRIS metadata, so an absurd value would overflow there.
+ */
+const MAX_CLOCK_DURATION_SECONDS = 86_400;
+
+/**
  * Parses `"3:21"` / `"1:02:03"` clock text into seconds.
  *
  * Every part must be digits: `Number("")` is `0`, so accepting loosely parsed
@@ -121,7 +128,7 @@ export const parseClockDuration = (value: string | null): number | null => {
     }
     seconds = seconds * 60 + Number(part);
   }
-  return seconds;
+  return seconds > MAX_CLOCK_DURATION_SECONDS ? null : seconds;
 };
 
 /**
