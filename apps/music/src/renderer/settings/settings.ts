@@ -29,7 +29,7 @@ import type {
 import type { JsonValue } from "@lounge/store";
 
 import type { LoungeMusicApi } from "../../shared/api";
-import { effectiveFieldValue } from "./card";
+import { effectiveFieldValue, failedToStartLabel } from "./card";
 import { toggleOutcome } from "./enabling";
 import type { ToggleOutcome } from "./enabling";
 
@@ -505,6 +505,14 @@ const card = (entry: PluginStateEntry): HTMLElement => {
     description.className = "description";
     description.textContent = entry.description;
     container.append(description);
+  }
+
+  const failed = failedToStartLabel(entry.failedToStart);
+  if (failed !== undefined) {
+    const badge = document.createElement("p");
+    badge.className = "failed";
+    badge.textContent = failed;
+    container.append(badge);
   }
 
   if (entry.warning !== undefined) {

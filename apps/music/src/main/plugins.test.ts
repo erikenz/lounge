@@ -91,9 +91,16 @@ describe("disposePluginRuntime", () => {
  * stand-in writes through `setPluginConfig` too: what the store holds afterwards
  * is what a real first run leaves behind for the next launch.
  */
-const firstRunFixture = (failingId: string) => {
+const startupFixture = (options: {
+  readonly failingId: string;
+  readonly persisted?: readonly string[];
+}) => {
   const data = new Map<string, unknown>();
+  if (options.persisted !== undefined) {
+    data.set(ENABLED_PLUGINS_CONFIG_ID, { enabled: [...options.persisted] });
+  }
   const enabled: string[] = [];
+  const attempts: string[] = [];
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a two-method config-store double on purpose; the plugin only reads and writes one config id through it.
   const configStore = {
     getPluginConfig: (pluginId: string) => data.get(pluginId),
@@ -107,7 +114,8 @@ const firstRunFixture = (failingId: string) => {
     disable: () => null,
     dispose: () => null,
     enable: (id: string) => {
-      if (id === failingId) {
+      attempts.push(id);
+      if (id === options.failingId) {
         return Promise.reject(new Error("setup threw"));
       }
       enabled.push(id);
@@ -118,7 +126,7 @@ const firstRunFixture = (failingId: string) => {
     },
     enabled: () => [...enabled],
   } as unknown as PluginRuntime;
-  return { configStore, data, runtime };
+  return { attempts, configStore, data, runtime };
 };
 
 describe("enablePersistedPlugins", () => {
@@ -129,11 +137,13 @@ describe("enablePersistedPlugins", () => {
     const expected = firstPartyPluginDefinitions
       .slice(1)
       .map((definition) => definition.id);
-    const fixture = firstRunFixture(failing);
+    const fixture = startupFixture({ failingId: failing });
+    const failures = new Map<string, string>();
 
     const running = await enablePersistedPlugins(
       fixture.runtime,
-      fixture.configStore
+      fixture.configStore,
+      failures
     );
 
     expect(running).toEqual(expected);
@@ -142,7 +152,61 @@ describe("enablePersistedPlugins", () => {
     expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
       enabled: expected,
     });
+    expect(failures.get(failing)).toBe("setup threw");
     warn.mockRestore();
+    info.mockRestore();
+  });
+
+  it("keeps a failed plugin in the persisted intent and retries it next launch", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const info = vi.spyOn(console, "info").mockImplementation(() => null);
+    const persisted = firstPartyPluginDefinitions
+      .slice(0, 3)
+      .map((definition) => definition.id);
+    const failing = persisted[1] ?? "";
+    const fixture = startupFixture({ failingId: failing, persisted });
+    const failures = new Map<string, string>();
+
+    const running = await enablePersistedPlugins(
+      fixture.runtime,
+      fixture.configStore,
+      failures
+    );
+
+    expect(running).toEqual([persisted[0], persisted[2]]);
+    expect(failures.get(failing)).toBe("setup threw");
+    // The runtime persists each successful activate, so the failed id would be
+    // dropped without the restore: the original intent (order included) stays.
+    expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
+      enabled: persisted,
+    });
+
+    // Next launch: the same persisted list is read and the failed plugin is
+    // attempted again.
+    const next = startupFixture({ failingId: "", persisted });
+    await enablePersistedPlugins(
+      next.runtime,
+      next.configStore,
+      new Map<string, string>()
+    );
+    expect(next.attempts).toEqual(persisted);
+    warn.mockRestore();
+    info.mockRestore();
+  });
+
+  it("clears a stale failure when the plugin starts", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => null);
+    const persisted = [firstPartyPluginDefinitions[0]?.id ?? ""];
+    const fixture = startupFixture({ failingId: "", persisted });
+    const failures = new Map([[persisted[0] ?? "", "old failure"]]);
+
+    await enablePersistedPlugins(
+      fixture.runtime,
+      fixture.configStore,
+      failures
+    );
+
+    expect(failures.has(persisted[0] ?? "")).toBe(false);
     info.mockRestore();
   });
 });

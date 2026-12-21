@@ -1016,7 +1016,7 @@ const bootstrap = async (): Promise<void> => {
     // The menu shows plugin checkboxes; it is refreshed inside the seam, once
     // enablement is known.
     await startMusicSession({
-      loadMusicPage: () => loadInWindow(mainWindow, MUSIC_ORIGIN),
+      loadMusicPage: async () => await loadInWindow(mainWindow, MUSIC_ORIGIN),
       startPlugins: async () => {
         // Read the module-level store here: a closure does not keep the
         // bootstrap-scope narrowing, and the same guard pattern as the bridge
@@ -1025,9 +1025,14 @@ const bootstrap = async (): Promise<void> => {
         if (store === undefined) {
           throw new Error("the config store is not running");
         }
+        // Startup enable failures are recorded here and read by `pluginState`
+        // so the settings card can badge a plugin that did not start without
+        // dropping it from the persisted selection.
+        const startFailures = new Map<string, string>();
         const runtime = createMusicPluginRuntime({
           bridge,
           configStore: store,
+          startFailures,
           stateStore: core.store,
           storedVolume,
           webRequest: toWebRequestLike(
@@ -1035,7 +1040,7 @@ const bootstrap = async (): Promise<void> => {
           ),
         });
         pluginRuntime = runtime;
-        await enablePersistedPlugins(runtime, store);
+        await enablePersistedPlugins(runtime, store, startFailures);
         refreshAppMenu();
       },
     });

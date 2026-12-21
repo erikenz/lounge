@@ -18,3 +18,9 @@ export const effectiveFieldValue = (
   entry: Pick<PluginStateEntry, "defaults" | "values">,
   key: string
 ): JsonValue | undefined => entry.values?.[key] ?? entry.defaults?.[key];
+
+/** The failed-start badge text, or `undefined` when the plugin started. */
+export const failedToStartLabel = (
+  failedToStart: string | undefined
+): string | undefined =>
+  failedToStart === undefined ? undefined : `Failed to start: ${failedToStart}`;

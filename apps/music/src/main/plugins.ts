@@ -663,6 +663,17 @@ const createKeyboardShortcutHost = (
   };
 };
 
+/**
+ * One start failure's message for the settings badge.
+ *
+ * Non-empty by contract: the wire schema rejects an empty reason, and an error
+ * whose message was blank should still say what happened on the card.
+ */
+const startFailureMessage = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.trim() === "" ? "plugin failed to start" : message;
+};
+
 export interface MusicPluginRuntimeOptions {
   /** The app's config store; plugin config lives under `plugins[<id>]`. */
   readonly configStore: ConfigStore;
@@ -689,6 +700,12 @@ export interface MusicPluginRuntimeOptions {
    * was stored) restores nothing.
    */
   readonly storedVolume?: number;
+  /**
+   * Per-plugin startup failures, shared with {@link enablePersistedPlugins} so
+   * the snapshot can badge a plugin that did not start. Optional for tests that
+   * build the runtime without startup at all.
+   */
+  readonly startFailures?: Map<string, string>;
 }
 
 /**
@@ -788,6 +805,8 @@ export const createMusicPluginRuntime = (
       ? undefined
       : createRequestBlocker({ webRequest: options.webRequest });
 
+  const startFailures = options.startFailures ?? new Map<string, string>();
+
   const registry = createPluginRegistry();
   for (const definition of firstPartyPluginDefinitions) {
     registry.register(definition);
@@ -853,7 +872,14 @@ export const createMusicPluginRuntime = (
       shortcutsHost.release(pluginId);
     },
     enable: async (pluginId) => {
-      await runtime.enable(pluginId);
+      try {
+        await runtime.enable(pluginId);
+        // A successful retry makes the startup failure badge stale.
+        startFailures.delete(pluginId);
+      } catch (error: unknown) {
+        startFailures.set(pluginId, startFailureMessage(error));
+        throw error;
+      }
     },
     isEnabled: (pluginId) => runtime.enabled().includes(pluginId),
   };
@@ -874,6 +900,7 @@ export const createMusicPluginRuntime = (
         configStore: options.configStore,
         definitions: firstPartyPluginDefinitions,
         enabled: runtime.enabled(),
+        startFailures,
       }),
     // The volume loop and the two seams outlive individual plugins, so they are
     // stopped with the runtime rather than with a plugin disposer.
@@ -902,11 +929,19 @@ export const createMusicPluginRuntime = (
  * Enables everything the user had enabled last run, in persisted order.
  *
  * One failing plugin must not stop the others, so each enable is caught and
- * logged on its own. Returns the ids that are now running.
+ * logged on its own, and recorded in `failures` so the settings window can
+ * badge the plugin that did not start. Returns the ids that are now running.
+ *
+ * A failure must not erase the user's intent: the runtime persists the enable
+ * list on every successful activate, so a failed id would otherwise disappear
+ * from the list the moment a later plugin starts. When any startup enable fails
+ * the original persisted selection is written back (with any ids the runtime
+ * enabled on its own appended), so the failed plugin is retried next launch.
  */
 export const enablePersistedPlugins = async (
   runtime: PluginRuntime,
-  configStore: ConfigStore
+  configStore: ConfigStore,
+  failures: Map<string, string>
 ): Promise<readonly string[]> => {
   const running: string[] = [];
 
@@ -919,6 +954,7 @@ export const enablePersistedPlugins = async (
         // oxlint-disable-next-line no-await-in-loop
         await runtime.enable(definition.id);
         running.push(definition.id);
+        failures.delete(definition.id);
         console.info(
           `[lounge-music] plugin enabled by default: ${definition.id}`
         );
@@ -929,6 +965,7 @@ export const enablePersistedPlugins = async (
         // unwritten — so the next launch would replay the same failure forever.
         // The runtime persists the list on every successful activate, so the
         // plugins that did start survive as the persisted selection.
+        failures.set(definition.id, startFailureMessage(error));
         console.warn(
           `[lounge-music] plugin enable failed: ${definition.id}`,
           error
@@ -938,17 +975,34 @@ export const enablePersistedPlugins = async (
     return running;
   }
 
-  for (const id of readEnabledPluginIds(configStore)) {
+  const persisted = readEnabledPluginIds(configStore);
+  let failed = false;
+
+  for (const id of persisted) {
     try {
       // Sequential on purpose: the persisted list is enable-ordered, and one
       // failing plugin must not cancel the ones behind it.
       // oxlint-disable-next-line no-await-in-loop
       await runtime.enable(id);
       running.push(id);
+      failures.delete(id);
       console.info(`[lounge-music] plugin enabled: ${id}`);
     } catch (error: unknown) {
+      failed = true;
+      failures.set(id, startFailureMessage(error));
       console.warn(`[lounge-music] plugin enable failed: ${id}`, error);
     }
+  }
+
+  if (failed) {
+    const runningNow = runtime.enabled();
+    const intent = [
+      ...persisted,
+      ...runningNow.filter((id) => !persisted.includes(id)),
+    ];
+    configStore.setPluginConfig(ENABLED_PLUGINS_CONFIG_ID, {
+      enabled: intent,
+    });
   }
 
   return running;

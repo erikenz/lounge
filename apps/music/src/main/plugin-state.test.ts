@@ -280,6 +280,22 @@ describe("buildPluginState", () => {
     expect(definitionsDefaultFor(state, "keymap.scrollDown")).toBe("j");
   });
 
+  it("carries a startup failure message on the plugin that failed to start", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({ id: "sleep-timer" }),
+        definition({ id: "adblocker" }),
+      ],
+      enabled: ["adblocker"],
+      startFailures: new Map([["sleep-timer", "setup threw"]]),
+    });
+
+    expect(state.plugins[0]?.failedToStart).toBe("setup threw");
+    expect(state.plugins[0]?.enabled).toBe(false);
+    expect(Object.hasOwn(state.plugins[1] ?? {}, "failedToStart")).toBe(false);
+  });
+
   it("omits defaults when a plugin's schema gives none for its fields", () => {
     const state = buildPluginState({
       configStore: emptyStore,

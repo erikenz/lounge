@@ -264,6 +264,11 @@ export const pluginStateEntrySchema = z.strictObject({
   defaults: z.record(z.string(), z.json()).optional(),
   description: z.string().optional(),
   enabled: z.boolean(),
+  /**
+   * Why this plugin failed to start despite the persisted enable list still
+   * naming it. Absent when startup succeeded (or was never attempted).
+   */
+  failedToStart: z.string().min(1).optional(),
   id: z.string().min(1),
   name: z.string().min(1),
   settings: settingsDescriptorSchema.optional(),

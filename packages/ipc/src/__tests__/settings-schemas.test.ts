@@ -271,6 +271,33 @@ describe("pluginStateSchema", () => {
     }
   });
 
+  it("accepts a failed-start reason and rejects an empty one", () => {
+    expect(
+      pluginStateSchema.safeParse({
+        plugins: [
+          {
+            enabled: false,
+            failedToStart: "setup threw",
+            id: "sleep-timer",
+            name: "Sleep timer",
+          },
+        ],
+      }).success
+    ).toBe(true);
+    expect(
+      pluginStateSchema.safeParse({
+        plugins: [
+          {
+            enabled: false,
+            failedToStart: "",
+            id: "sleep-timer",
+            name: "Sleep timer",
+          },
+        ],
+      }).success
+    ).toBe(false);
+  });
+
   it("accepts the injection warning a capability plugin carries", () => {
     const parsed = pluginStateSchema.safeParse({
       plugins: [

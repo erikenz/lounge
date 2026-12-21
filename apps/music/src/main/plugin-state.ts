@@ -49,6 +49,12 @@ export interface PluginStateInput {
   readonly enabled: readonly string[];
   /** The app's config store: where each plugin's stored config lives. */
   readonly configStore: PluginConfigReader;
+  /**
+   * Startup enable failures keyed by plugin id, when there are any. A plugin
+   * named here is not running even though the persisted enable list still holds
+   * its id, which is what the settings card's badge explains.
+   */
+  readonly startFailures?: ReadonlyMap<string, string>;
 }
 
 const wireFields = (definition: PluginDefinition): readonly SettingsField[] =>
@@ -125,6 +131,11 @@ const toEntry = (
   };
   if (definition.description !== undefined) {
     entry.description = definition.description;
+  }
+
+  const failure = input.startFailures?.get(definition.id);
+  if (failure !== undefined && failure !== "") {
+    entry.failedToStart = failure;
   }
 
   // The kit owns the wording and the "declared means injecting" rule; this only

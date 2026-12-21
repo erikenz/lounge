@@ -1,7 +1,7 @@
 import type { PluginStateEntry } from "@lounge/ipc";
 import { describe, expect, it } from "vitest";
 
-import { effectiveFieldValue } from "./card";
+import { effectiveFieldValue, failedToStartLabel } from "./card";
 
 const entry = (
   overrides: Partial<PluginStateEntry> = {}
@@ -57,5 +57,18 @@ describe("effectiveFieldValue", () => {
 
   it("returns undefined when neither stored nor default exists", () => {
     expect(effectiveFieldValue(entry(), "missing")).toBeUndefined();
+  });
+});
+
+describe("failedToStartLabel", () => {
+  it("returns a failed-to-start badge naming the reason", () => {
+    expect(failedToStartLabel("setup threw")).toBe(
+      "Failed to start: setup threw"
+    );
+    expect(failedToStartLabel("setup threw")).toContain("Failed to start");
+  });
+
+  it("renders no badge when the plugin started", () => {
+    expect(failedToStartLabel(undefined)).toBeUndefined();
   });
 });
