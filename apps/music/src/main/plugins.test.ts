@@ -130,14 +130,8 @@ const startupFixture = (options: {
 };
 
 describe("enablePersistedPlugins", () => {
-  it("skips a plugin that throws on first run instead of aborting startup", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
-    const info = vi.spyOn(console, "info").mockImplementation(() => null);
-    const failing = firstPartyPluginDefinitions[0].id;
-    const expected = firstPartyPluginDefinitions
-      .slice(1)
-      .map((definition) => definition.id);
-    const fixture = startupFixture({ failingId: failing });
+  it("enables nothing on first run and persists an empty selection", async () => {
+    const fixture = startupFixture({ failingId: "" });
     const failures = new Map<string, string>();
 
     const running = await enablePersistedPlugins(
@@ -146,15 +140,30 @@ describe("enablePersistedPlugins", () => {
       failures
     );
 
-    expect(running).toEqual(expected);
-    // The list now exists, so the next launch takes the persisted path instead of
-    // replaying this loop — and the plugins that did start are what runs.
+    expect(running).toEqual([]);
+    expect(fixture.attempts).toEqual([]);
+    expect(failures.size).toBe(0);
+    // Persisted on first run too, so "all off" is indistinguishable from a list
+    // the user cleared on purpose.
     expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
-      enabled: expected,
+      enabled: [],
     });
-    expect(failures.get(failing)).toBe("setup threw");
-    warn.mockRestore();
-    info.mockRestore();
+  });
+
+  it("keeps everything off when the persisted list was cleared on purpose", async () => {
+    const fixture = startupFixture({ failingId: "", persisted: [] });
+
+    const running = await enablePersistedPlugins(
+      fixture.runtime,
+      fixture.configStore,
+      new Map<string, string>()
+    );
+
+    expect(running).toEqual([]);
+    expect(fixture.attempts).toEqual([]);
+    expect(fixture.data.get(ENABLED_PLUGINS_CONFIG_ID)).toEqual({
+      enabled: [],
+    });
   });
 
   it("keeps a failed plugin in the persisted intent and retries it next launch", async () => {

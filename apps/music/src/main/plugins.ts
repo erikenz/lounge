@@ -945,33 +945,11 @@ export const enablePersistedPlugins = async (
 ): Promise<readonly string[]> => {
   const running: string[] = [];
 
-  // First run (enable list never persisted): all first-party plugins start
-  // enabled. Once the list exists, only the user's persisted selection runs —
-  // clearing it on purpose must keep everything off.
+  // First run (enable list never persisted): enable nothing and persist the
+  // empty selection. "All off" and "cleared on purpose" then mean the same
+  // thing, so clearing the list cannot silently be undone by a later launch.
   if (configStore.getPluginConfig(ENABLED_PLUGINS_CONFIG_ID) === undefined) {
-    for (const definition of firstPartyPluginDefinitions) {
-      try {
-        // oxlint-disable-next-line no-await-in-loop
-        await runtime.enable(definition.id);
-        running.push(definition.id);
-        failures.delete(definition.id);
-        console.info(
-          `[lounge-music] plugin enabled by default: ${definition.id}`
-        );
-      } catch (error: unknown) {
-        // Same rule as the persisted path below, and more is at stake here: a
-        // throw would escape into `bootstrap` and skip the rest of startup
-        // (menu, updates, MPRIS, env windows) while leaving the enable list
-        // unwritten — so the next launch would replay the same failure forever.
-        // The runtime persists the list on every successful activate, so the
-        // plugins that did start survive as the persisted selection.
-        failures.set(definition.id, startFailureMessage(error));
-        console.warn(
-          `[lounge-music] plugin enable failed: ${definition.id}`,
-          error
-        );
-      }
-    }
+    configStore.setPluginConfig(ENABLED_PLUGINS_CONFIG_ID, { enabled: [] });
     return running;
   }
 

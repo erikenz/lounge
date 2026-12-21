@@ -73,7 +73,7 @@ Plugins are enabled and configured from the settings window (`Ctrl+,`, or `Cmd+,
 
 Lounge has no user accounts, backend service, analytics or telemetry. Settings, plugin configuration and plugin storage live under Electron's user data directory; deleting that directory resets the app and signs you out of YouTube Music.
 
-The app observes YouTube Music's network traffic locally and does not forward it. The `synced-lyrics` plugin (enabled by default) sends the current track's artist, title and duration to `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text to `translate.googleapis.com`. AppImage builds also query GitHub Releases for updates unless disabled in Settings.
+The app observes YouTube Music's network traffic locally and does not forward it. The `synced-lyrics` plugin, once enabled, sends the current track's artist, title and duration to `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text to `translate.googleapis.com`. AppImage builds also query GitHub Releases for updates unless disabled in Settings.
 
 ## Development
 

@@ -1004,9 +1004,9 @@ const bootstrap = async (): Promise<void> => {
     // Startup ordering (issue #70): the persisted request-blocking rules must be
     // registered on the session's `webRequest` BEFORE the first navigation to
     // the music origin leaves the session — otherwise a whole start's worth of
-    // ad and tracker requests escapes the `adblocker` unblocked, and a fresh
-    // install (default plugins enable on first run) is never protected on its
-    // very first load. Plugins that depend on a loaded document stay safe: their
+    // ad and tracker requests escapes the `adblocker` unblocked, and an enabled
+    // adblocker never protects the very first load. Plugins that depend on a
+    // loaded document stay safe: their
     // page scripts run through the inject seam's `did-finish-load` re-injection
     // contract (the seam re-runs every remembered script once the first real
     // document finishes loading), and overlays are independent windows. The
