@@ -508,10 +508,10 @@ describe("now-playing resolver: lyrics", () => {
     ).toEqual([]);
   });
 
-  it("emits static lyrics when only a description shelf is present", () => {
+  it("emits static lyrics from get_lyrics when only a description shelf is present", () => {
     const resolver = createNowPlayingResolver();
     const effects = resolver.handleResponse(
-      response("browse", URLs.browse, staticLyrics)
+      response("get_lyrics", URLs.lyrics, staticLyrics)
     );
 
     expect(ofType(effects, "lyrics")[0]?.lyrics).toEqual({
@@ -520,14 +520,67 @@ describe("now-playing resolver: lyrics", () => {
     });
   });
 
-  it("clears lyrics when the browser response has none", () => {
+  it("does not turn a browse description shelf into static lyrics", () => {
+    const resolver = createNowPlayingResolver();
+
+    expect(
+      resolver.handleResponse(response("browse", URLs.browse, staticLyrics))
+    ).toEqual([]);
+  });
+
+  it("clears lyrics when a get_lyrics response has none", () => {
+    const resolver = createNowPlayingResolver();
+    resolver.handleResponse(response("get_lyrics", URLs.lyrics, timedLyrics));
+
+    const effects = resolver.handleResponse(
+      response("get_lyrics", URLs.lyrics, noLyrics)
+    );
+    expect(ofType(effects, "lyrics")[0]?.lyrics).toBeNull();
+  });
+
+  it("keeps showing lyrics when a browse response has no lyrics renderer", () => {
     const resolver = createNowPlayingResolver();
     resolver.handleResponse(response("browse", URLs.browse, timedLyrics));
 
-    const effects = resolver.handleResponse(
-      response("browse", URLs.browse, noLyrics)
-    );
-    expect(ofType(effects, "lyrics")[0]?.lyrics).toBeNull();
+    expect(
+      resolver.handleResponse(response("browse", URLs.browse, noLyrics))
+    ).toEqual([]);
+    // Still showing the original timed lyrics: re-applying them is a no-op.
+    expect(
+      resolver.handleResponse(response("browse", URLs.browse, timedLyrics))
+    ).toEqual([]);
+  });
+
+  it("treats a browse response with no body as no verdict", () => {
+    const resolver = createNowPlayingResolver();
+    resolver.handleResponse(response("browse", URLs.browse, timedLyrics));
+
+    expect(
+      resolver.handleResponse({
+        endpoint: "browse",
+        requestId: "browse-missing",
+        url: URLs.browse,
+      })
+    ).toEqual([]);
+    expect(
+      resolver.handleResponse(response("browse", URLs.browse, timedLyrics))
+    ).toEqual([]);
+  });
+
+  it("treats a get_lyrics response with no body as no verdict", () => {
+    const resolver = createNowPlayingResolver();
+    resolver.handleResponse(response("get_lyrics", URLs.lyrics, timedLyrics));
+
+    expect(
+      resolver.handleResponse({
+        endpoint: "get_lyrics",
+        requestId: "lyrics-missing",
+        url: URLs.lyrics,
+      })
+    ).toEqual([]);
+    expect(
+      resolver.handleResponse(response("get_lyrics", URLs.lyrics, timedLyrics))
+    ).toEqual([]);
   });
 
   it("drops a lyrics response whose request belonged to the previous track", () => {
@@ -546,9 +599,7 @@ describe("now-playing resolver: lyrics", () => {
     resolver.handleRequest(heartbeat("kXYiU_JCYtU"));
 
     expect(
-      resolver.handleResponse(
-        lyricsResponse("browse-1", "browse", staticLyrics)
-      )
+      resolver.handleResponse(lyricsResponse("browse-1", "browse", timedLyrics))
     ).toEqual([]);
   });
 
@@ -581,7 +632,7 @@ describe("now-playing resolver: lyrics", () => {
 describe("now-playing resolver: timed lyrics from get_transcript", () => {
   it("upgrades static shelf lyrics to timed ones", () => {
     const resolver = createAnchored();
-    resolver.handleResponse(response("browse", URLs.browse, staticLyrics));
+    resolver.handleResponse(response("get_lyrics", URLs.lyrics, staticLyrics));
 
     const effects = resolver.handleResponse(transcript());
 
@@ -597,7 +648,7 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
     resolver.handleResponse(transcript());
 
     const effects = resolver.handleResponse(
-      response("browse", URLs.browse, staticLyrics)
+      response("get_lyrics", URLs.lyrics, staticLyrics)
     );
 
     expect(effects).toEqual([]);

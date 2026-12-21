@@ -12,6 +12,7 @@ import { createHarness } from "./support/harness";
 import { networkRequest, networkResponse } from "./support/network-events";
 import {
   BROWSE_URL,
+  GET_LYRICS_URL,
   GET_TRANSCRIPT_URL,
   HEARTBEAT_URL,
   NEXT_CONTINUATION_URL,
@@ -473,11 +474,14 @@ describe("lyrics", () => {
     });
   });
 
-  it("stores a static description shelf as one block", () => {
+  it("stores static lyrics from get_lyrics as one block", () => {
     const harness = open();
     startSession(harness);
 
-    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-static-shelf"));
+    harness.deliver(
+      GET_LYRICS_URL,
+      loadFixtureJson("browse/lyrics-static-shelf")
+    );
 
     expect(harness.state().lyrics).toEqual({
       kind: "static",
@@ -485,21 +489,45 @@ describe("lyrics", () => {
     });
   });
 
-  it("clears available lyrics when a response carries none", () => {
+  it("never turns a browse description shelf into static lyrics", () => {
+    const harness = open();
+    startSession(harness);
+
+    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-static-shelf"));
+
+    expect(harness.state().lyrics).toBeNull();
+  });
+
+  it("clears available lyrics when get_lyrics carries none", () => {
     const harness = open();
     startSession(harness);
     harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-timed"));
     expect(harness.state().lyrics).not.toBeNull();
 
-    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-none"));
+    harness.deliver(GET_LYRICS_URL, loadFixtureJson("browse/lyrics-none"));
 
     expect(harness.state().lyrics).toBeNull();
   });
 
-  it("upgrades a static shelf to timed lyrics when the transcript arrives", () => {
+  it("keeps lyrics when a browse response has no lyrics renderer", () => {
     const harness = open();
     startSession(harness);
-    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-static-shelf"));
+    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-timed"));
+    const timed = harness.state().lyrics;
+    expect(timed).not.toBeNull();
+
+    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-none"));
+
+    expect(harness.state().lyrics).toBe(timed);
+  });
+
+  it("upgrades a static shelf from get_lyrics to timed lyrics when the transcript arrives", () => {
+    const harness = open();
+    startSession(harness);
+    harness.deliver(
+      GET_LYRICS_URL,
+      loadFixtureJson("browse/lyrics-static-shelf")
+    );
     expect(harness.state().lyrics?.kind).toBe("static");
 
     harness.deliver(
@@ -526,7 +554,10 @@ describe("lyrics", () => {
     );
     const timed = harness.state().lyrics;
 
-    harness.deliver(BROWSE_URL, loadFixtureJson("browse/lyrics-static-shelf"));
+    harness.deliver(
+      GET_LYRICS_URL,
+      loadFixtureJson("browse/lyrics-static-shelf")
+    );
 
     expect(harness.state().lyrics).toBe(timed);
   });
