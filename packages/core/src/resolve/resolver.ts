@@ -27,7 +27,7 @@ import type {
   NetworkResponseEvent,
 } from "../cdp/network-events";
 import type { JsonValue } from "../json";
-import { parseBrowseLyrics } from "../parse/parse-lyrics";
+import { hasLyricsRenderer, parseBrowseLyrics } from "../parse/parse-lyrics";
 import type { ParsedLyrics } from "../parse/parse-lyrics";
 import { MAX_QUEUE_ITEMS, parseNext } from "../parse/parse-next";
 import { parsePlayer } from "../parse/parse-player";
@@ -463,10 +463,21 @@ export const createNowPlayingResolver = (
   };
 
   /**
-   * `browse` and `get_lyrics` both answer with the lyrics surface. Their payload
-   * carries no video identity, so it is attributed to the track the request was
-   * issued for: a panel that finishes loading after a skip is dropped instead of
-   * showing the previous track's lyrics under the new one.
+   * `browse` and `get_lyrics` both can answer with the lyrics surface. Their
+   * payload carries no video identity, so it is attributed to the track the
+   * request was issued for: a panel that finishes loading after a skip is
+   * dropped instead of showing the previous track's lyrics under the new one.
+   *
+   * Only a real lyrics answer may change what is showing:
+   * - `responseJson === undefined` means the body was refused or unreadable,
+   *   not that the track has no lyrics: it is no verdict and changes nothing.
+   * - `get_lyrics` is the dedicated lyrics endpoint, so it may set or clear
+   *   wholesale.
+   * - `browse` carries every surface (albums, playlists, search, queue
+   *   reloads). It may set lyrics only when it contains the actual lyrics
+   *   renderer; without one it is incidental browsing traffic that must
+   *   neither clear the current lyrics nor turn a description shelf into
+   *   static lyrics.
    */
   const handleLyricsResponse = (
     event: NetworkResponseEvent
@@ -475,7 +486,17 @@ export const createNowPlayingResolver = (
     if (owner !== undefined && owner !== currentVideoId) {
       return [];
     }
-    const next = toStoreLyrics(parseBrowseLyrics(event.responseJson ?? null));
+    if (event.responseJson === undefined) {
+      return [];
+    }
+    const fromBrowse = event.endpoint === "browse";
+    if (fromBrowse && !hasLyricsRenderer(event.responseJson)) {
+      return [];
+    }
+    const next = toStoreLyrics(parseBrowseLyrics(event.responseJson));
+    if (fromBrowse && next === null) {
+      return [];
+    }
     if (staticWouldDowngrade(next)) {
       return [];
     }
