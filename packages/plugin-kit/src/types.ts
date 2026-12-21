@@ -145,8 +145,9 @@ export type PluginOverlaySetup = (ctx: PluginContext) => Promise<void>;
  * {@link PluginDefinition.overlay} is the *startup* path and is gated by the
  * plugin's own config (`autoOpenPanel`, off by default): a panel that appears on
  * every launch sits on top of the page the app exists to show. This is the same
- * document opened on demand — from the app's Plugins menu — so it must not
- * consult that config. Calling it while the panel is already open is a no-op.
+ * document opened on demand — from the app's context menu or settings dialog —
+ * so it must not consult that config. Calling it while the panel is already open
+ * is a no-op.
  */
 export type PluginPanelOpener = (ctx: PluginContext) => void;
 
@@ -160,7 +161,7 @@ export interface PluginDefinition {
    * Opens this plugin's panel on demand; absent when it owns no panel.
    *
    * The app lists this presence, not {@link PluginDefinition.overlay}: only a
-   * plugin with an opener can actually be opened from the menu.
+   * plugin with an opener can actually be opened on demand.
    */
   readonly openPanel?: PluginPanelOpener;
   /**

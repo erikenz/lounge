@@ -476,9 +476,9 @@ describe("createOverlayGeometryStore", () => {
 /**
  * The app's on-demand panel path, over stand-in lookups.
  *
- * `openPluginPanel` is the Plugins menu's own entry point: a panel cannot ask to
- * be opened (the `plugin-command` that would open it can only come FROM a panel),
- * so this is what a menu click calls.
+ * `openPluginPanel` is the context menu's and settings dialog's entry point: a
+ * panel cannot ask to be opened (the `plugin-command` that would open it can only
+ * come FROM a panel), so this is what those clicks call.
  */
 const panelTargets = (options: {
   readonly enabled?: boolean;

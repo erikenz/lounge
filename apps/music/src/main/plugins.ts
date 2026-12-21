@@ -709,11 +709,12 @@ export interface MusicPluginRuntimeOptions {
 }
 
 /**
- * Opens one plugin's panel because a user asked for it from the Plugins menu.
+ * Opens one plugin's panel because a user asked for it from the context menu or
+ * the settings dialog.
  *
  * The panel normally opens through `plugin-command`, but that command only
  * arrives FROM a panel — a panel that is not open cannot ask to be opened — so
- * the menu needs a direct path. This is that path, and it reuses the plugin's
+ * those surfaces need a direct path. This is that path, and it reuses the plugin's
  * own `openPanel`, which is not gated by the `autoOpenPanel` config: that config
  * decides what happens at startup, not what a click does.
  *
@@ -760,7 +761,8 @@ export interface MusicPluginRuntime extends PluginRuntime {
   /** Handles one `settings-command` sent by the settings dialog. */
   readonly dispatchSettingsCommand: (command: SettingsCommand) => Promise<void>;
   /**
-   * Opens one plugin's panel on demand (the Plugins menu entry).
+   * Opens one plugin's panel on demand (the context menu and the dialog's
+   * open-panel action).
    *
    * Absent from {@link dispatchPanelCommand} on purpose: that one carries a panel
    * command and needs a panel to have sent it.

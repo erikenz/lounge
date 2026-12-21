@@ -661,34 +661,21 @@ const showAboutDialog = async (): Promise<void> => {
 };
 
 /**
- * Installs (or re-installs) the application menu with current plugin
- * enablement. Called after startup and after every accepted settings command,
- * so the Plugins checkboxes always match reality.
+ * Installs (or re-installs) the application menu.
+ *
+ * Called once after startup and whenever the update picture changes, which is
+ * the only thing the menu depends on now that plugin controls live in the
+ * settings dialog and the page's context menu.
  */
 const refreshAppMenu = (): void => {
-  const runtime = pluginRuntime;
   const menu = Menu.buildFromTemplate(
     buildAppMenuTemplate({
       about: aboutInfo(),
-      definitions: firstPartyPluginDefinitions,
-      enabledIds: () => runtime?.enabled() ?? [],
       // A packaged build ships the menu the README describes: no debugger on the
       // signed-in session and no force-reload that skips the app's own handling.
       debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
-      dispatch: async (command) => {
-        const active = pluginRuntime;
-        if (active === undefined) {
-          throw new Error("the plugin runtime is not running");
-        }
-        await active.dispatchSettingsCommand(command);
-      },
       openSettings: () => {
         openSettingsDialog();
-      },
-      openPanel: (pluginId) => {
-        // The runtime is absent only before startup finished; a click there is
-        // still a no-op rather than a crash.
-        runtime?.openPluginPanel(pluginId);
       },
       backToMusic: steerBackToMusic,
       showAbout: () => {
@@ -1015,8 +1002,6 @@ const bootstrap = async (): Promise<void> => {
           // enabled flag, a setting, or both. A rejected one throws above and
           // pushes nothing.
           pushService.push("plugin-state");
-          // Keep the Plugins checkboxes in sync with the dialog.
-          refreshAppMenu();
         },
         "app-command": handleAppCommand,
         "update-command": handleUpdateCommand,
@@ -1069,8 +1054,6 @@ const bootstrap = async (): Promise<void> => {
     // bridge and the music window's own web-request filter are the app halves of
     // the two optional plugin seams (`ctx.transport`, `ctx.requests`).
     //
-    // The menu shows plugin checkboxes; it is refreshed inside the seam, once
-    // enablement is known.
     await startMusicSession({
       loadMusicPage: async () => await loadInWindow(mainWindow, MUSIC_ORIGIN),
       startPlugins: async () => {
@@ -1097,6 +1080,8 @@ const bootstrap = async (): Promise<void> => {
         });
         pluginRuntime = runtime;
         await enablePersistedPlugins(runtime, store, startFailures);
+        // The application menu needs the update controller, which exists; plugin
+        // enablement no longer affects it, so this installs the menu once.
         refreshAppMenu();
       },
     });
