@@ -14,4 +14,4 @@ The five canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent
 
 ### Domain docs
 
-Single-context: domain terms live in a root `GLOSSARY.md` (created lazily) and architecture decisions live under `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: domain terms live in a root `GLOSSARY.md` (created lazily), and architecture decisions live in GitHub issues and pull requests — no ADR files in the repo. See `docs/agents/domain.md`.
