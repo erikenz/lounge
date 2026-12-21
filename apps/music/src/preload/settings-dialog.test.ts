@@ -42,6 +42,13 @@ class FakeElement {
   step = "";
   htmlFor = "";
   scrollTop = 0;
+  /**
+   * The focused element of this subtree, mirroring `ShadowRoot.activeElement`.
+   * Only meaningful when {@link isShadowRoot} is set; the fake otherwise
+   * tracks focus on the owning document (as a plain document would).
+   */
+  activeElement: FakeElement | null = null;
+  isShadowRoot = false;
   readonly dataset: { focusId?: string } = {};
   readonly attributes = new Map<string, string>();
   readonly children: FakeElement[] = [];
@@ -77,8 +84,16 @@ class FakeElement {
   }
 
   remove(): void {
+    // The root is captured before detaching: afterwards the element has no
+    // parent chain, and the focused control's removal must still clear the
+    // shadow's focus, like a real `ShadowRoot` whose active element left.
+    const top = fakeRoot(this);
     this.detach();
-    if (this.owner.activeElement === this) {
+    if (top.isShadowRoot) {
+      if (top.activeElement === this) {
+        top.activeElement = null;
+      }
+    } else if (this.owner.activeElement === this) {
       this.owner.activeElement = this.owner.body;
     }
   }
@@ -107,11 +122,20 @@ class FakeElement {
   }
 
   focus(): void {
+    // Real shadow semantics: focus inside a shadow tree is tracked by the
+    // shadow root, not by `document`. The dialog reads the root, so the fake
+    // must route the two kinds of focus the same way.
+    const top = fakeRoot(this);
+    if (top.isShadowRoot) {
+      top.activeElement = this;
+      return;
+    }
     this.owner.activeElement = this;
   }
 
   attachShadow(): FakeElement {
     const shadow = new FakeElement("#shadow-root", this.owner);
+    shadow.isShadowRoot = true;
     this.shadow = shadow;
     return shadow;
   }
@@ -128,6 +152,15 @@ class FakeElement {
     this.parent = undefined;
   }
 }
+
+/** Walks to the top of a fake element's parent chain. */
+const fakeRoot = (element: FakeElement): FakeElement => {
+  let top = element;
+  while (top.parent !== undefined) {
+    top = top.parent;
+  }
+  return top;
+};
 
 /** The dialog's `document` seam, built over mutable fake state. */
 class FakeDocument {
@@ -319,6 +352,16 @@ const createHarness = (
     dialog,
     document: fake,
     handlers,
+    /** The dialog's shadow root, for focus assertions and setup. */
+    shadowRoot: (): FakeElement => {
+      const host = fake.body.children.find(
+        (child) => child.shadow !== undefined
+      );
+      if (host === undefined || host.shadow === undefined) {
+        throw new Error("the dialog host is not in the document");
+      }
+      return host.shadow;
+    },
     open: () => {
       if (openHandler === undefined) {
         throw new Error("the dialog did not subscribe to its open command");
@@ -687,7 +730,9 @@ describe("startSettingsDialog", () => {
     expect(box.checked).toBe(false);
 
     box.remove();
-    harness.document.activeElement = harness.document.body;
+    // Detaching the focused box already cleared the shadow's focus track;
+    // this is the state the next push must read.
+    expect(harness.shadowRoot().activeElement).toBeNull();
     harness.pushAppState({ menuAutoHide: false });
     expect(box.checked).toBe(false);
   });
@@ -776,7 +821,9 @@ describe("startSettingsDialog", () => {
 
     expect(fieldControl(harness.document, "channel::name")).toBe(control);
     expect(control.value).toBe("typing");
-    expect(harness.document.activeElement).toBe(control);
+    // The rebuild restores focus through the dialog's shadow root — reading
+    // `document.activeElement` here would report the host and lose it.
+    expect(harness.shadowRoot().activeElement).toBe(control);
   });
 
   it("keeps the updates checkbox unchanged while it holds focus", () => {
@@ -795,7 +842,8 @@ describe("startSettingsDialog", () => {
     expect(box.checked).toBe(false);
 
     box.remove();
-    harness.document.activeElement = harness.document.body;
+    // Detaching the focused box already cleared the shadow's focus track.
+    expect(harness.shadowRoot().activeElement).toBeNull();
     harness.pushUpdateState({ checkOnStart: false, ready: null });
     expect(box.checked).toBe(false);
   });

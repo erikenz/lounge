@@ -308,8 +308,9 @@ const STYLES = `
 
 interface DialogParts {
   readonly host: HTMLElement;
-  readonly scroll: HTMLElement;
   readonly list: HTMLElement;
+  readonly root: ShadowRoot;
+  readonly scroll: HTMLElement;
   readonly status: HTMLElement;
   readonly checkOnStart: HTMLInputElement;
   readonly autoHideMenuBar: HTMLInputElement;
@@ -370,6 +371,56 @@ const asNumber = (value: JsonValue): number | undefined =>
 const asBoolean = (value: JsonValue): boolean | undefined =>
   typeof value === "boolean" ? value : undefined;
 
+/**
+ * The caret of a text-shaped input, read structurally.
+ *
+ * `instanceof HTMLInputElement` is unavailable here (the unit-test seam runs
+ * on Node, where that global does not exist), so the check is structural: a
+ * control has a caret exactly when it answers `selectionStart` with a number.
+ * That also excludes number inputs, whose Chromium caret API throws on write,
+ * and checkboxes, which have no selection at all.
+ */
+interface SelectionView {
+  readonly selectionEnd?: number | null;
+  readonly selectionStart?: number | null;
+  setSelectionRange?: (start: number, end: number) => void;
+}
+
+const readSelection = (
+  element: Element | null
+): { end: number; start: number } | undefined => {
+  if (element === null) {
+    return undefined;
+  }
+  const view = element as SelectionView;
+  if (
+    typeof view.selectionStart !== "number" ||
+    typeof view.selectionEnd !== "number"
+  ) {
+    return undefined;
+  }
+  return { end: view.selectionEnd, start: view.selectionStart };
+};
+
+/** Puts a captured caret back; a control that refuses it keeps its own. */
+const writeSelection = (
+  element: Element | undefined,
+  selection: { end: number; start: number }
+): void => {
+  if (element === undefined) {
+    return;
+  }
+  const view = element as SelectionView;
+  if (typeof view.setSelectionRange !== "function") {
+    return;
+  }
+  try {
+    view.setSelectionRange(selection.start, selection.end);
+  } catch {
+    // Losing the caret position is cosmetic; the value is already intact.
+  }
+};
+
 const markFocus = <T extends HTMLElement>(
   element: T,
   pluginId: string,
@@ -420,6 +471,20 @@ export const startSettingsDialog = (
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Focusable elements of the current build, keyed by focus id. */
   const focusables = new Map<string, HTMLElement>();
+
+  /**
+   * The focused element, resolved through the dialog's own shadow root.
+   *
+   * Every focus decision here must ask the shadow root, not `document`:
+   * inside a shadow tree, `document.activeElement` reports the HOST element,
+   * which has no focus id, so a `document`-based check never sees a focused
+   * dialog control — that mistake is what made rebuilds drop focus and eat
+   * keystrokes while the user typed. The fake DOM seam (and a not-yet-built
+   * dialog) tracks focus on `document`, so that answer fills in when the
+   * real root has none to give.
+   */
+  const activeElement = (): Element | null =>
+    parts === undefined ? document.activeElement : parts.root.activeElement;
 
   const showStatus = (message: string, failed = false): void => {
     const status = parts?.status;
@@ -507,7 +572,7 @@ export const startSettingsDialog = (
     field: SettingsField
   ): void => {
     const { element } = control;
-    if (element === document.activeElement) {
+    if (element === activeElement()) {
       return;
     }
 
@@ -857,7 +922,7 @@ export const startSettingsDialog = (
   // --- rendering ---------------------------------------------------------
 
   const focusedId = (): string | undefined => {
-    const active = document.activeElement;
+    const active = activeElement();
     return active instanceof HTMLElement ? active.dataset.focusId : undefined;
   };
 
@@ -874,6 +939,8 @@ export const startSettingsDialog = (
       return;
     }
     const previous = focusedId();
+    const active = activeElement();
+    const selection = readSelection(active);
     const { scrollTop } = current.scroll;
 
     focusables.clear();
@@ -882,7 +949,13 @@ export const startSettingsDialog = (
     );
 
     if (previous !== undefined) {
-      focusables.get(previous)?.focus();
+      const restored = focusables.get(previous);
+      restored?.focus();
+      // Re-inserting the element resets the caret; typing continues where it
+      // was, so the selection is put back with the focus.
+      if (selection !== undefined) {
+        writeSelection(restored, selection);
+      }
     }
 
     current.scroll.scrollTop = scrollTop;
@@ -925,7 +998,7 @@ export const startSettingsDialog = (
     // Skip the checkbox while it holds focus, for the same reason a plugin field
     // is: the push that follows the user's own click carries the value they sent,
     // and re-applying it mid-interaction would only fight the control.
-    if (document.activeElement !== current.checkOnStart) {
+    if (activeElement() !== current.checkOnStart) {
       current.checkOnStart.checked = updateState.checkOnStart;
     }
 
@@ -945,7 +1018,7 @@ export const startSettingsDialog = (
 
     // Same focus rule as the updates checkbox: the user's own click already
     // moved it, and the echo of that write must not fight the control.
-    if (document.activeElement !== current.autoHideMenuBar) {
+    if (activeElement() !== current.autoHideMenuBar) {
       current.autoHideMenuBar.checked = appState.menuAutoHide;
     }
   };
@@ -1092,6 +1165,7 @@ export const startSettingsDialog = (
       checkOnStart: updates.checkOnStart,
       host,
       list,
+      root,
       scroll,
       status,
       updateReady: updates.updateReady,
