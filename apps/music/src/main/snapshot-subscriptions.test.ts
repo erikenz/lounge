@@ -27,10 +27,13 @@ interface FakeSender {
   readonly listenerCount: (channel: string) => number;
 }
 
+const RENDERER_ROOT = "/app/out/renderer";
 const MUSIC = "https://music.youtube.com/";
 const DEBUG_PAGE = "file:///app/out/renderer/debug/index.html";
 const PANEL = "data:text/html;charset=utf-8,%3Cp%3Epanel%3C%2Fp%3E";
 const FOREIGN = "https://example.com/";
+const FOREIGN_FILE = "file:///etc/passwd";
+const PDF = "data:application/pdf;base64,JVBERi0=";
 
 const createSender = (url = DEBUG_PAGE): FakeSender => {
   const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
@@ -87,6 +90,7 @@ const createHarness = (): TrackerHarness => {
       prime: (sender) => {
         primed.push(sender);
       },
+      rendererRoot: RENDERER_ROOT,
     }),
   };
 };
@@ -199,7 +203,13 @@ describe("createSnapshotSubscriptions", () => {
   it("refuses a subscription from a document no snapshot could reach", () => {
     const { primed, tracker } = createHarness();
 
-    for (const url of [FOREIGN, "https://music.youtube.com.evil.test/"]) {
+    for (const url of [
+      FOREIGN,
+      "https://music.youtube.com.evil.test/",
+      FOREIGN_FILE,
+      "file:///app/out/renderer/../../etc/passwd",
+      PDF,
+    ]) {
       const sender = createSender(url);
 
       tracker.apply(command("subscribe"), { sender: sender.sender });

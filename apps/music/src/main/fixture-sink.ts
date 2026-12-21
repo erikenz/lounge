@@ -20,7 +20,7 @@ const REDACTED = "[redacted]";
 
 /** Header names whose VALUES must never reach disk. */
 const SENSITIVE_KEY =
-  /^(?:authorization|proxy-authorization|cookie|set-cookie|x-goog-authuser|x-goog-api-key|x-youtube-identity)$/iu;
+  /^(?:authorization|proxy-authorization|cookie|set-cookie|x-goog-authuser|x-goog-api-key|x-goog-visitor-id|x-youtube-identity)$/iu;
 
 /**
  * Short-lived session/playback tokens inside URL query strings. YouTube
@@ -30,10 +30,11 @@ const SENSITIVE_KEY =
  * params fixtures need (`v`, `prettyPrint`, …) are short.
  */
 const LONG_URL_QUERY_VALUE =
-  /(?<prefix>[?&][A-Za-z_][A-Za-z0-9_.]*=)[A-Za-z0-9_%-]{16,}/gu;
+  /(?<prefix>[?&][A-Za-z_][A-Za-z0-9_.]*=)[A-Za-z0-9_%+/=-]{16,}/gu;
 
 /** Body keys that carry opaque session/continuation state. */
-const SENSITIVE_BODY_KEY = /^(?:token|ctoken|continuation|itct|atoken|key)$/iu;
+const SENSITIVE_BODY_KEY =
+  /^(?:token|ctoken|continuation|itct|atoken|key|visitorData)$/iu;
 
 const scrubTokens = (value: string): string =>
   value.replaceAll(LONG_URL_QUERY_VALUE, "$<prefix>[redacted]");

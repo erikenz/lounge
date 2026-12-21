@@ -15,3 +15,16 @@ export const escapeHtml = (value: string): string =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+
+/**
+ * A JSON value serialised for embedding in an inline `<script>` element.
+ *
+ * `JSON.stringify` leaves `<` untouched, and a raw `</script>` closes the
+ * surrounding element even inside a string literal. Escaping every `<` as
+ * `\u003c` keeps the parsed value identical while making that sequence
+ * impossible.
+ */
+export const toJsonScriptLiteral = (value: unknown): string => {
+  const json = JSON.stringify(value);
+  return (json ?? "null").replaceAll("<", "\\u003c");
+};

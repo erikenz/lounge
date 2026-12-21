@@ -13,9 +13,7 @@
  * which keeps the targeting rule unit-testable without a browser process.
  */
 import { isMusicUrl } from "../shared/music-origin";
-
-/** Our own renderer pages (`file:`) and overlay panels (`data:`). */
-const OWN_PAGE_PREFIXES = ["file://", "data:"] as const;
+import { isAppDocumentUrl } from "./app-document";
 
 /** The slice of a `BrowserWindow` the targeting rule and the push helpers need. */
 export interface SnapshotWindowLike {
@@ -32,21 +30,20 @@ export interface SnapshotWindowLike {
 
 /**
  * Whether a document URL is one a snapshot may reach: one of ours — a local
- * `file:` page from our bundle or a `data:` overlay document — or the music
- * origin.
+ * `file:` page under `rendererRoot` or a `data:text/html` overlay document — or
+ * the music origin.
  *
- * The music page is compared by origin, not by prefix ({@link isMusicUrl}): a
- * prefix check would accept `https://music.youtube.com.evil.test/`, which is
- * precisely the case a targeting rule exists to refuse. A URL that does not parse
- * is not a target.
+ * Our own documents use the one strict predicate ({@link isAppDocumentUrl}), so
+ * a foreign `file:` page or a non-HTML `data:` URL is refused exactly as the IPC
+ * sender policy refuses it. The music page is compared by origin, not by prefix
+ * ({@link isMusicUrl}): a prefix check would accept
+ * `https://music.youtube.com.evil.test/`, which is precisely the case a
+ * targeting rule exists to refuse. A URL that does not parse is not a target.
  */
-export const isSnapshotDocumentUrl = (url: string): boolean => {
-  if (OWN_PAGE_PREFIXES.some((prefix) => url.startsWith(prefix))) {
-    return true;
-  }
-
-  return isMusicUrl(url);
-};
+export const isSnapshotDocumentUrl = (
+  url: string,
+  rendererRoot: string
+): boolean => isAppDocumentUrl(url, rendererRoot) || isMusicUrl(url);
 
 /**
  * Whether this window should receive state snapshots right now.
@@ -54,12 +51,35 @@ export const isSnapshotDocumentUrl = (url: string): boolean => {
  * Three conditions, all of them cheap: the window is alive, its renderer is
  * alive, and the document it shows passes {@link isSnapshotDocumentUrl}.
  */
-export const isSnapshotTarget = (window: SnapshotWindowLike): boolean => {
+export const isSnapshotTarget = (
+  window: SnapshotWindowLike,
+  rendererRoot: string
+): boolean => {
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
     return false;
   }
 
-  return isSnapshotDocumentUrl(window.webContents.getURL());
+  return isSnapshotDocumentUrl(window.webContents.getURL(), rendererRoot);
+};
+
+/**
+ * Whether a window is the `plugin-state` target: alive, and showing one of the
+ * app's own documents.
+ *
+ * Unlike snapshots, `plugin-state` is for the settings window only and must not
+ * reach the music origin: the settings window can drift to a foreign document
+ * after a navigation, so the document itself has to be checked beside the
+ * destroyed guards.
+ */
+export const isPluginStateTarget = (
+  window: SnapshotWindowLike,
+  rendererRoot: string
+): boolean => {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    return false;
+  }
+
+  return isAppDocumentUrl(window.webContents.getURL(), rendererRoot);
 };
 
 /**
@@ -70,5 +90,7 @@ export const isSnapshotTarget = (window: SnapshotWindowLike): boolean => {
  * snapshot that is pushed when its document finishes loading.
  */
 export const selectSnapshotTargets = <TWindow extends SnapshotWindowLike>(
-  windows: Iterable<TWindow>
-): readonly TWindow[] => [...windows].filter(isSnapshotTarget);
+  windows: Iterable<TWindow>,
+  rendererRoot: string
+): readonly TWindow[] =>
+  [...windows].filter((window) => isSnapshotTarget(window, rendererRoot));

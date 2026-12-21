@@ -40,7 +40,7 @@ export {
 export { describeSettings } from "./settings";
 
 export { isStringArray } from "./guards";
-export { escapeHtml } from "./html";
+export { escapeHtml, toJsonScriptLiteral } from "./html";
 
 export {
   clampLevel,

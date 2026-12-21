@@ -264,6 +264,12 @@ export interface UpdateControllerOptions {
   /** Repository the changelog link points at. */
   readonly repositoryUrl: string;
   /**
+   * Verifies the feed behind a downloaded update. Defaults to the pinned
+   * Ed25519 check; injected so the controller's fail-closed ordering is
+   * testable without the network or real feed assets.
+   */
+  readonly isFeedTrusted?: (info: UpdateDownloadedEvent) => Promise<boolean>;
+  /**
    * Loads `electron-updater`. Defaults to the dynamic import; injected so tests
    * can prove it stays unloaded on non-AppImage runs and observe a load
    * failure without a real module.
@@ -334,7 +340,7 @@ export const createUpdateController = (
     if (updater === null) {
       return;
     }
-    if (!(await isFeedTrusted(info))) {
+    if (!(await (options.isFeedTrusted ?? isFeedTrusted)(info))) {
       // The file is already on disk and `autoInstallOnAppQuit` would install it
       // at quit without asking again, so a refusal has to turn that off as well:
       // otherwise this would only hide the button, not the problem.
@@ -345,6 +351,9 @@ export const createUpdateController = (
       return;
     }
 
+    // Only a verified release may install on quit; a refused feed earlier in
+    // the session must not leave a later verified download install-on-quit off.
+    updater.autoInstallOnAppQuit = true;
     ready = {
       changelogUrl: changelogUrl(options.repositoryUrl, info.version),
       version: info.version,
@@ -414,11 +423,13 @@ export const createUpdateController = (
     const { autoUpdater } = module;
     updater = autoUpdater;
 
-    // Download in the background, install on quit. Both are `electron-updater`
-    // defaults turned into the product decision: the update never interrupts
-    // playback, and the next launch is the new version.
+    // Download in the background, install on quit. `autoDownload` is the
+    // product decision: the update never interrupts playback, and the next
+    // launch is the new version. `autoInstallOnAppQuit` starts false and flips
+    // true only once a downloaded feed verifies, so a quit during the
+    // verification window cannot install an unverified AppImage.
     autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = false;
 
     autoUpdater.on("update-available", (info) => {
       console.info(`[lounge-music] update available: ${info.version}`);

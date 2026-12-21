@@ -1,12 +1,15 @@
 /**
  * Who may invoke what: the sender half of the IPC policy.
  *
- * Every window the app opens runs the same sandboxed preload, and Electron runs a
- * sandboxed preload in EVERY frame of every window — the cross-origin ad and
- * measurement iframes the music page embeds included. `contextBridge` therefore
- * hands `window.lounge` to those frames too, and the bridge itself cannot tell
- * them apart: `createMainBridge` is deliberately Electron-free, so it discards the
- * invoke event (its first argument) and only validates payloads.
+ * Every window the app opens runs the same sandboxed preload. Under current
+ * Electron that preload runs only in a window's main frame: subframes receive
+ * preloads only with `nodeIntegrationInSubFrames`, which Lounge never sets, so
+ * the cross-origin ad and measurement iframes the music page embeds do not get
+ * `window.lounge`. The `isMainFrame` guard in {@link isAllowedSender} remains as
+ * defense-in-depth in case that Electron behavior changes. The bridge itself
+ * cannot tell frames apart: `createMainBridge` is deliberately Electron-free,
+ * so it discards the invoke event (its first argument) and only validates
+ * payloads.
  *
  * This module is that missing check, kept out of `@lounge/ipc` on purpose: which
  * window may do what is the app's trust model, not the transport's. The app wraps
@@ -16,13 +19,11 @@
  * The policy is a table, so adding a renderer->main channel means deciding its
  * trust once. A channel that is not in the table accepts no sender at all.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { createFailure } from "@lounge/ipc";
 import type { IpcMainLike, IpcRejected } from "@lounge/ipc";
 
 import { isMusicUrl } from "../shared/music-origin";
+import { isAppDocumentUrl } from "./app-document";
 
 /** Where a channel's invokers may come from. */
 export type SenderTrust =
@@ -104,44 +105,6 @@ const readSenderFrame = (event: unknown): SenderFrame | undefined => {
 };
 
 /**
- * Whether this URL is a document the app ships: a `file:` page under the app's
- * renderer output, or a `data:text/html` overlay panel.
- *
- * A panel is loaded as a `data:` URL (`toOverlayDataUrl` in the plugin kit), so it
- * has to be accepted; a `data:` document has an opaque origin, so there is nothing
- * else to compare. The main-frame requirement in {@link isAllowedSender} is what
- * keeps that from also accepting a `data:` iframe a remote page embeds.
- */
-const isLocalAppDocumentUrl = (url: URL, rendererRoot: string): boolean => {
-  if (url.protocol === "data:") {
-    return url.pathname.toLowerCase().startsWith("text/html");
-  }
-
-  if (url.protocol !== "file:") {
-    return false;
-  }
-
-  let filePath: string;
-
-  try {
-    filePath = fileURLToPath(url);
-  } catch {
-    return false;
-  }
-
-  const relative = path.relative(
-    path.resolve(rendererRoot),
-    path.resolve(filePath)
-  );
-
-  // `..` means "outside the renderer output" and an absolute path a different
-  // drive; both are somebody else's file.
-  return (
-    relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
-  );
-};
-
-/**
  * Whether a sender frame may invoke `channel`.
  *
  * Three questions, in order: does the channel have a trust level at all, can the
@@ -165,19 +128,12 @@ export const isAllowedSender = (
     return isMusicUrl(frame.url);
   }
 
-  try {
-    const isOwnDocument = isLocalAppDocumentUrl(
-      new URL(frame.url),
-      options.rendererRoot
-    );
-    // `app-or-music` widens `local-app-document` by exactly the music origin:
-    // the union is the set of senders a snapshot could already reach.
-    return trust === "app-or-music"
-      ? isOwnDocument || isMusicUrl(frame.url)
-      : isOwnDocument;
-  } catch {
-    return false;
-  }
+  const isOwnDocument = isAppDocumentUrl(frame.url, options.rendererRoot);
+  // `app-or-music` widens `local-app-document` by exactly the music origin:
+  // the union is the set of senders a snapshot could already reach.
+  return trust === "app-or-music"
+    ? isOwnDocument || isMusicUrl(frame.url)
+    : isOwnDocument;
 };
 
 /**
