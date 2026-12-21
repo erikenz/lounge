@@ -1,8 +1,10 @@
 /**
- * Settings commands: the main-process half of the settings window's input.
+ * Settings commands: the main-process half of the in-page settings dialog's
+ * input.
  *
- * The window sends one of three intents — enable a plugin, disable it, or write
- * one of its config paths. This module turns that into runtime and config work:
+ * The dialog sends one of five intents — enable a plugin, disable it, write one
+ * of its config paths, reset its settings, or open its panel. This module turns
+ * that into runtime and config work:
  *
  * 1. the id must be a registered first-party plugin (so an unknown id is refused
  *    before the runtime is touched),
@@ -12,14 +14,17 @@
  *    config schema stays the only validator of the value and the config path,
  * 4. `reset-config` writes each settings field back to its schema default
  *    through that same `ctx.set` when the plugin is running, and rebuilds and
- *    validates the stored document with the same schema when it is off.
+ *    validates the stored document with the same schema when it is off,
+ * 5. `open-panel` opens the plugin's own panel through its `openPanel` opener,
+ *    only while the plugin is enabled and owns a panel (the dialog hides the
+ *    button otherwise, and main re-checks it here).
  *
  * `enable` on a plugin that declares DOM injection additionally requires the
- * `confirmedWarning` flag: the settings window asks for that second click
- * (`renderer/settings/enabling.ts`) and reports it here, but the consent itself
- * is enforced here rather than trusted from the window — the warning is a
- * precondition of enabling, and a document that invokes `settings-command`
- * directly never showed one.
+ * `confirmedWarning` flag: the settings dialog asks for that second click
+ * (`preload/settings-model.ts`) and reports it here, but the consent itself is
+ * enforced here rather than trusted from the dialog — the warning is a
+ * precondition of enabling, and a caller that invokes `settings-command`
+ * directly without confirming is refused.
  *
  * Nothing here imports Electron, so the whole validation order is unit-testable,
  * and a rejection is always a throw: `main-bridge` turns it into the bridge's
@@ -201,6 +206,28 @@ export const dispatchSettingsCommand = async (
     }
     case RESET_CONFIG_ACTION: {
       applyResetConfig(targets, definition, pluginId);
+      return;
+    }
+    case "open-panel": {
+      if (definition.openPanel === undefined) {
+        return rejectCommand(`plugin "${pluginId}" owns no panel`);
+      }
+      if (!targets.isEnabled(pluginId)) {
+        return rejectCommand(`plugin "${pluginId}" is not enabled`);
+      }
+      const ctx = targets.context(pluginId);
+      if (ctx === undefined) {
+        return rejectCommand(`plugin "${pluginId}" has no active context`);
+      }
+      try {
+        definition.openPanel(ctx);
+      } catch (error: unknown) {
+        return rejectCommand(
+          `panel open failed for "${pluginId}": ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
       return;
     }
     default: {

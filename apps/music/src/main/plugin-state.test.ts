@@ -171,6 +171,20 @@ describe("buildPluginState", () => {
     expect(Object.hasOwn(state.plugins[0] ?? {}, "settings")).toBe(false);
   });
 
+  it("marks a plugin that owns a panel and omits the flag for one that does not", () => {
+    const state = buildPluginState({
+      configStore: emptyStore,
+      definitions: [
+        definition({ id: "panel-owner", openPanel: () => null }),
+        definition({ id: "plain" }),
+      ],
+      enabled: [],
+    });
+
+    expect(state.plugins[0]?.hasPanel).toBe(true);
+    expect(Object.hasOwn(state.plugins[1] ?? {}, "hasPanel")).toBe(false);
+  });
+
   it("omits the warning for a plain plugin", () => {
     const state = buildPluginState({
       configStore: emptyStore,
@@ -192,7 +206,7 @@ describe("buildPluginState", () => {
     expect(Object.hasOwn(state.plugins[0] ?? {}, "values")).toBe(false);
   });
 
-  it("drops a field the settings window cannot render instead of failing", () => {
+  it("drops a field the settings dialog cannot render instead of failing", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
 
     const state = buildPluginState({
@@ -200,8 +214,8 @@ describe("buildPluginState", () => {
       definitions: [
         definition({
           id: "half-broken",
-          // A plugin can declare anything; the window can only render four types.
-          // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a field type the settings window cannot render is exactly the case under test.
+          // A plugin can declare anything; the dialog can only render four types.
+          // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: a field type the settings dialog cannot render is exactly the case under test.
           settings: {
             fields: [
               { key: "mode", label: "Mode", type: "color" },

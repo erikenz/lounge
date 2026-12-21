@@ -1,13 +1,13 @@
 /**
- * Plugin-state snapshot: the registry as the settings window needs to see it.
+ * Plugin-state snapshot: the registry as the settings dialog needs to see it.
  *
  * A pure function over the registration list plus the runtime's enabled set, so
- * the settings window never talks to the runtime itself — it renders what main
+ * the settings dialog never talks to the runtime itself — it renders what main
  * pushes and asks main to act.
  *
  * Settings descriptors are re-validated here against the wire schema rather than
  * trusted: a descriptor is plain data written by plugin code, and a field the
- * settings window cannot render must not reach it. Such a field is dropped with
+ * settings dialog cannot render must not reach it. Such a field is dropped with
  * a warning instead of failing the whole snapshot, so one bad descriptor cannot
  * take the window down. Plugin config schemas stay the only validators of
  * config *values*; this only validates the editor shape.
@@ -15,7 +15,7 @@
  * The entry also carries each field's *currently stored* value, read from the
  * app's config store under the plugin id, plus the *schema default* the plugin
  * declares for it (computed main-side by running the plugin's own config schema
- * on an empty document). The settings window opens on stored ?? default, so a
+ * on an empty document). The settings dialog opens on stored ?? default, so a
  * field the user has never written still shows the value the plugin actually
  * runs with instead of an empty control. Stored values are passed through as
  * stored — already valid JSON, already validated by the plugin's schema.
@@ -64,7 +64,7 @@ const wireFields = (definition: PluginDefinition): readonly SettingsField[] =>
       return [parsed.data];
     }
     console.warn(
-      `[lounge-music] plugin "${definition.id}" declares a settings field the settings window cannot render`,
+      `[lounge-music] plugin "${definition.id}" declares a settings field the settings dialog cannot render`,
       field
     );
     return [];
@@ -136,6 +136,13 @@ const toEntry = (
   const failure = input.startFailures?.get(definition.id);
   if (failure !== undefined && failure !== "") {
     entry.failedToStart = failure;
+  }
+
+  // Presence of the opener is "owns a panel": the dialog offers "Open panel"
+  // only when this is set and the plugin is enabled, and main re-checks both
+  // before acting on the open-panel command.
+  if (definition.openPanel !== undefined) {
+    entry.hasPanel = true;
   }
 
   // The kit owns the wording and the "declared means injecting" rule; this only

@@ -375,3 +375,72 @@ describe("settings command dispatch", () => {
     await cleanup();
   });
 });
+
+describe("settings command open-panel", () => {
+  it("opens the panel of an enabled plugin that owns one", async () => {
+    const opened: string[] = [];
+    const panelPlugin: PluginDefinition = {
+      ...preciseVolume,
+      openPanel: () => {
+        opened.push("panel");
+      },
+    };
+    const { cleanup, ctx } = await createHarness(panelPlugin);
+    const recording = targetsFor(panelPlugin, ctx);
+
+    await run(recording, { action: "open-panel", pluginId: panelPlugin.id });
+
+    expect(opened).toEqual(["panel"]);
+    await cleanup();
+  });
+
+  it("refuses a disabled plugin, a plugin with no panel and a plugin with no context", async () => {
+    const panelPlugin: PluginDefinition = {
+      ...preciseVolume,
+      openPanel: () => null,
+    };
+    const noPanel: PluginDefinition = {
+      id: "no-panel",
+      name: "No panel",
+    };
+    const { cleanup, ctx } = await createHarness(panelPlugin);
+
+    await expect(
+      run(targetsFor(panelPlugin, ctx, { enabled: false }), {
+        action: "open-panel",
+        pluginId: panelPlugin.id,
+      })
+    ).rejects.toThrow("is not enabled");
+    await expect(
+      run(targetsFor(noPanel, ctx), {
+        action: "open-panel",
+        pluginId: noPanel.id,
+      })
+    ).rejects.toThrow("owns no panel");
+    await expect(
+      run(targetsFor(panelPlugin, ctx, { context: false }), {
+        action: "open-panel",
+        pluginId: panelPlugin.id,
+      })
+    ).rejects.toThrow("has no active context");
+    await cleanup();
+  });
+
+  it("turns a throwing opener into a rejection instead of an untyped throw", async () => {
+    const panelPlugin: PluginDefinition = {
+      ...preciseVolume,
+      openPanel: () => {
+        throw new Error("Object has been destroyed");
+      },
+    };
+    const { cleanup, ctx } = await createHarness(panelPlugin);
+
+    await expect(
+      run(targetsFor(panelPlugin, ctx), {
+        action: "open-panel",
+        pluginId: panelPlugin.id,
+      })
+    ).rejects.toThrow("panel open failed");
+    await cleanup();
+  });
+});

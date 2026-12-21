@@ -13,6 +13,7 @@ import {
   pluginConfigWriteSchema,
   pluginStateSchema,
   settingsCommandSchema,
+  settingsDialogCommandSchema,
   stateSnapshotSchema,
   transportCommandSchema,
   updateCommandSchema,
@@ -85,6 +86,7 @@ describe("loungeChannels", () => {
       "transport-command",
       "plugin-command",
       "settings-command",
+      "settings-dialog",
       "plugin-state",
       "update-state",
       "update-command",
@@ -111,6 +113,10 @@ describe("loungeChannels", () => {
       settingsCommandSchema
     );
     expect(loungeChannels["settings-command"].direction).toBe("renderer->main");
+    expect(loungeChannels["settings-dialog"].payload).toBe(
+      settingsDialogCommandSchema
+    );
+    expect(loungeChannels["settings-dialog"].direction).toBe("main->renderer");
     expect(loungeChannels["plugin-state"].payload).toBe(pluginStateSchema);
     expect(loungeChannels["plugin-state"].direction).toBe("main->renderer");
     expect(loungeChannels["update-state"].payload).toBe(updateStateSchema);
@@ -129,6 +135,24 @@ describe("loungeChannels", () => {
     expect(loungeChannels["subscription-command"].direction).toBe(
       "renderer->main"
     );
+  });
+});
+
+describe("settings dialog commands", () => {
+  it("accepts only the open action", () => {
+    expect(
+      settingsDialogCommandSchema.safeParse({ action: "open" }).success
+    ).toBe(true);
+    for (const command of [
+      { action: "close" },
+      { action: "toggle" },
+      {},
+      { action: "open", pluginId: "sleep-timer" },
+    ]) {
+      expect(settingsDialogCommandSchema.safeParse(command).success).toBe(
+        false
+      );
+    }
   });
 });
 
@@ -170,8 +194,8 @@ describe("update schemas", () => {
       }).success
     ).toBe(true);
 
-    // The page-owned actions are not accepted here: only the settings window may
-    // persist the toggle, and only the music page may install or open a link.
+    // The page-owned actions are not accepted here: only the settings dialog may
+    // persist the toggle, and only the toast may install or open a link.
     for (const command of [
       { action: "set-check-on-start" },
       { action: "set-check-on-start", value: "no" },

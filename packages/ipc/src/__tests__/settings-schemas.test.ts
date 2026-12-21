@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { pluginStateSchema, settingsCommandSchema } from "../schemas";
 
-/** The settings pair: what the settings window sends, and what it renders. */
+/** The settings contract: what the dialog sends, and what it renders. */
 describe("settingsCommandSchema", () => {
   it("accepts every action with the fields that action needs", () => {
     const commands = [
       { action: "enable", pluginId: "precise-volume" },
       { action: "disable", pluginId: "precise-volume" },
+      { action: "open-panel", pluginId: "sleep-timer" },
       { action: "reset-config", pluginId: "precise-volume" },
       {
         action: "set-config",
@@ -269,6 +270,33 @@ describe("pluginStateSchema", () => {
         }).success
       ).toBe(false);
     }
+  });
+
+  it("accepts the panel-opener flag and rejects a non-boolean one", () => {
+    expect(
+      pluginStateSchema.safeParse({
+        plugins: [
+          {
+            enabled: true,
+            hasPanel: true,
+            id: "sleep-timer",
+            name: "Sleep timer",
+          },
+        ],
+      }).success
+    ).toBe(true);
+    expect(
+      pluginStateSchema.safeParse({
+        plugins: [
+          {
+            enabled: true,
+            hasPanel: "yes",
+            id: "sleep-timer",
+            name: "Sleep timer",
+          },
+        ],
+      }).success
+    ).toBe(false);
   });
 
   it("accepts a failed-start reason and rejects an empty one", () => {

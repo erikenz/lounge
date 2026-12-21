@@ -88,7 +88,7 @@ export interface SettingsDescriptor {
  *
  * The two extra properties are DERIVED by `describeSettings`, never written by a
  * plugin: a plugin declaring `capabilities.dom` gets `injectsIntoPage` and the
- * standard warning appended here, so the settings window has one thing to render
+ * standard warning appended here, so the settings dialog has one thing to render
  * and the warning text has one home. A plain plugin's descriptor comes back
  * unchanged, so nothing about today's plugins changes.
  */
@@ -105,7 +105,7 @@ export type PluginDisposer = () => void;
  * What a plugin declares about itself beyond its id and name.
  *
  * A capability is a promise the user is told about, not a permission the host
- * enforces: declaring one changes the labelling in the settings window and the
+ * enforces: declaring one changes the labelling in the settings dialog and the
  * docs, and code review is what keeps the declaration true. Absent means "none".
  *
  * One optional key per capability, so a new capability is one key here and one

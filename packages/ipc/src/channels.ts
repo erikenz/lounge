@@ -6,6 +6,7 @@ import {
   pluginCommandSchema,
   pluginStateSchema,
   settingsCommandSchema,
+  settingsDialogCommandSchema,
   stateSnapshotSchema,
   subscriptionCommandSchema,
   transportCommandSchema,
@@ -124,19 +125,47 @@ export const defineChannels = <
  * is the same return trip for plugin overlay panels: a panel asks main to act on
  * its plugin, and the plugin's own handler decides what that means.
  *
- * The settings pair is a second, narrower conversation: `settings-command` is the
- * settings window asking main to enable a plugin, disable it, write one config
- * path, or reset its settings to schema defaults, and `plugin-state` is main
- * pushing back the registry snapshot that window renders. Only the settings
- * window subscribes to it.
+ * The settings group is a second, narrower conversation: `settings-command` is
+ * the in-page settings dialog asking main to enable/disable a plugin, write one
+ * config path, reset its settings to schema defaults or open its panel;
+ * `plugin-state` is main pushing back the registry snapshot that dialog renders;
+ * and `settings-dialog` is main telling the preload to open the dialog (menu,
+ * Ctrl+, or `LOUNGE_SETTINGS`). The dialog lives inside the music page, so only
+ * the music window receives `plugin-state`/`settings-dialog` and sends
+ * `settings-command`.
  *
- * The update pair is the third: `update-state` is main pushing the availability
- * picture to the two places that show it (the settings window and the in-page
- * toast), `update-command` is the settings window persisting the toggle, and
+ * The update group is the third: `update-state` is main pushing the availability
+ * picture to the two places that show it (the in-page dialog's App section and
+ * the in-page toast), `update-command` is the dialog persisting the toggle, and
  * `update-toast-command` is the toast asking main to install the download or open
- * its changelog. The toast lives in the music page, so its channel is trusted to
- * the music origin and the settings channel is not — that split is why there are
- * two command channels rather than one.
+ * its changelog.
+ *
+ * ## Trust: why the music page may send settings and update commands
+ *
+ * The settings dialog and update toast are rendered into the music page by the
+ * preload, so their channels (`settings-command`, `update-command`,
+ * `update-toast-command`) are trusted to the music origin, and nowhere else.
+ * The old split — settings commands from a local `file:` window, toast commands
+ * from the music origin — is gone with the settings window, but the bound it
+ * protected is still the point:
+ *
+ * - A compromised music page could toggle plugins, rewrite plugin config
+ *   (including disabling the adblocker), flip the update-on-start toggle, open
+ *   panels or trigger notifications. That is bounded nuisance, not escalation:
+ *   every plugin is bundled first-party code, so no attacker-chosen code runs.
+ * - It cannot exfiltrate data: these commands return nothing and expose no file,
+ *   secret or arbitrary network capability; the push payloads are the settings
+ *   shapes the dialog already renders.
+ * - Main stays the only authority: strict wire schemas validate every envelope,
+ *   each plugin's own schema validates every config write through `ctx.set`, and
+ *   the `confirmedWarning` consent flag is enforced main-side before an injecting
+ *   plugin can be enabled (the dialog only asks for the confirming click). A page
+ *   that can call the channel directly could forge that flag, which is exactly
+ *   why this trust is nuisance-level and not code execution.
+ *
+ * `plugin-command` deliberately stays a local-app-document channel: overlay
+ * panels are `data:` windows, and the music page never needs to send panel
+ * commands.
  */
 export const loungeChannels = defineChannels([
   {
@@ -173,6 +202,11 @@ export const loungeChannels = defineChannels([
     channel: "settings-command",
     direction: "renderer->main",
     payload: settingsCommandSchema,
+  },
+  {
+    channel: "settings-dialog",
+    direction: "main->renderer",
+    payload: settingsDialogCommandSchema,
   },
   {
     channel: "plugin-state",
