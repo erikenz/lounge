@@ -41,6 +41,7 @@ import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
 import type { AboutInfo } from "./about";
 import { createAppWindow } from "./app-window";
 import { toWebContentsLike } from "./cdp-adapter";
+import { buildContextMenuTemplate } from "./context-menu";
 import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
 import { withSenderPolicy } from "./ipc-senders";
@@ -319,6 +320,22 @@ const loadInWindow = async (
   }
 };
 
+/**
+ * Sends the music window back to YouTube Music.
+ *
+ * The window has no address bar and no back button, and the sign-in flow it
+ * may follow (`./navigation-policy`) can be abandoned; without this a user who
+ * closes Google's page is left with no way home. Both the View menu and the
+ * page's context menu point here.
+ */
+const steerBackToMusic = (): void => {
+  const window = musicWindow;
+  if (window === undefined || window.isDestroyed()) {
+    return;
+  }
+  void loadInWindow(window, MUSIC_ORIGIN);
+};
+
 interface Debounced {
   /** Runs the task after the delay, restarting the timer when called again. */
   readonly schedule: () => void;
@@ -456,6 +473,28 @@ const createMainWindow = (
     }
     console.info("[lounge-music] ignoring page unload veto during shutdown");
     event.preventDefault();
+  });
+
+  // The page's native right-click menu is built from live state on every
+  // popup: plugin runtime enablement can change after startup, so a cached
+  // template would list panels that are no longer running or miss new ones.
+  window.webContents.on("context-menu", (_event, params) => {
+    const menu = Menu.buildFromTemplate(
+      buildContextMenuTemplate({
+        backToMusic: steerBackToMusic,
+        definitions: firstPartyPluginDefinitions,
+        editFlags: params.editFlags,
+        enabledIds: () => pluginRuntime?.enabled() ?? [],
+        isEditable: params.isEditable,
+        openPanel: (pluginId) => {
+          // The runtime is absent only before startup finished; a click there
+          // is still a no-op rather than a crash.
+          pluginRuntime?.openPluginPanel(pluginId);
+        },
+        openSettings: openSettingsDialog,
+      })
+    );
+    menu.popup({ frame: params.frame ?? undefined, window });
   });
 
   window.once("ready-to-show", () => {
@@ -651,13 +690,7 @@ const refreshAppMenu = (): void => {
         // still a no-op rather than a crash.
         runtime?.openPluginPanel(pluginId);
       },
-      backToMusic: () => {
-        const window = musicWindow;
-        if (window === undefined || window.isDestroyed()) {
-          return;
-        }
-        void loadInWindow(window, MUSIC_ORIGIN);
-      },
+      backToMusic: steerBackToMusic,
       showAbout: () => {
         void showAboutDialog();
       },
