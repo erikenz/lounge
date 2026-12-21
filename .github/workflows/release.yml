@@ -145,8 +145,8 @@ jobs:
           gpg --verify SHA256SUMS.sig SHA256SUMS
           ls -la ./*.sig
 
-      # The feed is also the one artifact the app verifies itself (DECISIONS
-      # entries 13/17): it must carry a raw Ed25519 sidecar —
+      # The feed is also the one artifact the app verifies itself: it must carry
+      # a raw Ed25519 sidecar —
       # `latest-linux.yml.ed25519`, ~64 bytes — which `updater.ts` checks
       # against the pinned public key with Node's crypto. Separate from the GPG
       # signature above: different key, different verifier, different format.

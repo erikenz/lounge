@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin contract, registry, runtime and OS-overlay framework",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

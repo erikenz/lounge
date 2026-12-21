@@ -8,7 +8,7 @@
  * `plugin-state` and `update-state`, plus the `browser-window-created` hook that
  * primed them. Every new pushed state had to copy all of it.
  *
- * ADR 14's two-channel trust split is untouched: this service only changes how a
+ * The two-channel trust split is untouched: this service only changes how a
  * payload reaches `bridge.send`, never which channel goes where. The targeting
  * rules (`select`) stay exactly the call sites' existing predicates —
  * `selectSnapshotTargets` keeps its own tests, and the service composes them.

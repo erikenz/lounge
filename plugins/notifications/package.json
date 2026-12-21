@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: desktop toast on every track change",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

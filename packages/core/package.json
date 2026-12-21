@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge integration layer: CDP network interception, response parsing, now-playing resolution and reactive state",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

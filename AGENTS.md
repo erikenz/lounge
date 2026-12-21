@@ -1,8 +1,5 @@
 # Lounge
 
-A privacy-first Electron shell for YouTube Music. See `README.md` for the product
-surface and `docs/DECISIONS.md` for every architecture decision.
-
 Reply, explain, and write code and comments exclusively in English.
 
 ## Agent skills
@@ -17,4 +14,4 @@ The five canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent
 
 ### Domain docs
 
-Single-context: domain terms live in a root `GLOSSARY.md` (created lazily) and architecture decisions are recorded in `docs/DECISIONS.md`, which serves as this repo's ADR log. See `docs/agents/domain.md`.
+Single-context: domain terms live in a root `GLOSSARY.md` (created lazily) and architecture decisions live under `docs/adr/`. See `docs/agents/domain.md`.

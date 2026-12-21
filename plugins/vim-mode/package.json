@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: vim-style keyboard navigation for the music page",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

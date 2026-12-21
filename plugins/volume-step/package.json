@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: nudge the volume by a fixed step",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",

@@ -26,7 +26,8 @@ vi.mock("electron", () => {
 const { firstPartyPluginDefinitions } = await import("./plugins");
 
 /**
- * The declaration half of DECISIONS 12 is enforced by review, so it can rot: a
+ * The declaration half of the DOM-injection rule is enforced by review, so it
+ * can rot: a
  * plugin that starts writing into the music page without declaring
  * `capabilities.dom` would silently bypass the injection-consent flow. This is
  * the crude guard the issue asks for: read each plugin's source and require the

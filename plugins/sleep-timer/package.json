@@ -4,8 +4,7 @@
   "private": true,
   "description": "Lounge plugin: a countdown that pauses playback at zero",
   "files": [
-    "src",
-    "README.md"
+    "src"
   ],
   "type": "module",
   "types": "./src/index.ts",
