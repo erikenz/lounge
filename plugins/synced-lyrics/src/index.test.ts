@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { StoredConfig } from "./config";
 import plugin from "./index";
+import { KNOWN_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS } from "./languages";
 
 interface RecordedOverlay {
   readonly name: string;
@@ -56,6 +57,9 @@ describe("synced-lyrics definition", () => {
   it("offers the provider, the two translation settings, the known languages and the size", () => {
     const descriptor = describeSettings(plugin);
 
+    // The two language fields are selects, not free text: a typo there is
+    // rejected only as a status line, so the control must offer real values
+    // instead (see the options test below).
     expect(descriptor?.fields).toEqual([
       {
         key: "display",
@@ -80,13 +84,15 @@ describe("synced-lyrics definition", () => {
       },
       {
         key: "targetLang",
-        label: "Target language (e.g. en, pt-BR)",
-        type: "string",
+        label: "Translation target language",
+        options: TARGET_LANGUAGE_OPTIONS,
+        type: "select",
       },
       {
         key: "knownLanguages",
-        label: "Languages you speak (comma-separated codes)",
-        type: "string",
+        label: "Languages you speak",
+        options: KNOWN_LANGUAGE_OPTIONS,
+        type: "multi-select",
       },
       {
         key: "fontSize",
@@ -97,6 +103,47 @@ describe("synced-lyrics definition", () => {
         type: "number",
       },
     ]);
+  });
+
+  it("emits language options the endpoint accepts and the schema passes", () => {
+    const fields = Object.fromEntries(
+      describeSettings(plugin)?.fields.map((field) => [field.key, field]) ?? []
+    );
+    const { targetLang, knownLanguages } = fields;
+
+    if (
+      targetLang?.type !== "select" ||
+      knownLanguages?.type !== "multi-select"
+    ) {
+      throw new Error("language settings must be selects");
+    }
+
+    // Every target option must survive the plugin's own config schema — the
+    // select offers exactly what a write accepts, so a pick can never be
+    // rejected on arrival.
+    for (const option of targetLang.options) {
+      expect(option.value).toMatch(/^[a-z]{2,3}(?:-[a-z]{2,8})?$/u);
+      expect(
+        plugin.config?.schema?.safeParse({ targetLang: option.value }).success
+      ).toBe(true);
+    }
+
+    // The known-language control emits base codes only: the endpoint reports a
+    // regional source reduced to its base, and that is what knownLanguages is
+    // compared against.
+    for (const option of knownLanguages.options) {
+      expect(option.value).toMatch(/^[a-z]{2}$/u);
+      expect(
+        plugin.config?.schema?.safeParse({ knownLanguages: [option.value] })
+          .success
+      ).toBe(true);
+    }
+
+    // The defaults stay reachable through the lists: a reset or a first render
+    // must find the schema default among the offered options.
+    expect(targetLang.options.some((option) => option.value === "en")).toBe(
+      true
+    );
   });
 
   it("validates config through its own schema", () => {

@@ -31,6 +31,7 @@ import { PluginKitError } from "@lounge/plugin-kit";
 import { createComponent } from "./component";
 import { configSchema, readConfig } from "./config";
 import type { SyncedLyricsConfig } from "./config";
+import { KNOWN_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS } from "./languages";
 import { createPageLyrics } from "./page";
 import { renderSyncedLyricsPanelHtml } from "./panel";
 import {
@@ -82,16 +83,23 @@ const settings: SettingsDescriptor = {
       type: "boolean",
     },
     {
+      // The one choice a typo could silently break (a rejected write is only a
+      // status line), so it is a select over Google Translate's own language
+      // table instead of free text. The schema regex stays as the backstop for
+      // hand-edited configs (`./config`).
       key: TARGET_LANG_PATH,
-      label: "Target language (e.g. en, pt-BR)",
-      type: "string",
+      label: "Translation target language",
+      options: TARGET_LANGUAGE_OPTIONS,
+      type: "select",
     },
     {
-      // One scalar field on purpose: the settings contract has no array type,
-      // so the plugin splits this into the stored `knownLanguages` array.
+      // A multi-select over the base codes the endpoint's detected source can
+      // reduce to; the control sends the picked codes as the stored array and
+      // the schema keeps normalising anything else (`./config`).
       key: KNOWN_LANGUAGES_PATH,
-      label: "Languages you speak (comma-separated codes)",
-      type: "string",
+      label: "Languages you speak",
+      options: KNOWN_LANGUAGE_OPTIONS,
+      type: "multi-select",
     },
     {
       key: FONT_SIZE_PATH,
