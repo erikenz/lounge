@@ -178,7 +178,41 @@ export const feedUrlFor = (artifactUrl: string): string => {
  * Referenced only through the dynamic import: the value import at the top of
  * this file is the ~32 ms startup require the lazy loading exists to remove.
  */
-type AutoUpdater = (typeof import("electron-updater"))["autoUpdater"];
+export type AutoUpdater = (typeof import("electron-updater"))["autoUpdater"];
+
+/**
+ * What `import("electron-updater")` answers at runtime, in the shapes it takes.
+ *
+ * electron-updater is CommonJS and defines `autoUpdater` as a lazy getter on
+ * `module.exports` (the facade is instantiated only when first read, which is
+ * the other half of the lazy-load decision). `cjs-module-lexer` cannot see
+ * getter-defined exports, so under the Node ESM loader — Electron main's own
+ * `import()` — the namespace carries the facade only under `default`, while the
+ * bundler's SSR transform and vitest's mock expose it as a direct named export.
+ * The resolver accepts both: assuming either one alone silently breaks one of
+ * the environments this file runs in, which is exactly how auto-update stopped
+ * working in packaged builds without a single test noticing.
+ */
+interface UpdaterModule {
+  readonly autoUpdater?: AutoUpdater;
+  readonly default?: { readonly autoUpdater?: AutoUpdater } | undefined;
+}
+
+/**
+ * The `electron-updater` facade from one module namespace, in either interop
+ * shape.
+ *
+ * A namespace that carries neither shape is a load failure, not a degraded
+ * mode: the caller logs it and runs on without updates rather than checking
+ * with something that cannot answer.
+ */
+export const resolveAutoUpdater = (module: UpdaterModule): AutoUpdater => {
+  const facade = module.autoUpdater ?? module.default?.autoUpdater;
+  if (facade === undefined) {
+    throw new Error("electron-updater resolved without an autoUpdater export");
+  }
+  return facade;
+};
 
 /** The production loader: the module's single dynamic import, AppImage runs only. */
 const loadUpdaterModule = async (): Promise<
@@ -415,12 +449,15 @@ export const createUpdateController = (
     let module: typeof import("electron-updater");
     try {
       module = await (options.loadUpdater ?? loadUpdaterModule)();
+      updater = resolveAutoUpdater(module);
     } catch (error: unknown) {
       console.warn("[lounge-music] updater could not be loaded", error);
       return;
     }
-    const { autoUpdater } = module;
-    updater = autoUpdater;
+    // The controller state stays the only field; the handlers below read the
+    // resolved local, so a null narrowing never rests on control flow through
+    // the try above.
+    const autoUpdater = resolveAutoUpdater(module);
 
     // Download in the background, install on quit. `autoDownload` is the
     // product decision: the update never interrupts playback, and the next
