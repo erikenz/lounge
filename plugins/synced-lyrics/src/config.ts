@@ -15,9 +15,10 @@
  * translate request cannot know a lyric set's source language before it is made,
  * so the panel asks once, reads the detected source out of the answer, and when
  * that source is a known language it keeps the original text on screen instead
- * of the translation. The settings UI is a single text field (`"en, es, de"`),
- * so {@link parseKnownLanguages} is the one place a string becomes the array
- * the schema and the panel use.
+ * of the translation. The settings UI is a multi-select that sends the picked
+ * base codes as the stored array, and {@link parseKnownLanguages} stays the one
+ * normaliser behind it: a value written any other way (an old comma-separated
+ * string, a hand-edited file) still becomes the array the panel reads.
  *
  * `fontSize` is the lyric line size in the panel, in CSS pixels. Like the rest
  * of the config it is read once, when the panel opens.
@@ -125,7 +126,8 @@ export const configSchema = z.object({
     .max(MAX_FONT_SIZE)
     .default(DEFAULT_FONT_SIZE),
   [KNOWN_LANGUAGES_PATH]: z.preprocess(
-    // The settings UI is scalar; the stored value is the array the panel reads.
+    // The settings UI sends the stored array directly; the scalar string is the
+    // shape older configs (and hand edits) hold, so it keeps splitting here.
     (value) => (typeof value === "string" ? parseKnownLanguages(value) : value),
     z
       .array(z.string().regex(KNOWN_LANGUAGE))

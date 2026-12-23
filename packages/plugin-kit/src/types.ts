@@ -70,6 +70,12 @@ export type SettingsField =
       label: string;
       type: "select";
       options: readonly { value: string; label: string }[];
+    }
+  | {
+      key: string;
+      label: string;
+      type: "multi-select";
+      options: readonly { value: string; label: string }[];
     };
 
 /**

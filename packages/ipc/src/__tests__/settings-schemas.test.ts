@@ -183,10 +183,23 @@ describe("pluginStateSchema", () => {
                 ],
                 type: "select",
               },
+              {
+                key: "languages",
+                label: "Languages",
+                options: [
+                  { label: "English", value: "en" },
+                  { label: "Spanish", value: "es" },
+                ],
+                type: "multi-select",
+              },
             ],
           },
           // The current value of each field, straight from the config store.
-          values: { mode: "exact", step: 0.01 },
+          values: {
+            languages: ["en", "es"],
+            mode: "exact",
+            step: 0.01,
+          },
         },
       ],
     });
@@ -212,7 +225,7 @@ describe("pluginStateSchema", () => {
   });
 
   it("rejects a field type the window cannot render", () => {
-    for (const type of ["color", "range", "textarea"]) {
+    for (const type of ["color", "range", "textarea", "multiselect"]) {
       expect(
         pluginStateSchema.safeParse({
           plugins: [
@@ -252,6 +265,7 @@ describe("pluginStateSchema", () => {
   it("rejects a select with no options and a non-positive step", () => {
     const entries = [
       { key: "mode", label: "Mode", options: [], type: "select" },
+      { key: "mode", label: "Mode", options: [], type: "multi-select" },
       { ...numberField, step: 0 },
       { ...numberField, step: -0.01 },
     ];

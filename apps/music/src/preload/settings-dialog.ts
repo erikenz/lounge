@@ -67,6 +67,15 @@ const Z_INDEX = 2_147_483_647;
 const DEBOUNCE_MS = 250;
 
 /**
+ * Visible rows of a multi-select listbox.
+ *
+ * The option lists are long (the languages plugin offers 150+ choices), so the
+ * control renders as a scrolling listbox: four rows keep the card compact while
+ * showing that more choices exist below.
+ */
+const MULTI_SELECT_VISIBLE_ROWS = 4;
+
+/**
  * Panel styles, applied inside the shadow root.
  *
  * `all: initial` on the host stops inherited page properties from arriving: a
@@ -317,10 +326,24 @@ interface DialogParts {
   readonly updateReady: HTMLParagraphElement;
 }
 
-/** A rendered field control: the four field types map onto two input shapes. */
+/**
+ * A rendered field control: the five field types map onto three shapes. The two
+ * select shapes share the element type but not the value model — a multi-select
+ * reads its chosen set from the options' `selected` flags, never `value`, so it
+ * keeps the option elements it built beside the control.
+ */
 type FieldControl =
   | { readonly element: HTMLInputElement; readonly kind: "input" }
-  | { readonly element: HTMLSelectElement; readonly kind: "select" };
+  | { readonly element: HTMLSelectElement; readonly kind: "select" }
+  | {
+      readonly element: HTMLSelectElement;
+      readonly kind: "multi-select";
+      /** The option elements the control created, with the values they carry. */
+      readonly options: readonly {
+        readonly element: HTMLOptionElement;
+        readonly value: string;
+      }[];
+    };
 
 export interface SettingsDialogOptions {
   readonly document: Document;
@@ -370,6 +393,13 @@ const asNumber = (value: JsonValue): number | undefined =>
 
 const asBoolean = (value: JsonValue): boolean | undefined =>
   typeof value === "boolean" ? value : undefined;
+
+const asStrings = (value: JsonValue): readonly string[] | undefined => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  return value.every((entry) => typeof entry === "string") ? value : undefined;
+};
 
 /**
  * The caret of a text-shaped input, read structurally.
@@ -430,21 +460,8 @@ const markFocus = <T extends HTMLElement>(
   return element;
 };
 
-const asString = (value: JsonValue): string | undefined => {
-  if (typeof value === "string") {
-    return value;
-  }
-  // `synced-lyrics` stores `knownLanguages` as a string array behind a scalar
-  // string field (the plugin's schema splits the comma-separated input), so
-  // display it the way the user would type it instead of hiding the value.
-  if (
-    Array.isArray(value) &&
-    value.every((entry): entry is string => typeof entry === "string")
-  ) {
-    return value.join(", ");
-  }
-  return undefined;
-};
+const asString = (value: JsonValue): string | undefined =>
+  typeof value === "string" ? value : undefined;
 
 /**
  * Starts the dialog component for one document.
@@ -595,6 +612,20 @@ export const startSettingsDialog = (
       return;
     }
 
+    if (control.kind === "multi-select") {
+      if (field.type !== "multi-select") {
+        return;
+      }
+      // No fallback exists here on purpose: a stored value the descriptor no
+      // longer offers simply is not selected, and clearing it is a real
+      // config write the next change sends.
+      const chosen = new Set(asStrings(value));
+      for (const option of control.options) {
+        option.element.selected = chosen.has(option.value);
+      }
+      return;
+    }
+
     const { element: input } = control;
 
     if (field.type === "boolean") {
@@ -719,6 +750,47 @@ export const startSettingsDialog = (
     return { element: select, kind: "select" };
   };
 
+  const multiSelectInput = (
+    entry: PluginStateEntry,
+    field: SettingsField
+  ): FieldControl => {
+    const select = markFocus(
+      document.createElement("select"),
+      entry.id,
+      field.key
+    );
+    select.multiple = true;
+    // A listbox of four visible rows: the option list is long (the languages
+    // plugin offers 150+), and a closed dropdown would hide every choice but
+    // the picked ones.
+    select.size = MULTI_SELECT_VISIBLE_ROWS;
+
+    const choices =
+      field.type === "multi-select"
+        ? field.options.map((option) => {
+            const element = document.createElement("option");
+            element.value = option.value;
+            element.textContent = option.label;
+            select.append(element);
+            return { element, value: option.value };
+          })
+        : [];
+
+    select.addEventListener("change", () => {
+      // The chosen set is read off the options, never off `select.value` (that
+      // is only the first selected value). An empty selection is still sent:
+      // clearing every choice is a real config write, not a no-op.
+      sendConfig(
+        entry.id,
+        field.key,
+        choices
+          .filter((choice) => choice.element.selected)
+          .map((choice) => choice.value)
+      );
+    });
+    return { element: select, kind: "multi-select", options: choices };
+  };
+
   const createControl = (
     entry: PluginStateEntry,
     field: SettingsField
@@ -729,6 +801,9 @@ export const startSettingsDialog = (
       }
       case "select": {
         return selectInput(entry, field);
+      }
+      case "multi-select": {
+        return multiSelectInput(entry, field);
       }
       case "string": {
         return textInput(entry, field);

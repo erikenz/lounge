@@ -134,6 +134,49 @@ describe("buildPluginState", () => {
     expect(nested.plugins[0]?.values).toStrictEqual({ "channel.name": null });
   });
 
+  it("carries a multi-select field and its stored array through", () => {
+    const state = buildPluginState({
+      configStore: configStore({
+        "synced-lyrics": { knownLanguages: ["en", "es"] },
+      }),
+      definitions: [
+        definition({
+          id: "synced-lyrics",
+          settings: {
+            fields: [
+              {
+                key: "knownLanguages",
+                label: "Languages you speak",
+                options: [
+                  { label: "English", value: "en" },
+                  { label: "Spanish", value: "es" },
+                ],
+                type: "multi-select",
+              },
+            ],
+          },
+        }),
+      ],
+      enabled: [],
+    });
+
+    // The array survives both the wire schema and the stored-value read: the
+    // dialog's listbox prefill depends on receiving it as JSON, not a joined
+    // string.
+    expect(state.plugins[0]?.values).toStrictEqual({
+      knownLanguages: ["en", "es"],
+    });
+    expect(state.plugins[0]?.settings?.fields[0]).toStrictEqual({
+      key: "knownLanguages",
+      label: "Languages you speak",
+      options: [
+        { label: "English", value: "en" },
+        { label: "Spanish", value: "es" },
+      ],
+      type: "multi-select",
+    });
+  });
+
   it("omits description, settings and values rather than sending undefined keys", () => {
     const state = buildPluginState({
       configStore: emptyStore,

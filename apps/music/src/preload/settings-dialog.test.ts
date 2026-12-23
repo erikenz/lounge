@@ -35,6 +35,7 @@ class FakeElement {
   hidden = false;
   disabled = false;
   checked = false;
+  selected = false;
   value = "";
   type = "";
   min = "";
@@ -658,6 +659,141 @@ describe("startSettingsDialog", () => {
       action: "reset-config",
       pluginId: "precise-volume",
     });
+  });
+
+  it("renders a multi-select as a listbox that sends the picked set", () => {
+    const harness = createHarness();
+    harness.open();
+    harness.pushPluginState({
+      plugins: [
+        plugin({
+          enabled: true,
+          id: "synced-lyrics",
+          name: "Synced lyrics",
+          settings: {
+            fields: [
+              {
+                key: "knownLanguages",
+                label: "Languages you speak",
+                options: [
+                  { label: "English", value: "en" },
+                  { label: "Spanish", value: "es" },
+                  { label: "German", value: "de" },
+                ],
+                type: "multi-select",
+              },
+            ],
+          },
+          values: { knownLanguages: ["es", "de"] },
+        }),
+      ],
+    });
+
+    const box = fieldControl(harness.document, "synced-lyrics::knownLanguages");
+    // No placeholder: an unset multi-select is simply nothing selected, unlike
+    // a single select whose empty choice must not write.
+    const options = box.children.filter((child) => child.tagName === "option");
+    expect(options).toHaveLength(3);
+    expect(options.find((option) => option.value === "es")?.selected).toBe(
+      true
+    );
+    expect(options.find((option) => option.value === "de")?.selected).toBe(
+      true
+    );
+    expect(options.find((option) => option.value === "en")?.selected).toBe(
+      false
+    );
+
+    // Pick one more: the whole chosen set goes out as the stored array, in
+    // option order — a native listbox reports selections that way, and the
+    // plugin's schema owns any ordering beyond it.
+    const en = options.find((option) => option.value === "en");
+    if (en === undefined) {
+      throw new Error("no en option");
+    }
+    en.selected = true;
+    box.dispatch("change");
+    expect(harness.handlers.settings).toContainEqual({
+      action: "set-config",
+      path: "knownLanguages",
+      pluginId: "synced-lyrics",
+      value: ["en", "es", "de"],
+    });
+
+    // Clear everything: still a write, not a skipped send.
+    for (const option of options) {
+      option.selected = false;
+    }
+    box.dispatch("change");
+    expect(harness.handlers.settings).toContainEqual({
+      action: "set-config",
+      path: "knownLanguages",
+      pluginId: "synced-lyrics",
+      value: [],
+    });
+  });
+
+  it("prefills a multi-select from the schema default and reuses the control", () => {
+    const harness = createHarness();
+    harness.open();
+    harness.pushPluginState({
+      plugins: [
+        plugin({
+          defaults: { knownLanguages: ["en"] },
+          enabled: true,
+          id: "synced-lyrics",
+          name: "Synced lyrics",
+          settings: {
+            fields: [
+              {
+                key: "knownLanguages",
+                label: "Languages you speak",
+                options: [
+                  { label: "English", value: "en" },
+                  { label: "Spanish", value: "es" },
+                ],
+                type: "multi-select",
+              },
+            ],
+          },
+        }),
+      ],
+    });
+
+    const en = () =>
+      fieldControl(
+        harness.document,
+        "synced-lyrics::knownLanguages"
+      ).children.find((child) => child.value === "en");
+    expect(en()?.selected).toBe(true);
+
+    // A push that arrives while the control is focused must not restomp the
+    // selection, like the other controls.
+    fieldControl(harness.document, "synced-lyrics::knownLanguages").focus();
+    harness.pushPluginState({
+      plugins: [
+        plugin({
+          defaults: { knownLanguages: ["en"] },
+          enabled: true,
+          id: "synced-lyrics",
+          name: "Synced lyrics",
+          settings: {
+            fields: [
+              {
+                key: "knownLanguages",
+                label: "Languages you speak",
+                options: [
+                  { label: "English", value: "en" },
+                  { label: "Spanish", value: "es" },
+                ],
+                type: "multi-select",
+              },
+            ],
+          },
+        }),
+      ],
+    });
+    expect(en()?.selected).toBe(true);
   });
 
   it("opens a panel and sends the update toggle on its respective channels", () => {

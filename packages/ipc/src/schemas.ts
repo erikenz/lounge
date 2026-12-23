@@ -233,11 +233,26 @@ const selectSettingsFieldSchema = z.strictObject({
   type: z.literal("select"),
 });
 
+const multiSelectSettingsFieldSchema = z.strictObject({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  options: z
+    .array(
+      z.strictObject({
+        label: z.string().min(1),
+        value: z.string().min(1),
+      })
+    )
+    .min(1),
+  type: z.literal("multi-select"),
+});
+
 export const settingsFieldSchema = z.discriminatedUnion("type", [
   numberSettingsFieldSchema,
   booleanSettingsFieldSchema,
   stringSettingsFieldSchema,
   selectSettingsFieldSchema,
+  multiSelectSettingsFieldSchema,
 ]);
 
 export type SettingsField = z.infer<typeof settingsFieldSchema>;

@@ -9,7 +9,7 @@
 /** Enables the optional translation request. Off by default: it leaves the app. */
 export const TRANSLATE_PATH = "translate";
 
-/** Target language tag for the translation request (`en`, `pt-BR`, …). */
+/** Target language tag for the translation request (`en`, `pt-br`, …). */
 export const TARGET_LANG_PATH = "targetLang";
 
 /** Default target language; the app's own UI language is not a source of truth. */
@@ -33,9 +33,8 @@ export const DEFAULT_PROVIDER = "lrclib";
 /**
  * Languages the user already understands, as lowercase two-letter codes.
  *
- * Stored as an array (the schema's shape) even though the settings UI is one
- * text field: the field sends "en, es, DE" and the schema splits and validates
- * it on the way in, so what the panel reads is always the array.
+ * Stored as an array — the shape the settings UI's multi-select sends directly,
+ * and what the schema keeps normalising older comma-separated strings into.
  */
 export const KNOWN_LANGUAGES_PATH = "knownLanguages";
 
