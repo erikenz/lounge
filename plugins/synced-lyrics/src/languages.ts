@@ -24,7 +24,9 @@
 /**
  * Options for the `targetLang` select: every language the endpoint can be
  * asked to translate into, including regional and script variants
- * (`pt-br`, `pt-pt`, `zh-cn`, `zh-tw`, `fa-af`, …), sorted by display name.
+ * (`pt-pt`, `zh-cn`, `zh-tw`, `fr-ca`, `fa-af`, …), sorted by display name.
+ * Brazilian Portuguese is plain `pt` here: that is Google's own canonical
+ * code for it, and the one the table carries.
  */
 export const TARGET_LANGUAGE_OPTIONS = [
   { label: "Abkhaz", value: "ab" },
