@@ -160,6 +160,45 @@ export const verifyFeedSignature = (
 };
 
 /**
+ * The provider-resolved URL of the downloaded artifact.
+ *
+ * The `update-downloaded` event carries the feed's ORIGINAL file list, where
+ * `files[].url` is the name as the feed lists it — a relative file name like
+ * `lounge-music-x86_64.AppImage`, useless for deriving the release the
+ * artifact came from, and exactly what the first release after #74 fed to
+ * `new URL` as an unhandled rejection once the check itself stopped crashing.
+ * The provider resolves those names against its own base URL, and that
+ * resolution is recomputed here: same info, same tag, same answer.
+ *
+ * `getUpdateInfoAndProvider()` is typed `protected` by the library but is an
+ * ordinary runtime member; the structural access reads exactly it, and is
+ * logged-and-refused (fail-closed) if the library ever changes shape, not a
+ * crash — electron-updater is pinned in the lockfile, so the shape is known.
+ */
+interface UpdateInfoAndProviderAccess {
+  readonly getUpdateInfoAndProvider: () => Promise<{
+    readonly provider: {
+      readonly resolveFiles: (info: UpdateDownloadedEvent) => readonly {
+        readonly url: URL;
+      }[];
+    };
+  }>;
+}
+
+const resolvedArtifactUrl = async (
+  updater: AutoUpdater,
+  info: UpdateDownloadedEvent
+): Promise<string | undefined> => {
+  // SAFETY: the access surface is the library's own resolution — the only
+  // authority for where the release directory is — typed as the one method
+  // and shape it is used through.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: see above.
+  const access = updater as unknown as UpdateInfoAndProviderAccess;
+  const { provider } = await access.getUpdateInfoAndProvider();
+  return provider.resolveFiles(info)[0]?.url.toString();
+};
+
+/**
  * The feed URL for the release an update artifact came from.
  *
  * Derived from the artifact URL `electron-updater` resolved rather than rebuilt
@@ -237,7 +276,10 @@ const readUrl = async (url: string): Promise<Uint8Array> => {
  * unreadable or unsigned feed is a refusal — a missing signature is exactly what
  * a feed someone else controls looks like.
  */
-const isFeedTrusted = async (info: UpdateDownloadedEvent): Promise<boolean> => {
+const isFeedTrusted = async (
+  updater: AutoUpdater,
+  info: UpdateDownloadedEvent
+): Promise<boolean> => {
   // `.length` instead of `=== ""`: the pinned key is a string literal, and the
   // empty-string branch stays for a host that pins no key (tests, forks).
   if (UPDATE_FEED_PUBLIC_KEY.length === 0) {
@@ -247,7 +289,16 @@ const isFeedTrusted = async (info: UpdateDownloadedEvent): Promise<boolean> => {
     return true;
   }
 
-  const artifact = info.files[0]?.url;
+  let artifact: string | undefined;
+  try {
+    artifact = await resolvedArtifactUrl(updater, info);
+  } catch (error: unknown) {
+    console.warn(
+      "[lounge-music] update feed signature could not be read",
+      error
+    );
+    return false;
+  }
 
   if (artifact === undefined) {
     console.warn(
@@ -299,9 +350,14 @@ export interface UpdateControllerOptions {
   /**
    * Verifies the feed behind a downloaded update. Defaults to the pinned
    * Ed25519 check; injected so the controller's fail-closed ordering is
-   * testable without the network or real feed assets.
+   * testable without the network or real feed assets. Receives the loaded
+   * facade because the default resolves the feed's release directory through
+   * the updater's own provider (see {@link resolvedArtifactUrl}).
    */
-  readonly isFeedTrusted?: (info: UpdateDownloadedEvent) => Promise<boolean>;
+  readonly isFeedTrusted?: (
+    updater: AutoUpdater,
+    info: UpdateDownloadedEvent
+  ) => Promise<boolean>;
   /**
    * Loads `electron-updater`. Defaults to the dynamic import; injected so tests
    * can prove it stays unloaded on non-AppImage runs and observe a load
@@ -373,7 +429,7 @@ export const createUpdateController = (
     if (updater === null) {
       return;
     }
-    if (!(await (options.isFeedTrusted ?? isFeedTrusted)(info))) {
+    if (!(await (options.isFeedTrusted ?? isFeedTrusted)(updater, info))) {
       // The file is already on disk and `autoInstallOnAppQuit` would install it
       // at quit without asking again, so a refusal has to turn that off as well:
       // otherwise this would only hide the button, not the problem.
