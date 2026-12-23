@@ -40,6 +40,7 @@ vi.mock("electron-updater", () => ({ autoUpdater: mocks.autoUpdater }));
 const {
   createUpdateController,
   feedUrlFor,
+  resolveAutoUpdater,
   UPDATE_CHECK_DELAY_MS,
   verifyFeedSignature,
 } = await import("./updater");
@@ -62,6 +63,40 @@ const FEED = Buffer.from(
 
 const signedFeed = (feed: Buffer = FEED): Buffer =>
   sign(null, feed, releaseKey.privateKey);
+
+/**
+ * The mock facade as the resolver's parameter type sees it.
+ *
+ * SAFETY: the mock carries only the members the controller touches; the full
+ * `AppUpdater` surface is the real module's concern, and the tests below assert
+ * identity (the same object comes back out), not its shape.
+ */
+// oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: see above.
+const facade = mocks.autoUpdater as unknown as import("./updater").AutoUpdater;
+
+describe("resolveAutoUpdater", () => {
+  it("takes the direct named export", () => {
+    expect(resolveAutoUpdater({ autoUpdater: facade })).toBe(facade);
+  });
+
+  it("takes the export under default when the namespace hides it", () => {
+    // The shape Node's ESM loader answers in production: electron-updater's
+    // `autoUpdater` is a lazy getter on `module.exports`, which
+    // cjs-module-lexer cannot see, so the namespace only carries it under
+    // `default`. Assuming the direct export is what silently killed the
+    // packaged update check (issue #74's lazy load).
+    expect(resolveAutoUpdater({ default: { autoUpdater: facade } })).toBe(
+      facade
+    );
+  });
+
+  it("refuses a namespace that carries neither shape", () => {
+    expect(() => resolveAutoUpdater({})).toThrow(/autoUpdater/u);
+    expect(() =>
+      resolveAutoUpdater({ default: { autoUpdater: undefined } })
+    ).toThrow(/autoUpdater/u);
+  });
+});
 
 describe("verifyFeedSignature", () => {
   it("accepts a feed signed by the pinned key", () => {
@@ -370,6 +405,36 @@ describe("createUpdateController", () => {
     expect(() => {
       controller.setCheckOnStart(true);
     }).not.toThrow();
+    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("degrades to no updates when the namespace hides autoUpdater in both shapes", async () => {
+    mocks.app.isPackaged = true;
+    vi.stubEnv("APPIMAGE", "/tmp/lounge-music.AppImage");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const controller = createUpdateController({
+      isCheckOnStart: () => true,
+      onChange: vi.fn(),
+      openExternal: vi.fn(async () => {}),
+      persistCheckOnStart: vi.fn(),
+      repositoryUrl: "https://github.com/erikenz/lounge",
+      // SAFETY: the production bug — a namespace that carries no autoUpdater
+      // in either interop shape — is not expressible in the module's types;
+      // this injection is the regression test for it.
+      // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: see above.
+      loadUpdater: vi.fn(() =>
+        Promise.resolve({} as typeof import("electron-updater"))
+      ),
+    });
+
+    controller.start();
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("updater could not be loaded"),
+        expect.anything()
+      );
+    });
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
     warn.mockRestore();
   });
