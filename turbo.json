@@ -32,8 +32,8 @@
       "persistent": true,
       "outputs": []
     },
-    "e2e": {
-      "dependsOn": ["build"],
+    "smoke": {
+      "dependsOn": ["^build", "lounge-music#build"],
       "cache": false,
       "outputs": []
     }

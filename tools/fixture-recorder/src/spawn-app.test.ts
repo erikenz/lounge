@@ -59,9 +59,15 @@ describe("buildChildEnv", () => {
     );
   });
 
-  it("adds only the fixture flag to a bare environment", () => {
+  it("adds only the fixture flag and the debug-port opt-out to a bare env", () => {
     const env = buildChildEnv({}, "/tmp/fixtures");
-    expect(Object.keys(env)).toStrictEqual(["LOUNGE_RECORD_FIXTURES"]);
+    expect(Object.keys(env)).toStrictEqual([
+      "LOUNGE_RECORD_FIXTURES",
+      "LOUNGE_REMOTE_DEBUGGING",
+    ]);
+    // A recording session needs no debugging client, and an open default
+    // CDP port would collide with a concurrently running dev instance.
+    expect(env.LOUNGE_REMOTE_DEBUGGING).toBe("0");
   });
 });
 

@@ -1,0 +1,26 @@
+{
+  "name": "@lounge/smoke-runner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CLI that launches the built Lounge app in smoke mode and reports the verdict",
+  "bin": {
+    "lounge-smoke": "./src/cli.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "smoke": "node src/cli.ts",
+    "build": "echo '@lounge/smoke-runner runs TypeScript sources through Node type stripping; no build output.'"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
