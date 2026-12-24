@@ -79,7 +79,7 @@ The app observes YouTube Music's network traffic locally and does not forward it
 
 ## Development
 
-Requires **Node >= 22** (CI uses Node 22) and **pnpm 12.28** (pinned via `packageManager` in `package.json`). The app scripts assume a POSIX shell (Linux or macOS): they strip `ELECTRON_RUN_AS_NODE` (exported by some agent terminals, which makes the Electron binary run as plain Node) and default the debugging port with `${VAR:-default}`.
+Requires **Node >= 22** (CI uses Node 22) and **pnpm 12.28** (pinned via `packageManager` in `package.json`). App scripts are cross-platform: cross-env strips `ELECTRON_RUN_AS_NODE` (exported by some agent terminals, which makes the Electron binary run as plain Node) on every OS.
 
 ```sh
 pnpm install

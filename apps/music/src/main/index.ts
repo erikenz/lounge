@@ -58,7 +58,7 @@ import {
   sendPlaybackCommand,
 } from "./plugins";
 import { createPushService } from "./push-service";
-import { parseRemoteDebuggingPort } from "./remote-debugging";
+import { resolveRemoteDebuggingPlan } from "./remote-debugging";
 import { toWebRequestLike } from "./request-block";
 import { settingsShortcutAction } from "./settings-shortcut";
 import {
@@ -186,6 +186,13 @@ const SMOKE_ENV = "LOUNGE_SMOKE";
  */
 const REMOTE_DEBUGGING_PORT_ENV = "LOUNGE_REMOTE_DEBUGGING_PORT";
 /**
+ * Enables remote debugging on the default port (9222), without naming one.
+ * `LOUNGE_REMOTE_DEBUGGING_PORT` wins when both are set. This is what the
+ * `debug` package script sets — a static value, so the script needs no shell
+ * expansion and stays cross-platform through cross-env.
+ */
+const REMOTE_DEBUGGING_ENV = "LOUNGE_REMOTE_DEBUGGING";
+/**
  * Redirects the user-data directory for a run: agents drive the app against a
  * disposable config, so a smoke or debugging session cannot rewrite the real
  * login session or settings. Development builds only: redirecting the session
@@ -235,9 +242,10 @@ if (userDataOverride !== undefined) {
 /** Whether an external CDP client owns the page target for this session. */
 let remoteDebuggingActive = false;
 try {
-  const debuggingPlan = parseRemoteDebuggingPort(
-    process.env[REMOTE_DEBUGGING_PORT_ENV]
-  );
+  const debuggingPlan = resolveRemoteDebuggingPlan({
+    enabled: process.env[REMOTE_DEBUGGING_ENV],
+    port: process.env[REMOTE_DEBUGGING_PORT_ENV],
+  });
   if (debuggingPlan !== undefined) {
     app.commandLine.appendSwitch(
       "remote-debugging-port",

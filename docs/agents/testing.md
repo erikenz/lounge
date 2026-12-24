@@ -100,8 +100,10 @@ domain, which is usually what you wanted anyway.
 pnpm debug:music   # dev server (watch) + CDP on 9222; override: LOUNGE_REMOTE_DEBUGGING_PORT=<n>
 ```
 
-The port defaults to 9222 and the value must match whatever the external
-client connects to. For a launch of the **built** app (no watch server):
+The script sets `LOUNGE_REMOTE_DEBUGGING=1`, which binds the default port
+(9222); an explicit `LOUNGE_REMOTE_DEBUGGING_PORT=<n>` wins when both are set,
+and the value must match whatever the external client connects to. For a
+launch of the **built** app (no watch server):
 
 ```sh
 cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9222 \
@@ -135,7 +137,8 @@ here is set in normal use.
 | Flag                            | Builds       | Effect                                                                       |
 | ------------------------------- | ------------ | ---------------------------------------------------------------------------- |
 | `LOUNGE_SMOKE=1`                | all          | Smoke protocol: JSON report + exit code (see above)                          |
-| `LOUNGE_REMOTE_DEBUGGING_PORT`  | all          | Expose the CDP port; app's own interception dormant for the session          |
+| `LOUNGE_REMOTE_DEBUGGING=1`     | all          | Expose the CDP port on the default (9222); interception dormant for the session |
+| `LOUNGE_REMOTE_DEBUGGING_PORT`  | all          | Expose the CDP port on an explicit port; wins over the enable switch         |
 | `LOUNGE_USER_DATA=<dir>`        | unpackaged   | Redirect the user-data directory — isolation for agent runs                  |
 | `LOUNGE_SETTINGS=1`             | all          | Open the in-page settings dialog at startup                                  |
 | `LOUNGE_DEBUG_STATE=1`          | all          | Open the debug state overlay window                                          |
