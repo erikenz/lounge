@@ -8,7 +8,10 @@
  */
 
 import type { WebContentsLike } from "./cdp/cdp-types";
-import { createNetworkInterceptor } from "./cdp/interceptor";
+import {
+  createDormantNetworkInterceptor,
+  createNetworkInterceptor,
+} from "./cdp/interceptor";
 import type { NetworkInterceptor } from "./cdp/interceptor";
 import { createNowPlayingResolver } from "./resolve/resolver";
 import type { ResolverEffect, VideoEventSource } from "./resolve/resolver";
@@ -19,6 +22,17 @@ import type { LoungeState } from "./types";
 export interface IntegrationCoreOptions {
   readonly webContentsLike: WebContentsLike;
   readonly videoEvents: VideoEventSource;
+  /**
+   * Whether the CDP interceptor attaches to the page target. Chromium allows
+   * one debugger client per target: when the app exposes its remote debugging
+   * port (`LOUNGE_REMOTE_DEBUGGING_PORT`), an external client owns the target,
+   * so the core must not also attach — a second attach throws and a detach
+   * from either side breaks the other. With interception off the store, the
+   * resolver and the video events stay fully live; only wire-level playback
+   * state idles for that session (the external client sees the same InnerTube
+   * traffic through its own Network domain). Default: true.
+   */
+  readonly intercept?: boolean;
 }
 
 export interface IntegrationCore {
@@ -99,7 +113,10 @@ export const createIntegrationCore = (
 ): IntegrationCore => {
   const store = createLoungeStore();
   const resolver = createNowPlayingResolver();
-  const interceptor = createNetworkInterceptor(options.webContentsLike);
+  const interceptor =
+    options.intercept === false
+      ? createDormantNetworkInterceptor()
+      : createNetworkInterceptor(options.webContentsLike);
 
   const applyEffects = (effects: readonly ResolverEffect[]): void => {
     // One resolver invocation is one store write: every effect folds into a

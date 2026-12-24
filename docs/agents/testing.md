@@ -1,0 +1,152 @@
+# Testing and debugging
+
+How to verify changes to this repo: unit tests for logic, the smoke run for
+the real app, and remote debugging when a unit test cannot see the problem.
+
+## The one rule this doc exists for
+
+**A green unit suite does not mean the app works.** Vitest runs through Vite's
+SSR transform, which resolves CJS/ESM interop *correctly* — the real Electron
+runtime does not. The auto-update path shipped dead in v0.9.0–v0.10.0 with every
+test green, for exactly this reason. After any change that touches launch,
+packaging, updater, IPC wiring or anything that only executes in the real app:
+run the smoke check (below). It takes seconds and it runs the built app.
+
+## Fast iteration
+
+The turbo gate chains lint → typecheck → test per package. Fine for a final
+check, wrong for iterating on one test. Iterate per package instead:
+
+```sh
+pnpm -F lounge-music vitest run src/main/transport.test.ts   # one file, ~200ms
+pnpm -F @lounge/core test                                    # one package
+pnpm turbo lint typecheck test build                         # the CI gate
+```
+
+Test layout:
+
+| Package               | What is tested there                                                    |
+| --------------------- | ----------------------------------------------------------------------- |
+| `packages/core`       | Parsers, resolver, CDP interceptor, store — with recorded JSON fixtures |
+| `packages/testing`    | The fixture matrix and the recorded-replay contract                     |
+| `packages/ipc`        | Wire schemas, sender trust policy                                       |
+| `packages/plugin-kit` | Plugin runtime, settings, overlays                                      |
+| `packages/store`      | Persistence, migration                                                  |
+| `apps/music`          | Main-process modules and preload DOM code, against hand-built fakes     |
+| `plugins/*`           | Each plugin's own logic                                                 |
+| `tools/*`             | CLI arg parsing and launch contracts (injectable spawn, no GUI)         |
+
+Two deliberate choices that surprise people:
+
+- **No jsdom.** DOM-heavy preload code is tested against per-file hand-built
+  fake documents that model exactly the surface the component uses. When a new
+  component needs a DOM API the existing fakes do not model, extend the fake —
+  do not contort the implementation to avoid the API.
+- **Recorded-replay tests skip silently.**
+  `packages/testing/src/recorded-replay.test.ts` replays real, personal
+  session traffic from `packages/testing/fixtures/recorded/` (gitignored;
+  captured by `pnpm -F @lounge/fixture-recorder record`, which requires a human
+  to sign into YouTube Music). On a machine without a recording the tests
+  skip — so a passing replay suite can have verified nothing. That is
+  expected; do not treat it as coverage.
+
+## Smoke: verifying the real app unattended
+
+`LOUNGE_SMOKE=1` makes the app verify its own startup: the music window's
+document must finish loading, the renderer must stay alive, and the main
+process must hold no unhandled error. It prints **one JSON line on stdout** and
+exits with the verdict as its status code. No sign-in, no playback, works
+headless under `xvfb-run`, works on packaged builds too.
+
+```sh
+pnpm smoke                 # builds the app, then smokes it (turbo: build → smoke)
+pnpm -F @lounge/smoke-runner smoke   # the runner alone (app must already be built)
+pnpm -F @lounge/smoke-runner smoke -- --settings   # also open the settings dialog
+pnpm -F @lounge/smoke-runner smoke -- --debug-state --keep-user-data
+```
+
+Runner flags: `--app <dir>`, `--timeout <sec>` (default 90), `--settings`
+(`LOUNGE_SETTINGS=1`), `--debug-state` (`LOUNGE_DEBUG_STATE=1`),
+`--keep-user-data`. The runner always launches with a disposable
+`LOUNGE_USER_DATA`, so a smoke run cannot touch the real login session or
+settings.
+
+The report line (written by `apps/music/src/main/smoke.ts`, parsed by
+`tools/smoke/src/report-line.ts` — change both together):
+
+```
+[lounge-smoke] {"ok":true,"loaded":true,"loadedAtMs":1234,"mainErrors":[],"rendererErrors":[],"rendererCrashes":[]}
+```
+
+- `ok` = loaded ∧ no renderer crash ∧ no main errors. Renderer *console
+  errors* are reported as data, not verdict: the YouTube Music page owns most
+  of its own scripts, so a page error is not attributable the way a crash is.
+  Assert on `rendererErrors` yourself when you need page health.
+- Exit codes: 0 pass, 1 fail (including timeout or a missing report), 2 usage.
+- The app side: grace window of 5s after first `did-finish-load`, overall cap
+  of 60s. Combine with `LOUNGE_SETTINGS=1` to smoke the settings dialog.
+
+## Remote debugging
+
+The app runs its own CDP interceptor against the YouTube Music page, and
+**Chromium allows one debugger client per target** — so an external client
+(chrome-devtools MCP, playwright-cli) needs first-class support, which
+`LOUNGE_REMOTE_DEBUGGING_PORT` provides. While it is set, the app's own
+interception stays dormant for that session and the external client owns the
+page target; it still sees all InnerTube traffic through its own Network
+domain, which is usually what you wanted anyway.
+
+```sh
+# Build once, then launch with the debugging port (9223 matches the
+# chrome-devtools-lounge MCP config; any 1-65535 value works).
+pnpm -F lounge-music build
+cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9223 \
+  ./node_modules/.bin/electron . > /tmp/lounge-debug.log 2>&1 &
+```
+
+- Launch the **Electron binary directly**. `pnpm dev`/`pnpm start` go through
+  electron-vite, which spawns Electron and drops unknown CLI switches —
+  `--remote-debugging-port` on a wrapper command line silently does nothing.
+- `LOUNGE_REMOTE_DEBUGGING_PORT` is applied by the main process via
+  `app.commandLine.appendSwitch` (with `remote-allow-origins`), so it works
+  through any launch path, packaged builds included.
+- Wait for Chromium's `DevTools listening on ws://127.0.0.1:<port>/...` line
+  on stderr, then connect. The app also logs
+  `remote debugging on http://127.0.0.1:<port>/json/version`.
+- MCP config that works against it:
+  `"chrome-devtools-lounge": {"command": "npx", "args": ["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9223"]}`.
+  If the MCP cannot evaluate JS, `playwright-cli` against the same endpoint
+  is the fallback.
+- Headless: `xvfb-run -a` in front of the launch command.
+- Attaching to the page target while the interceptor is active (port not
+  enabled through the flag) fails with *"Another debugger is already
+  attached"* — that is the one-client-per-target rule, not a bug.
+
+## The `LOUNGE_*` switches
+
+All applied by the main process (`apps/music/src/main/index.ts`). No flag
+here is set in normal use.
+
+| Flag                            | Builds       | Effect                                                                       |
+| ------------------------------- | ------------ | ---------------------------------------------------------------------------- |
+| `LOUNGE_SMOKE=1`                | all          | Smoke protocol: JSON report + exit code (see above)                          |
+| `LOUNGE_REMOTE_DEBUGGING_PORT`  | all          | Expose the CDP port; app's own interception dormant for the session          |
+| `LOUNGE_USER_DATA=<dir>`        | unpackaged   | Redirect the user-data directory — isolation for agent runs                  |
+| `LOUNGE_SETTINGS=1`             | all          | Open the in-page settings dialog at startup                                  |
+| `LOUNGE_DEBUG_STATE=1`          | all          | Open the debug state overlay window                                          |
+| `LOUNGE_FAKE_UPDATE=<version>`  | all          | Preview the update toast/state without contacting GitHub                     |
+| `LOUNGE_DEBUG_MENU=1`           | packaged     | Show the dev entries (DevTools, force-reload) in the View menu               |
+| `LOUNGE_RECORD_FIXTURES=<dir>`  | unpackaged   | Record InnerTube traffic as JSON fixtures (needs sign-in; agents cannot log in) |
+| `LOUNGE_LOAD_EXTENSIONS=<dirs>` | unpackaged   | Load unpacked Chrome extensions into the session                             |
+
+## Tooling traps
+
+- **Never run `pnpm format` / `ultracite fix` repo-wide.** Its auto-fix
+  rewrites code outside the change and breaks unrelated files (twice witnessed
+  in one release review). Format only what you touched:
+  `pnpm exec oxfmt <files>` from the repo root.
+- Lint warnings (e.g. `no-unsafe-type-assertion`) exist across pre-existing
+  files; only errors fail the gate. Do not chase warnings in files you did not
+  touch.
+- The `recorded/` fixture directory and real user data must never be committed;
+  both are gitignored on purpose.

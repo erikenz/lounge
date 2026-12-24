@@ -582,6 +582,12 @@ importers:
         specifier: 24.19.4
         version: 24.19.4
 
+  tools/smoke:
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+
 packages:
 
   '@aranlucas/oxlint-plugin-anti-slop@0.1.1':

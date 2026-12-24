@@ -58,8 +58,16 @@ import {
   sendPlaybackCommand,
 } from "./plugins";
 import { createPushService } from "./push-service";
+import { parseRemoteDebuggingPort } from "./remote-debugging";
 import { toWebRequestLike } from "./request-block";
 import { settingsShortcutAction } from "./settings-shortcut";
+import {
+  createSmokeRun,
+  SMOKE_DEADLINE_MS,
+  SMOKE_GRACE_MS,
+  SMOKE_REPORT_PREFIX,
+} from "./smoke";
+import type { SmokeRun } from "./smoke";
 import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
 import { isMusicWindowTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { startMusicSession } from "./startup-sequence";
@@ -156,6 +164,36 @@ const LOAD_EXTENSIONS_ENV = "LOUNGE_LOAD_EXTENSIONS";
  */
 const FAKE_UPDATE_ENV = "LOUNGE_FAKE_UPDATE";
 /**
+ * Launch-verification mode for agents and CI: the app starts, the music
+ * window's document finishes loading, a bounded window collects errors, then
+ * the process prints one JSON report line on stdout and exits with the verdict
+ * as its status code. No sign-in and no playback are required. Works in
+ * packaged builds too — smoke of a packaged AppImage is exactly the check that
+ * was missing when the auto-update path shipped dead in v0.9.0-v0.10.0 while
+ * every unit test stayed green (vitest's transform masks Electron-runtime
+ * interop). See `smoke.ts`.
+ */
+const SMOKE_ENV = "LOUNGE_SMOKE";
+/**
+ * Port for an external CDP client (chrome-devtools MCP, playwright-cli) to
+ * attach to the app's windows. Applied by the main process itself, before
+ * `app.whenReady`, because electron-vite spawns Electron and drops unknown CLI
+ * switches — the documented direct-launch recipe still works, this flag just
+ * makes the port first-class. Works in packaged builds too (the
+ * `LOUNGE_DEBUG_MENU` precedent: a packaged build inspected on purpose).
+ * Chromium allows one debugger client per target, so while it is set the app's
+ * own CDP interceptor stays dormant for the session. See `remote-debugging.ts`.
+ */
+const REMOTE_DEBUGGING_PORT_ENV = "LOUNGE_REMOTE_DEBUGGING_PORT";
+/**
+ * Redirects the user-data directory for a run: agents drive the app against a
+ * disposable config, so a smoke or debugging session cannot rewrite the real
+ * login session or settings. Development builds only: redirecting the session
+ * that holds the YouTube Music login is the same privilege class as writing
+ * its InnerTube traffic to a directory of someone else's choosing.
+ */
+const USER_DATA_ENV = "LOUNGE_USER_DATA";
+/**
  * Reads a development-only env switch, and nothing at all in a packaged build.
  *
  * The switches below hand out privileges a shipped app must not grant on
@@ -165,11 +203,64 @@ const FAKE_UPDATE_ENV = "LOUNGE_FAKE_UPDATE";
  * set the user's environment, so a packaged build ignores them.
  *
  * Deliberately not routed through here: `LOUNGE_FAKE_UPDATE` (a preview that is
- * documented to work in packaged builds too) and `LOUNGE_DEBUG_MENU` (whose one
- * purpose is a packaged build).
+ * documented to work in packaged builds too), `LOUNGE_DEBUG_MENU` (whose one
+ * purpose is a packaged build), and the smoke / remote-debugging switches,
+ * whose entire purpose is exercising the app as it will actually run —
+ * including packaged builds. `LOUNGE_USER_DATA` below stays development-only
+ * for the same reason `LOUNGE_RECORD_FIXTURES` is: both grant reach into the
+ * session that holds the user's YouTube Music login.
  */
 const devEnv = (name: string): string | undefined =>
   app.isPackaged ? undefined : process.env[name];
+
+/**
+ * Automation switches, applied at module scope because both must shape the
+ * process before `app.whenReady` can run:
+ *
+ * - `LOUNGE_USER_DATA` redirects the user-data directory before anything can
+ *   resolve it (the config store, the update feed cache, the session that
+ *   holds the YouTube Music login), so an agent run gets a disposable config
+ *   and a smoke or debugging session cannot rewrite the user's real one.
+ * - `LOUNGE_REMOTE_DEBUGGING_PORT` registers the Chromium remote-debugging
+ *   switches: Chromium reads them from the browser process's own command line
+ *   only, so this module-scope moment is when they must land.
+ */
+const userDataOverride = devEnv(USER_DATA_ENV);
+if (userDataOverride !== undefined) {
+  const resolved = path.resolve(userDataOverride);
+  app.setPath("userData", resolved);
+  console.info(`[lounge-music] userData redirected to ${resolved}`);
+}
+
+/** Whether an external CDP client owns the page target for this session. */
+let remoteDebuggingActive = false;
+try {
+  const debuggingPlan = parseRemoteDebuggingPort(
+    process.env[REMOTE_DEBUGGING_PORT_ENV]
+  );
+  if (debuggingPlan !== undefined) {
+    app.commandLine.appendSwitch(
+      "remote-debugging-port",
+      String(debuggingPlan.port)
+    );
+    // Node-based CDP clients (puppeteer, chrome-devtools MCP, playwright)
+    // connect over WebSocket; without this Chromium rejects the handshake.
+    app.commandLine.appendSwitch("remote-allow-origins", "*");
+    remoteDebuggingActive = true;
+    console.info(
+      `[lounge-music] remote debugging on ${debuggingPlan.connectUrl} (CDP interception disabled for this session; wait for Chromium's "DevTools listening" line)`
+    );
+  }
+} catch (error: unknown) {
+  // A debug flag must not fail the startup: log loudly and continue without.
+  console.error(
+    "[lounge-music]",
+    error instanceof Error ? error.message : error
+  );
+}
+
+const smokeEnabled = process.env[SMOKE_ENV] === "1";
+
 const DEBUG_OVERLAY_WIDTH = 400;
 const DEBUG_OVERLAY_HEIGHT = 560;
 
@@ -192,6 +283,8 @@ let musicWindow: BrowserWindow | undefined;
 let shuttingDown = false;
 /** Pending geometry persist; set while the music window can still be read. */
 let flushGeometry: (() => void) | undefined;
+/** Assigned when a smoke run begins; read by the bootstrap failure path. */
+let smokeRun: SmokeRun | undefined;
 /**
  * Fan-out between the preload bridge and whichever core is live.
  *
@@ -845,6 +938,10 @@ const attachCoreToWindow = (window: BrowserWindow): IntegrationCore => {
   const core = createIntegrationCore({
     videoEvents: videoEvents.source,
     webContentsLike: toWebContentsLike(window.webContents),
+    // With the remote debugging port exposed, an external CDP client owns the
+    // page target: Chromium allows one debugger client per target, so the
+    // interceptor stays dormant for this session (`./remote-debugging.ts`).
+    intercept: !remoteDebuggingActive,
   });
   const previous = activeCore;
   activeCore = core;
@@ -892,6 +989,64 @@ const raiseMainWindow = (window: BrowserWindow): void => {
   }
   window.show();
   window.focus();
+};
+
+/**
+ * Runs the smoke protocol against the real app.
+ *
+ * Collects renderer console errors, renderer crashes and unhandled
+ * main-process errors from the moment the music window exists. The first
+ * `did-finish-load` arms the grace window (long enough for the preload, the
+ * plugin runtime and — with `LOUNGE_SETTINGS=1` — the settings dialog to act);
+ * whichever lands first, the grace elapsing or the deadline, prints one
+ * prefixed JSON report line on stdout and exits with the verdict as the status
+ * code. `app.exit` is deliberate: smoke measures startup, it does not run
+ * teardown.
+ */
+const beginSmokeRun = (window: BrowserWindow): void => {
+  const run = createSmokeRun();
+  smokeRun = run;
+  let finished = false;
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  const finish = (): void => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    graceTimer?.unref();
+    const report = run.report();
+    console.log(SMOKE_REPORT_PREFIX + JSON.stringify(report));
+    app.exit(report.ok ? 0 : 1);
+  };
+  window.webContents.on("did-finish-load", () => {
+    // First load wins: a reload must not move the reported load time, and the
+    // grace timer must not restart for a document the run already accepted.
+    if (run.report().loaded) {
+      return;
+    }
+    run.noteLoaded();
+    graceTimer = setTimeout(finish, SMOKE_GRACE_MS);
+  });
+  window.webContents.on("console-message", (details) => {
+    run.noteRendererConsole({
+      level: details.level,
+      lineNumber: details.lineNumber,
+      message: details.message,
+      sourceUrl: details.sourceId,
+    });
+  });
+  window.webContents.on("render-process-gone", (_event, details) => {
+    run.noteRendererGone(details.reason);
+  });
+  // The handlers exist only while smoke runs, so the app's own crash
+  // semantics are untouched in every other mode.
+  process.on("uncaughtException", (error) => {
+    run.noteMainError(error);
+  });
+  process.on("unhandledRejection", (reason) => {
+    run.noteMainError(reason);
+  });
+  setTimeout(finish, SMOKE_DEADLINE_MS).unref();
 };
 
 const bootstrap = async (): Promise<void> => {
@@ -945,6 +1100,13 @@ const bootstrap = async (): Promise<void> => {
       configStore.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
     );
     musicWindow = mainWindow;
+
+    // Smoke starts with the music window: its first `did-finish-load` is the
+    // load the protocol waits for, and the window is created before anything
+    // navigates it, so no load event can slip past the listeners.
+    if (smokeEnabled) {
+      beginSmokeRun(mainWindow);
+    }
 
     // The update controller exists before any window that renders update state:
     // the settings dialog and the update toast both read it, and the config store
@@ -1146,6 +1308,15 @@ const bootstrap = async (): Promise<void> => {
     });
   } catch (error: unknown) {
     console.error("[lounge-music] startup failed", error);
+    if (smokeEnabled) {
+      // A smoke run that never reached its own report path still owes the
+      // runner a verdict: fail fast with a report instead of the runner
+      // timing out against a dead child.
+      const failedRun = smokeRun ?? createSmokeRun();
+      failedRun.noteMainError(error);
+      console.log(SMOKE_REPORT_PREFIX + JSON.stringify(failedRun.report()));
+      app.exit(1);
+    }
     // Nothing came up, so nothing will ever close: with no window there is no
     // `window-all-closed` either, and the process would sit there invisible with
     // no services. `before-quit` tolerates the partial state (every teardown step

@@ -86,6 +86,7 @@ pnpm install
 pnpm turbo lint typecheck test build   # the gate CI runs
 pnpm -F lounge-music dev               # run in development
 pnpm -F lounge-music start             # run the built app
+pnpm smoke                             # build, then verify the real app headlessly
 pnpm -F lounge-music dist              # build AppImage, deb and pacman into apps/music/release/
 pnpm -F lounge-music dist:dir          # unpacked directory, for smoke-testing
 ```

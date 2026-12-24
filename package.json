@@ -7,7 +7,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
     "dev:music": "pnpm -F lounge-music dev",
-    "e2e": "turbo run e2e",
+    "smoke": "turbo run smoke --filter=@lounge/smoke-runner",
     "lint": "turbo run lint",
     "check": "ultracite check",
     "format": "ultracite fix",

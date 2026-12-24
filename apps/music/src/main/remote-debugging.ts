@@ -1,0 +1,51 @@
+/**
+ * The `LOUNGE_REMOTE_DEBUGGING_PORT` automation switch, parsed.
+ *
+ * Electron honors Chromium's `--remote-debugging-port` switch, but only when
+ * it reaches the browser process. The `dev`/`start` scripts go through
+ * electron-vite, which spawns Electron itself and drops unknown switches, so
+ * passing the switch on a wrapper command line silently does nothing. This
+ * flag is the supported route: the main process applies it itself, before
+ * `app.whenReady`, through `app.commandLine.appendSwitch`.
+ *
+ * The default port in the docs (9223) matches the `chrome-devtools-lounge` MCP
+ * configuration agents already have; any 1-65535 value works.
+ *
+ * Chromium allows one debugger client per target. The app's own CDP
+ * interceptor (`./cdp-adapter` -> `@lounge/core`) attaches to the YouTube
+ * Music page at startup, so when this flag is set the app skips its own
+ * interception for the session (`IntegrationCoreOptions.intercept: false`) and
+ * the external client owns the page target. The external client still sees the
+ * same InnerTube traffic — through its own Network domain.
+ */
+
+export interface RemoteDebuggingPlan {
+  readonly connectUrl: string;
+  readonly port: number;
+}
+
+const MIN_PORT = 1;
+const MAX_PORT = 65_535;
+
+/**
+ * Parses the raw env value. `undefined` (flag absent) means off; an invalid
+ * value throws so the caller can log it loudly and continue without debugging
+ * rather than fail the whole startup over a debug flag.
+ */
+export const parseRemoteDebuggingPort = (
+  raw: string | undefined
+): RemoteDebuggingPlan | undefined => {
+  if (raw === undefined || raw === "") {
+    return undefined;
+  }
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < MIN_PORT || port > MAX_PORT) {
+    throw new Error(
+      `LOUNGE_REMOTE_DEBUGGING_PORT=${raw} is not a port number between ${MIN_PORT} and ${MAX_PORT}; remote debugging stays off`
+    );
+  }
+  return {
+    connectUrl: `http://127.0.0.1:${port}/json/version`,
+    port,
+  };
+};

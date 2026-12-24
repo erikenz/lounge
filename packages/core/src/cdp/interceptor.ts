@@ -59,6 +59,11 @@ export const MAX_RESOURCE_BUFFER_SIZE = 2_000_000;
 export const MAX_RESPONSE_BODY_SIZE = 5_000_000;
 const MAX_UNMATCHED_PATHS = 25;
 
+/** No-op: the shape `overlay.ts` uses for an unsubscriber that does nothing. */
+const noop = (): void => undefined;
+/** Unsubscriber for a handler registered on an interceptor that never attaches. */
+const noopUnsubscribe = (): (() => void) => noop;
+
 export interface NetworkInterceptor {
   /** Idempotent; also re-attaches after a debugger detach. */
   start: () => void;
@@ -174,6 +179,35 @@ const readResponseBody = (
     return undefined;
   }
   return body;
+};
+
+/**
+ * A standalone NetworkInterceptor that never attaches a debugger.
+ *
+ * Chromium allows one debugger client per CDP target. When the app hands the
+ * page's target to an external client (the `LOUNGE_REMOTE_DEBUGGING_PORT`
+ * automation mode), the core must stay off the wire: every consumer of
+ * `IntegrationCore` — the plugin runtime, MPRIS, the volume loop — still gets a
+ * live store fed by video events, but no InnerTube traffic is intercepted and
+ * no second debugger is attempted (a second attach on an owned target throws).
+ */
+export const createDormantNetworkInterceptor = (): NetworkInterceptor => {
+  const counts = emptyCounts();
+  return {
+    // Deliberate no-ops: the dormant interceptor is the documented refusal to
+    // attach, not missing logic.
+    start: noop,
+    stop: noop,
+    retarget: noop,
+    isAttached: () => false,
+    onRequest: noopUnsubscribe,
+    onResponse: noopUnsubscribe,
+    getCoverage: () => ({
+      counts,
+      unmatchedYouTubeiRequests: 0,
+      unmatchedYouTubeiPaths: [],
+    }),
+  };
 };
 
 export const createNetworkInterceptor = (
