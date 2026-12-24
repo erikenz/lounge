@@ -16,7 +16,6 @@
     "build": "electron-vite build",
     "dev": "cross-env ELECTRON_RUN_AS_NODE= electron-vite dev",
     "start": "cross-env ELECTRON_RUN_AS_NODE= electron-vite preview",
-    "debug": "cross-env ELECTRON_RUN_AS_NODE= LOUNGE_REMOTE_DEBUGGING=1 electron-vite dev",
     "dist": "electron-vite build && electron-builder --linux --publish never",
     "dist:dir": "electron-vite build && electron-builder --linux --dir"
   },

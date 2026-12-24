@@ -186,10 +186,9 @@ const SMOKE_ENV = "LOUNGE_SMOKE";
  */
 const REMOTE_DEBUGGING_PORT_ENV = "LOUNGE_REMOTE_DEBUGGING_PORT";
 /**
- * Enables remote debugging on the default port (9222), without naming one.
- * `LOUNGE_REMOTE_DEBUGGING_PORT` wins when both are set. This is what the
- * `debug` package script sets — a static value, so the script needs no shell
- * expansion and stays cross-platform through cross-env.
+ * Overrides the remote-debugging default: unpackaged builds expose the default
+ * port (9222) unless this is `0`, packaged builds only with `1`. An explicit
+ * `LOUNGE_REMOTE_DEBUGGING_PORT` wins when both are set.
  */
 const REMOTE_DEBUGGING_ENV = "LOUNGE_REMOTE_DEBUGGING";
 /**
@@ -244,6 +243,7 @@ let remoteDebuggingActive = false;
 try {
   const debuggingPlan = resolveRemoteDebuggingPlan({
     enabled: process.env[REMOTE_DEBUGGING_ENV],
+    isPackaged: app.isPackaged,
     port: process.env[REMOTE_DEBUGGING_PORT_ENV],
   });
   if (debuggingPlan !== undefined) {

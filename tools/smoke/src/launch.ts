@@ -137,7 +137,10 @@ export const planLaunch = (options: PlanLaunchOptions): LaunchPlan => {
  * exports `ELECTRON_RUN_AS_NODE=1`, which makes Electron behave as plain Node
  * and the app never starts. `LOUNGE_USER_DATA` points at a disposable
  * directory created by the CLI, so the run cannot touch the real login
- * session or settings.
+ * session or settings. `LOUNGE_REMOTE_DEBUGGING=0` closes the dev build's
+ * default CDP port, so parallel smoke runs cannot collide on 9222; an agent
+ * who wants CDP during smoke still sets `LOUNGE_REMOTE_DEBUGGING_PORT`, which
+ * wins over the enable switch in the app.
  */
 export const buildChildEnv = (
   baseEnv: NodeJS.ProcessEnv,
@@ -152,6 +155,7 @@ export const buildChildEnv = (
   }
   env.LOUNGE_SMOKE = "1";
   env.LOUNGE_USER_DATA = path.resolve(userDataDir);
+  env.LOUNGE_REMOTE_DEBUGGING = "0";
   if (options.settings) {
     env.LOUNGE_SETTINGS = "1";
   }

@@ -34,43 +34,47 @@ describe("remote debugging port", () => {
   );
 });
 
+/** Resolver call with the build-type default spelled out: unpackaged. */
+const resolvePlan = (
+  overrides: Partial<Parameters<typeof resolveRemoteDebuggingPlan>[0]>
+) =>
+  resolveRemoteDebuggingPlan({
+    enabled: undefined,
+    isPackaged: false,
+    port: undefined,
+    ...overrides,
+  });
+
 describe("remote debugging plan", () => {
-  it("is off when neither switch is set", () => {
-    expect(
-      resolveRemoteDebuggingPlan({ enabled: undefined, port: undefined })
-    ).toBeUndefined();
-    expect(
-      resolveRemoteDebuggingPlan({ enabled: "", port: "" })
-    ).toBeUndefined();
+  it("defaults unpackaged builds to the default port", () => {
+    expect(resolvePlan({})?.port).toBe(DEFAULT_REMOTE_DEBUGGING_PORT);
   });
 
-  it("binds the default port when the enable switch is set alone", () => {
-    expect(
-      resolveRemoteDebuggingPlan({ enabled: "1", port: undefined })
-    ).toEqual({
-      port: DEFAULT_REMOTE_DEBUGGING_PORT,
-      connectUrl: `http://127.0.0.1:${DEFAULT_REMOTE_DEBUGGING_PORT}/json/version`,
-    });
+  it("defaults packaged builds to off", () => {
+    expect(resolvePlan({ isPackaged: true })).toBeUndefined();
   });
 
-  it('requires exactly "1" on the enable switch', () => {
-    expect(
-      resolveRemoteDebuggingPlan({ enabled: "true", port: undefined })
-    ).toBeUndefined();
-    expect(
-      resolveRemoteDebuggingPlan({ enabled: "0", port: undefined })
-    ).toBeUndefined();
+  it("lets the enable switch override the build-type default", () => {
+    expect(resolvePlan({ enabled: "0" })).toBeUndefined();
+    expect(resolvePlan({ isPackaged: true, enabled: "1" })?.port).toBe(
+      DEFAULT_REMOTE_DEBUGGING_PORT
+    );
   });
 
-  it("lets an explicit port win over the enable switch", () => {
-    expect(
-      resolveRemoteDebuggingPlan({ enabled: "1", port: "9333" })?.port
-    ).toBe(9333);
+  it("treats other enable values as unspecified", () => {
+    expect(resolvePlan({ enabled: "true" })?.port).toBe(
+      DEFAULT_REMOTE_DEBUGGING_PORT
+    );
+  });
+
+  it("lets an explicit port win over everything, including the opt-out", () => {
+    expect(resolvePlan({ enabled: "0", port: "9333" })?.port).toBe(9333);
+    expect(resolvePlan({ isPackaged: true, port: "9333" })?.port).toBe(9333);
   });
 
   it("still rejects an invalid explicit port loudly", () => {
-    expect(() =>
-      resolveRemoteDebuggingPlan({ enabled: "1", port: "abc" })
-    ).toThrow(/not a port number between/u);
+    expect(() => resolvePlan({ port: "abc" })).toThrow(
+      /not a port number between/u
+    );
   });
 });

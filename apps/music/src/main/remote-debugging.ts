@@ -8,10 +8,14 @@
  * flag is the supported route: the main process applies it itself, before
  * `app.whenReady`, through `app.commandLine.appendSwitch`.
  *
- * The package scripts enable it through `LOUNGE_REMOTE_DEBUGGING=1`, which
- * binds the default port (9222, Chromium's conventional debugging port);
- * `LOUNGE_REMOTE_DEBUGGING_PORT=<n>` overrides it. Any 1-65535 value works,
- * and it must match whatever the external client is configured to connect to.
+ * Unpackaged builds are developer builds, so they expose the port by default
+ * (9222, Chromium's conventional debugging port) — the same philosophy as the
+ * dev menu entries, which unpackaged builds get anyway. Packaged builds never
+ * default to an open port. `LOUNGE_REMOTE_DEBUGGING` overrides the default
+ * (`0` opts out of a dev build, `1` opts a packaged build in), and
+ * `LOUNGE_REMOTE_DEBUGGING_PORT=<n>` names an explicit port, winning over
+ * both. Any 1-65535 value works, and it must match whatever the external
+ * client is configured to connect to.
  *
  * Chromium allows one debugger client per target. The app's own CDP
  * interceptor (`./cdp-adapter` -> `@lounge/core`) attaches to the YouTube
@@ -57,19 +61,26 @@ export const parseRemoteDebuggingPort = (
 
 export interface RemoteDebuggingInput {
   /**
-   * Raw `LOUNGE_REMOTE_DEBUGGING`: `"1"` enables the default port. Strictly
-   * `"1"`, like every other boolean `LOUNGE_*` switch.
+   * Raw `LOUNGE_REMOTE_DEBUGGING`: `"0"` opts a dev build out of its default
+   * port, `"1"` opts a packaged build in. Strictly those values, like every
+   * other boolean `LOUNGE_*` switch; anything else falls through to the
+   * build-type default.
    */
   readonly enabled: string | undefined;
   /** Raw `LOUNGE_REMOTE_DEBUGGING_PORT`: an explicit port wins over `enabled`. */
   readonly port: string | undefined;
+  /** Packaged builds never default to an open debugging port. */
+  readonly isPackaged: boolean;
 }
 
 /**
- * Resolves the two switches into one plan. An explicit port always wins; the
- * enable switch only fills the default port when no port is named. An invalid
- * port still throws, so the caller can log it loudly and continue without
- * debugging rather than fail the whole startup over a debug flag.
+ * Resolves the switches plus the build type into one plan.
+ *
+ * Precedence: an explicit port always wins (it is the most specific intent);
+ * then the enable switch's explicit `0`/`1`; then the build-type default —
+ * on for unpackaged builds, off for packaged ones. An invalid port still
+ * throws, so the caller can log it loudly and continue without debugging
+ * rather than fail the whole startup over a debug flag.
  */
 export const resolveRemoteDebuggingPlan = (
   input: RemoteDebuggingInput
@@ -78,7 +89,13 @@ export const resolveRemoteDebuggingPlan = (
   if (explicit !== undefined) {
     return explicit;
   }
+  let enabledExplicitly: boolean | undefined;
   if (input.enabled === "1") {
+    enabledExplicitly = true;
+  } else if (input.enabled === "0") {
+    enabledExplicitly = false;
+  }
+  if (enabledExplicitly ?? !input.isPackaged) {
     return {
       connectUrl: `http://127.0.0.1:${DEFAULT_REMOTE_DEBUGGING_PORT}/json/version`,
       port: DEFAULT_REMOTE_DEBUGGING_PORT,

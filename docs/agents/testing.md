@@ -90,20 +90,21 @@ The report line (written by `apps/music/src/main/smoke.ts`, parsed by
 
 The app runs its own CDP interceptor against the YouTube Music page, and
 **Chromium allows one debugger client per target** — so an external client
-(chrome-devtools MCP, playwright-cli) needs first-class support, which
-`LOUNGE_REMOTE_DEBUGGING_PORT` provides. While it is set, the app's own
-interception stays dormant for that session and the external client owns the
-page target; it still sees all InnerTube traffic through its own Network
-domain, which is usually what you wanted anyway.
+(chrome-devtools MCP, playwright-cli) needs first-class support. Every
+**unpackaged** build exposes CDP on 9222 by default (developer builds get
+developer affordances; packaged builds never default to an open port). While
+the port is on, the app's own interception stays dormant for that session and
+the external client owns the page target; it still sees all InnerTube traffic
+through its own Network domain, which is usually what you wanted anyway.
 
 ```sh
-pnpm debug:music   # dev server (watch) + CDP on 9222; override: LOUNGE_REMOTE_DEBUGGING_PORT=<n>
+pnpm dev:music   # dev server (watch), CDP on 9222 — nothing extra to pass
+LOUNGE_REMOTE_DEBUGGING=0 pnpm dev:music          # opt out
+LOUNGE_REMOTE_DEBUGGING_PORT=9333 pnpm dev:music  # different port (also: second concurrent instance)
 ```
 
-The script sets `LOUNGE_REMOTE_DEBUGGING=1`, which binds the default port
-(9222); an explicit `LOUNGE_REMOTE_DEBUGGING_PORT=<n>` wins when both are set,
-and the value must match whatever the external client connects to. For a
-launch of the **built** app (no watch server):
+The port must match whatever the external client connects to. For a launch of
+the **built** app (no watch server):
 
 ```sh
 cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9222 \
@@ -125,9 +126,13 @@ cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9222 \
   If the MCP cannot evaluate JS, `playwright-cli` against the same endpoint
   is the fallback.
 - Headless: `xvfb-run -a` in front of the launch command.
-- Attaching to the page target while the interceptor is active (port not
-  enabled through the flag) fails with *"Another debugger is already
-  attached"* — that is the one-client-per-target rule, not a bug.
+- Attaching to the page target while the interceptor is active fails with
+  *"Another debugger is already attached"* — that is the
+  one-client-per-target rule, not a bug.
+- Smoke and fixture-recording runs close the default port
+  (`LOUNGE_REMOTE_DEBUGGING=0` in their child env, so parallel runs cannot
+  collide on 9222); pass `LOUNGE_REMOTE_DEBUGGING_PORT=<n>` if you want CDP
+  during a smoke run — an explicit port wins over the enable switch.
 
 ## The `LOUNGE_*` switches
 
@@ -137,7 +142,7 @@ here is set in normal use.
 | Flag                            | Builds       | Effect                                                                       |
 | ------------------------------- | ------------ | ---------------------------------------------------------------------------- |
 | `LOUNGE_SMOKE=1`                | all          | Smoke protocol: JSON report + exit code (see above)                          |
-| `LOUNGE_REMOTE_DEBUGGING=1`     | all          | Expose the CDP port on the default (9222); interception dormant for the session |
+| `LOUNGE_REMOTE_DEBUGGING=0`     | all          | Dev builds expose CDP 9222 by default; this opts out. `=1` opts a packaged build in |
 | `LOUNGE_REMOTE_DEBUGGING_PORT`  | all          | Expose the CDP port on an explicit port; wins over the enable switch         |
 | `LOUNGE_USER_DATA=<dir>`        | unpackaged   | Redirect the user-data directory — isolation for agent runs                  |
 | `LOUNGE_SETTINGS=1`             | all          | Open the in-page settings dialog at startup                                  |

@@ -123,6 +123,10 @@ export const planLaunch = (options: PlanLaunchOptions): LaunchPlan => {
  * The latter is non-negotiable. This shell exports ELECTRON_RUN_AS_NODE=1,
  * which makes Electron behave as plain Node: the app never opens a window and
  * immediately falls over on its Electron imports.
+ *
+ * LOUNGE_REMOTE_DEBUGGING=0 closes the dev build's default CDP port: a
+ * recording session needs no debugging client, and an open 9222 would collide
+ * with a concurrently running dev instance.
  */
 export const buildChildEnv = (
   baseEnv: NodeJS.ProcessEnv,
@@ -135,6 +139,7 @@ export const buildChildEnv = (
     }
   }
   env.LOUNGE_RECORD_FIXTURES = path.resolve(outDir);
+  env.LOUNGE_REMOTE_DEBUGGING = "0";
   return env;
 };
 
