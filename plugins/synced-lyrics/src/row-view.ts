@@ -53,6 +53,11 @@ export interface LyricsPayload {
    * is what moves an already-installed layer between the two.
    */
   readonly mode: LyricsPayloadMode;
+  /**
+   * The configured default source (`auto`, `synced` or `youtube`), which the
+   * layer starts a track on unless the listener overrides it in the picker.
+   */
+  readonly provider: "auto" | "synced" | "youtube";
   /** The one line of explanation under the list ("No lyrics", "Already in en"). */
   readonly status: string;
   readonly track: {

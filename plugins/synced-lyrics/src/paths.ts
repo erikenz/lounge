@@ -16,19 +16,24 @@ export const TARGET_LANG_PATH = "targetLang";
 export const DEFAULT_TARGET_LANG = "en";
 
 /**
- * Which lyrics provider the component asks when a track starts.
+ * Which lyrics source the in-page layer starts a track on.
  *
- * LRCLIB is the only one, and the field exists because it is the seam a second
- * provider plugs into: the component reads it, the schema validates it, and the
- * settings UI renders it as a select rather than free text.
+ * `auto` keeps the old behavior — the synced view when a timed set exists,
+ * YouTube's own shelf otherwise. `synced` and `youtube` pin the layer to one
+ * source, and the picker inside the lyrics tab can override the choice per
+ * track (see `./layer-runtime`); the config value is the default it offers.
+ *
+ * The component always fetches timed lyrics from LRCLIB either way (one small
+ * request per track, cached), so a per-song switch to the synced view is
+ * instant even when this default is `youtube`.
  */
 export const PROVIDER_PATH = "provider";
 
-/** The provider ids {@link PROVIDER_PATH} accepts. */
-export const PROVIDERS = ["lrclib"] as const;
+/** The provider values {@link PROVIDER_PATH} accepts. */
+export const PROVIDERS = ["auto", "synced", "youtube"] as const;
 
-/** Default provider: the only one, so the default and the value are one thing. */
-export const DEFAULT_PROVIDER = "lrclib";
+/** Default provider: the automatic choice, as the layer has always made it. */
+export const DEFAULT_PROVIDER = "auto";
 
 /**
  * Languages the user already understands, as lowercase two-letter codes.

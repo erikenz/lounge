@@ -1,24 +1,16 @@
 /**
- * The two things a picker pill can do, as serialisable functions.
+ * What the picker's pop-out button does, as a serialisable function.
  *
- * They live here rather than inside `./layer-runtime` because that module's
+ * It lives here rather than inside `./layer-runtime` because that module's
  * installer is shipped to the page with `Function.prototype.toString` and must
  * not reference module scope — and because a helper that captures nothing is
  * exactly what the plugin's lint policy wants at module scope. `./page` injects
- * both into the layer the same way it injects the row painter.
+ * it into the layer the same way it injects the row painter.
  *
- * That serialisation is the constraint on this module: every function below is
+ * That serialisation is the constraint on this module: the function below is
  * self-contained (no imports, no module-scope values, no closures) and types are
  * erased before it reaches a page.
  */
-
-/** Marks one picker pill as the selected source, or not. */
-export const paintPickerPill = (button: HTMLElement, active: boolean): void => {
-  button.className = active
-    ? "lounge-lyrics-pick active"
-    : "lounge-lyrics-pick";
-  button.setAttribute("aria-pressed", active ? "true" : "false");
-};
 
 /**
  * Asks the app for the floating window, from inside the music page.

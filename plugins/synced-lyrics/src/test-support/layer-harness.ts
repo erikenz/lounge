@@ -70,6 +70,8 @@ export interface FakeNode {
   readonly style: FakeStyle;
   readonly tagName: string;
   textContent: string;
+  /** The live value of a form control, as a native `<select>` exposes it. */
+  value: string;
   readonly append: (child: FakeNode) => void;
   readonly remove: () => void;
   readonly replaceChildren: () => void;
@@ -194,6 +196,7 @@ const createNode = (
     },
     tagName,
     textContent: "",
+    value: "",
   };
 
   // `className` and `classList` are two views of one set, the way they are in

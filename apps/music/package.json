@@ -36,6 +36,7 @@
     "@lounge/plugin-vim-mode": "workspace:*",
     "@lounge/plugin-volume-step": "workspace:*",
     "@lounge/store": "workspace:*",
+    "@lounge/ui": "workspace:*",
     "dbus-next": "0.10.2",
     "electron-updater": "6.8.11"
   },

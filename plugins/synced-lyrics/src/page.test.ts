@@ -48,6 +48,7 @@ const payload: LyricsPayload = {
     rows: [{ startTimeMs: 0, text: "one", translation: null }],
   },
   mode: "page",
+  provider: "auto",
   status: "",
   track: { author: "Artist", title: "Song" },
 };
@@ -156,7 +157,7 @@ const createHarness = (
 };
 
 /** Lets a queued translation request settle. */
-const settle = (): Promise<void> => sleep(0);
+const settle = async (): Promise<void> => await sleep(0);
 
 describe("renderLyricsPageScript", () => {
   it("is one self-contained program a page can parse", () => {

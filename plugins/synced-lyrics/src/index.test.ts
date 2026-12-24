@@ -73,8 +73,12 @@ describe("synced-lyrics definition", () => {
       },
       {
         key: "provider",
-        label: "Lyrics provider",
-        options: [{ label: "LRCLIB (lrclib.net)", value: "lrclib" }],
+        label: "Default lyrics provider",
+        options: [
+          { label: "Auto (timed when available)", value: "auto" },
+          { label: "Synced (LRCLIB)", value: "synced" },
+          { label: "YouTube (page)", value: "youtube" },
+        ],
         type: "select",
       },
       {
@@ -86,6 +90,7 @@ describe("synced-lyrics definition", () => {
         key: "targetLang",
         label: "Translation target language",
         options: TARGET_LANGUAGE_OPTIONS,
+        searchable: true,
         type: "select",
       },
       {

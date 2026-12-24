@@ -46,6 +46,16 @@ import type {
   UpdateState,
 } from "@lounge/ipc";
 import type { JsonValue } from "@lounge/store";
+import {
+  createMultiSearchSelect,
+  createSearchSelect,
+  LOUNGE_UI_STYLES,
+} from "@lounge/ui";
+import type {
+  LoungeMultiSearchSelectHandle,
+  LoungeSearchSelectHandle,
+  UiComboboxElement,
+} from "@lounge/ui";
 
 import {
   effectiveFieldValue,
@@ -67,13 +77,14 @@ const Z_INDEX = 2_147_483_647;
 const DEBOUNCE_MS = 250;
 
 /**
- * Visible rows of a multi-select listbox.
+ * The search prompts the two combobox shapes open with.
  *
- * The option lists are long (the languages plugin offers 150+ choices), so the
- * control renders as a scrolling listbox: four rows keep the card compact while
- * showing that more choices exist below.
+ * A single-choice search shows what typing does; a multi-choice one shows that
+ * each match is one more chip. The lists behind them are long (the languages
+ * plugin offers 150+ choices), which is why they are searchable at all.
  */
-const MULTI_SELECT_VISIBLE_ROWS = 4;
+const SEARCH_SELECT_PLACEHOLDER = "Type to search…";
+const SEARCH_MULTI_PLACEHOLDER = "Type to add…";
 
 /**
  * Panel styles, applied inside the shadow root.
@@ -313,6 +324,8 @@ const STYLES = `
   .close:focus-visible {
     color: #e7e7ea;
   }
+
+  ${LOUNGE_UI_STYLES}
 `;
 
 interface DialogParts {
@@ -327,22 +340,35 @@ interface DialogParts {
 }
 
 /**
- * A rendered field control: the five field types map onto three shapes. The two
- * select shapes share the element type but not the value model — a multi-select
- * reads its chosen set from the options' `selected` flags, never `value`, so it
- * keeps the option elements it built beside the control.
+ * A rendered field control: the five field types map onto four shapes.
+ *
+ * `focus` is where the control's focus lives — the element a rebuild restores
+ * focus to, and the one the field's `<label>` points at. It is the control
+ * itself for the native shapes and the search input inside the `ui-combobox`
+ * for the two combobox shapes.
  */
 type FieldControl =
-  | { readonly element: HTMLInputElement; readonly kind: "input" }
-  | { readonly element: HTMLSelectElement; readonly kind: "select" }
+  | {
+      readonly element: HTMLInputElement;
+      readonly focus: HTMLInputElement;
+      readonly kind: "input";
+    }
   | {
       readonly element: HTMLSelectElement;
-      readonly kind: "multi-select";
-      /** The option elements the control created, with the values they carry. */
-      readonly options: readonly {
-        readonly element: HTMLOptionElement;
-        readonly value: string;
-      }[];
+      readonly focus: HTMLSelectElement;
+      readonly kind: "select";
+    }
+  | {
+      readonly element: UiComboboxElement;
+      readonly focus: HTMLInputElement;
+      readonly kind: "search-select";
+      readonly select: LoungeSearchSelectHandle;
+    }
+  | {
+      readonly element: UiComboboxElement;
+      readonly focus: HTMLInputElement;
+      readonly kind: "multi-search-select";
+      readonly select: LoungeMultiSearchSelectHandle;
     };
 
 export interface SettingsDialogOptions {
@@ -583,13 +609,65 @@ export const startSettingsDialog = (
    * own debounced write carries the value they just sent, and replacing the field
    * mid-keystroke would stomp the rest of what they are typing.
    */
+  /**
+   * Whether the user's focus is inside this control.
+   *
+   * For the native shapes the control is one element, so the focused element is
+   * the control; for a combobox it can also be the search input inside it, so
+   * both are compared. A chip's remove button inside a multi control is not
+   * checked: a rebuild there only re-applies the value, which the element
+   * accepts without an event, so nothing the user did is lost.
+   */
+  const holdsFocus = (control: FieldControl): boolean => {
+    const active = activeElement();
+    return (
+      active !== null &&
+      (active === control.element || active === control.focus)
+    );
+  };
+
+  /**
+   * Writes a stored-or-default value into one of the three select shapes.
+   *
+   * Single-choice controls (native or combobox) fall back to the first offered
+   * option when the stored value is one the descriptor no longer offers, so the
+   * control never hides a config the plugin still holds. The multi control has
+   * no such fallback on purpose: an unknown stored code simply is not picked,
+   * and clearing is a real config write the next change sends.
+   */
+  const prefillSelect = (
+    control: Extract<
+      FieldControl,
+      { kind: "select" | "search-select" | "multi-search-select" }
+    >,
+    field: Extract<SettingsField, { type: "select" | "multi-select" }>,
+    value: JsonValue
+  ): void => {
+    if (control.kind === "multi-search-select") {
+      if (field.type !== "multi-select") {
+        return;
+      }
+      control.select.setValue(asStrings(value) ?? []);
+      return;
+    }
+    if (field.type !== "select") {
+      return;
+    }
+    const chosen = asString(value);
+    const match = field.options.find((option) => option.value === chosen);
+    if (control.kind === "search-select") {
+      control.select.setValue(match?.value ?? field.options[0]?.value ?? null);
+      return;
+    }
+    control.element.value = match?.value ?? field.options[0]?.value ?? "";
+  };
+
   const prefill = (
     control: FieldControl,
     entry: PluginStateEntry,
     field: SettingsField
   ): void => {
-    const { element } = control;
-    if (element === activeElement()) {
+    if (holdsFocus(control)) {
       return;
     }
 
@@ -598,30 +676,13 @@ export const startSettingsDialog = (
       return;
     }
 
-    if (control.kind === "select") {
-      const { element: select } = control;
-      if (field.type !== "select") {
-        return;
-      }
-      // A stored value the descriptor no longer offers falls back to its first
-      // option rather than to the placeholder, so the control never hides a
-      // config the plugin still holds.
-      const chosen = asString(value);
-      const match = field.options.find((option) => option.value === chosen);
-      select.value = match?.value ?? field.options[0]?.value ?? "";
-      return;
-    }
-
-    if (control.kind === "multi-select") {
-      if (field.type !== "multi-select") {
-        return;
-      }
-      // No fallback exists here on purpose: a stored value the descriptor no
-      // longer offers simply is not selected, and clearing it is a real
-      // config write the next change sends.
-      const chosen = new Set(asStrings(value));
-      for (const option of control.options) {
-        option.element.selected = chosen.has(option.value);
+    if (
+      control.kind === "select" ||
+      control.kind === "search-select" ||
+      control.kind === "multi-search-select"
+    ) {
+      if (field.type === "select" || field.type === "multi-select") {
+        prefillSelect(control, field, value);
       }
       return;
     }
@@ -677,7 +738,7 @@ export const startSettingsDialog = (
         }
       });
     });
-    return { element: input, kind: "input" };
+    return { element: input, focus: input, kind: "input" };
   };
 
   const textInput = (
@@ -695,7 +756,7 @@ export const startSettingsDialog = (
         sendConfig(entry.id, field.key, input.value);
       });
     });
-    return { element: input, kind: "input" };
+    return { element: input, focus: input, kind: "input" };
   };
 
   const checkboxInput = (
@@ -711,7 +772,7 @@ export const startSettingsDialog = (
     input.addEventListener("change", () => {
       sendConfig(entry.id, field.key, input.checked);
     });
-    return { element: input, kind: "input" };
+    return { element: input, focus: input, kind: "input" };
   };
 
   const selectInput = (
@@ -747,48 +808,80 @@ export const startSettingsDialog = (
         sendConfig(entry.id, field.key, select.value);
       }
     });
-    return { element: select, kind: "select" };
+    return { element: select, focus: select, kind: "select" };
   };
 
-  const multiSelectInput = (
+  /** The descriptor's single-choice select variant, as the callers narrow it. */
+  type SelectField = Extract<SettingsField, { type: "select" }>;
+  /** The descriptor's many-choice select variant, likewise. */
+  type MultiSelectField = Extract<SettingsField, { type: "multi-select" }>;
+
+  /**
+   * A single-choice select rendered as a searchable combobox.
+   *
+   * For descriptors that ask for it (`searchable: true`) — the translation
+   * target's 249 choices are unfindable in a closed dropdown. The control
+   * writes through `@lounge/ui`'s handle: `valuechange` carries the user's
+   * pick, and the value written by `prefill` fires no event, so a rebuild
+   * cannot echo into a config write.
+   */
+  const searchSelectInput = (
     entry: PluginStateEntry,
-    field: SettingsField
+    field: SelectField
   ): FieldControl => {
-    const select = markFocus(
-      document.createElement("select"),
-      entry.id,
-      field.key
-    );
-    select.multiple = true;
-    // A listbox of four visible rows: the option list is long (the languages
-    // plugin offers 150+), and a closed dropdown would hide every choice but
-    // the picked ones.
-    select.size = MULTI_SELECT_VISIBLE_ROWS;
-
-    const choices =
-      field.type === "multi-select"
-        ? field.options.map((option) => {
-            const element = document.createElement("option");
-            element.value = option.value;
-            element.textContent = option.label;
-            select.append(element);
-            return { element, value: option.value };
-          })
-        : [];
-
-    select.addEventListener("change", () => {
-      // The chosen set is read off the options, never off `select.value` (that
-      // is only the first selected value). An empty selection is still sent:
-      // clearing every choice is a real config write, not a no-op.
-      sendConfig(
-        entry.id,
-        field.key,
-        choices
-          .filter((choice) => choice.element.selected)
-          .map((choice) => choice.value)
-      );
+    const select = createSearchSelect(document, {
+      ariaLabel: field.label,
+      placeholder: SEARCH_SELECT_PLACEHOLDER,
     });
-    return { element: select, kind: "multi-select", options: choices };
+    markFocus(select.root, entry.id, field.key);
+    const input = markFocus(select.input, entry.id, field.key);
+    select.setOptions(field.options);
+
+    select.onValue((value) => {
+      // A cleared box keeps the stored value: the field has no meaningful
+      // empty state, and a null pick is the user reopening the list, not
+      // unsetting the config.
+      if (value !== null) {
+        sendConfig(entry.id, field.key, value);
+      }
+    });
+    return {
+      element: select.root,
+      focus: input,
+      kind: "search-select",
+      select,
+    };
+  };
+
+  /**
+   * A many-choice select rendered as a searchable, chip-based combobox.
+   *
+   * Replaces the old native listbox: chips show the picked languages, typing
+   * filters the rest, Backspace in an empty input removes the last chip. The
+   * event's array is sent as-is — an empty one included, because clearing
+   * every choice is a real config write, not a no-op.
+   */
+  const multiSearchSelectInput = (
+    entry: PluginStateEntry,
+    field: MultiSelectField
+  ): FieldControl => {
+    const select = createMultiSearchSelect(document, {
+      ariaLabel: field.label,
+      placeholder: SEARCH_MULTI_PLACEHOLDER,
+    });
+    markFocus(select.root, entry.id, field.key);
+    const input = markFocus(select.input, entry.id, field.key);
+    select.setOptions(field.options);
+
+    select.onValue((value) => {
+      sendConfig(entry.id, field.key, [...value]);
+    });
+    return {
+      element: select.root,
+      focus: input,
+      kind: "multi-search-select",
+      select,
+    };
   };
 
   const createControl = (
@@ -800,10 +893,12 @@ export const startSettingsDialog = (
         return checkboxInput(entry, field);
       }
       case "select": {
-        return selectInput(entry, field);
+        return field.searchable === true
+          ? searchSelectInput(entry, field)
+          : selectInput(entry, field);
       }
       case "multi-select": {
-        return multiSelectInput(entry, field);
+        return multiSearchSelectInput(entry, field);
       }
       case "string": {
         return textInput(entry, field);
@@ -849,9 +944,12 @@ export const startSettingsDialog = (
     label.textContent = field.label;
     const id = focusId(entry.id, field.key);
     const control = controlFor(entry, field);
-    control.element.id = id;
+    // The id and the label go on the focus element — the control itself for the
+    // native shapes, the search input inside a `ui-combobox` for the others —
+    // so clicking the label lands where the user types.
+    control.focus.id = id;
     label.htmlFor = id;
-    focusables.set(id, control.element);
+    focusables.set(id, control.focus);
 
     row.append(label, control.element);
     return row;

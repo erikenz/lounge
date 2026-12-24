@@ -15,3 +15,7 @@ The five canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent
 ### Domain docs
 
 Single-context: domain terms live in a root `GLOSSARY.md` (created lazily), and architecture decisions live in GitHub issues and pull requests — no ADR files in the repo. See `docs/agents/domain.md`.
+
+### Design system
+
+UI is built on UI SDK (`@ui-sdk/core` + `@ui-sdk/web`) through the `packages/ui` (`@lounge/ui`) package. Before using ui-sdk, read `node_modules/@ui-sdk/web/docs/llms.txt`; to build a new component, search `node_modules/@ui-sdk/core/docs/core.md` by heading and read rendering next to it. See `docs/agents/design-system.md`.

@@ -71,7 +71,7 @@ export const LYRICS_LAYER_INSTALLED = "__loungeLyricsInstalled";
 export const LYRICS_LAYER_TEARDOWN = "__loungeLyricsTeardown";
 export const LYRICS_LAYER_DATA = "__loungeLyricsData";
 
-/** The two lyric sources the picker offers. */
+/** The two lyric sources the layer can draw, after the default is resolved. */
 export type LyricsProvider = "synced" | "youtube";
 
 /** The pure functions the layer needs, injected by `./page`. */
@@ -85,7 +85,6 @@ export interface LayerHooks {
     original: string,
     translation: string | null
   ) => void;
-  readonly paintPickerPill: (button: HTMLElement, active: boolean) => void;
   readonly requestPopout: () => void;
 }
 
@@ -136,12 +135,14 @@ export const installLyricsLayer = (
     "user-select:none}",
     "#lounge-lyrics .lounge-lyrics-picker{display:flex;align-items:center;",
     "gap:6px;flex:0 0 auto;padding:8px 0}",
-    "#lounge-lyrics .lounge-lyrics-pick{appearance:none;cursor:pointer;",
+    "#lounge-lyrics .lounge-lyrics-provider{appearance:none;cursor:pointer;",
     "border:1px solid rgba(255,255,255,.18);border-radius:999px;",
     "background:rgba(255,255,255,.06);color:inherit;font:inherit;",
-    "font-size:11px;padding:3px 10px}",
-    "#lounge-lyrics .lounge-lyrics-pick.active{background:#f2f2f5;",
-    "border-color:#f2f2f5;color:#0b0b0f;font-weight:600}",
+    "font-size:11px;padding:3px 8px;max-width:180px}",
+    "#lounge-lyrics .lounge-lyrics-provider:focus-visible{",
+    "border-color:#f2f2f5;outline:none}",
+    "#lounge-lyrics .lounge-lyrics-provider option{background:#17171d;",
+    "color:#f2f2f5}",
     "#lounge-lyrics .lounge-lyrics-popout{appearance:none;cursor:pointer;",
     "margin-left:auto;padding:5px 10px;border:0;border-radius:8px;",
     "background:transparent;color:#8a8a99;font:inherit;font-size:17px}",
@@ -240,21 +241,30 @@ export const installLyricsLayer = (
 
     const picker = document.createElement("div");
     picker.className = "lounge-lyrics-picker";
-    const syncedButton = document.createElement("button");
-    syncedButton.className = "lounge-lyrics-pick";
-    syncedButton.textContent = "Synced";
-    syncedButton.setAttribute("type", "button");
-    const youtubeButton = document.createElement("button");
-    youtubeButton.className = "lounge-lyrics-pick";
-    youtubeButton.textContent = "YouTube";
-    youtubeButton.setAttribute("type", "button");
+    const providerSelect = document.createElement("select");
+    providerSelect.className = "lounge-lyrics-provider";
+    providerSelect.setAttribute("aria-label", "Lyrics source");
+    providerSelect.setAttribute("title", "Which lyrics this track shows");
+    // `auto` first: the select's rest value is the configured default, and the
+    // label says so — the setting this overrides is called "Default lyrics
+    // provider".
+    const PICKER_OPTIONS = [
+      ["auto", "Default"],
+      ["synced", "Synced (LRCLIB)"],
+      ["youtube", "YouTube (page)"],
+    ] as const;
+    for (const [value, label] of PICKER_OPTIONS) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      providerSelect.append(option);
+    }
     const popoutButton = document.createElement("button");
     popoutButton.className = "lounge-lyrics-popout";
     popoutButton.textContent = "⧉";
     popoutButton.setAttribute("type", "button");
     popoutButton.setAttribute("title", "Pop the lyrics out into a window");
-    picker.append(syncedButton);
-    picker.append(youtubeButton);
+    picker.append(providerSelect);
     picker.append(popoutButton);
 
     const body = document.createElement("div");
@@ -332,8 +342,16 @@ export const installLyricsLayer = (
       if (picked !== null) {
         return picked;
       }
-      // Timed lyrics are the whole point of the plugin; a static set is
+      // The configured default pins one source; `auto` keeps the old rule —
+      // timed lyrics are the whole point of the plugin, and a static set is
       // something YouTube already shows perfectly well.
+      const { provider } = handle.payload;
+      if (provider === "youtube") {
+        return "youtube";
+      }
+      if (provider === "synced") {
+        return "synced";
+      }
       return timed ? "synced" : "youtube";
     };
 
@@ -364,11 +382,9 @@ export const installLyricsLayer = (
       }
     };
 
-    /** Paints the two pill buttons from the current provider. */
+    /** Restates the select's shown value: the override, or `auto`. */
     const applyPicker = (): void => {
-      const current = providerOf();
-      handle.hooks.paintPickerPill(syncedButton, current === "synced");
-      handle.hooks.paintPickerPill(youtubeButton, current === "youtube");
+      providerSelect.value = picked ?? "auto";
     };
 
     /**
@@ -521,13 +537,11 @@ export const installLyricsLayer = (
       showActive(handle.hooks.computeActiveLineIndex(startTimesMs, timeMs));
     };
 
-    syncedButton.addEventListener("click", () => {
-      picked = "synced";
-      applyPicker();
-      applyStyles();
-    });
-    youtubeButton.addEventListener("click", () => {
-      picked = "youtube";
+    providerSelect.addEventListener("change", () => {
+      // `auto` clears the override, so the payload's configured default takes
+      // over again; any other value pins the source for this track.
+      const { value } = providerSelect;
+      picked = value === "synced" || value === "youtube" ? value : null;
       applyPicker();
       applyStyles();
     });

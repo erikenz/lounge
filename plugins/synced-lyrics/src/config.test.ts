@@ -16,17 +16,17 @@ describe("configSchema", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "en",
       translate: false,
     });
   });
 
-  it("accepts the one provider, a language tag, a size and a boolean", () => {
+  it("accepts a provider value, a language tag, a size and a boolean", () => {
     const parsed = configSchema.safeParse({
       fontSize: 20,
       knownLanguages: ["en", "es"],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "pt-BR",
       translate: true,
     });
@@ -35,7 +35,7 @@ describe("configSchema", () => {
       display: "tab",
       fontSize: 20,
       knownLanguages: ["en", "es"],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "pt-BR",
       translate: true,
     });
@@ -65,9 +65,28 @@ describe("configSchema", () => {
     ).toBe(true);
   });
 
-  it("rejects a provider id there is no implementation for", () => {
-    for (const provider of ["lyricsgenius", "LRCLIB", "", null, 1]) {
+  it("rejects a provider value there is no implementation for", () => {
+    for (const provider of ["lyricsgenius", "", null, 1]) {
       expect(configSchema.safeParse({ provider }).success).toBe(false);
+    }
+  });
+
+  it('migrates the stored "lrclib" value to the automatic default', () => {
+    // v0.10.1 stored the fetch provider; the setting now holds the default
+    // source the lyrics tab starts on, and the old value meant the same
+    // automatic choice the new default describes.
+    expect(readConfig({ get: () => "lrclib" }).provider).toBe("auto");
+  });
+
+  it('migrates the stored "lrclib" value at the schema, so a stored file validates', () => {
+    // ctx.set re-parses the WHOLE stored document on every write: a config file
+    // still carrying the old value would fail every later write with it (found
+    // live — the dialog's first pick bounced off it). The schema migrates, so
+    // the stored document parses and the next write persists "auto".
+    const parsed = configSchema.safeParse({ provider: "lrclib" });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.provider).toBe("auto");
     }
   });
 
@@ -139,7 +158,7 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "en",
       translate: false,
     });
@@ -151,7 +170,7 @@ describe("readConfig", () => {
         readerWith({
           fontSize: 18,
           knownLanguages: ["es"],
-          provider: "lrclib",
+          provider: "auto",
           targetLang: "de",
           translate: true,
         })
@@ -160,7 +179,7 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 18,
       knownLanguages: ["es"],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "de",
       translate: true,
     });
@@ -171,7 +190,7 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: ["en", "es"],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "en",
       translate: false,
     });
@@ -192,7 +211,7 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "en",
       translate: true,
     });

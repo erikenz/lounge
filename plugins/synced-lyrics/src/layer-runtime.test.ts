@@ -36,11 +36,13 @@ const timedPayload = (
     row("three", 12_500),
   ],
   status = "",
-  mode: LyricsPayloadMode = "page"
+  mode: LyricsPayloadMode = "page",
+  provider: "auto" | "synced" | "youtube" = "auto"
 ): LyricsPayload => ({
   fontSize: 16,
   lyrics: { kind: "timed", rows },
   mode,
+  provider,
   status,
   track: { author: "Artist", title: "Song" },
 });
@@ -126,6 +128,7 @@ describe("in-page lyrics layer", () => {
           rows: [row("first", 0), row("", 0), row("third", 0)],
         },
         mode: "page",
+        provider: "auto",
         status: "",
         track: null,
       }),
@@ -144,6 +147,7 @@ describe("in-page lyrics layer", () => {
         fontSize: 16,
         lyrics: null,
         mode: "page",
+        provider: "auto",
         status: "No lyrics",
         track: { author: "Artist", title: "Song" },
       })
@@ -333,16 +337,24 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
       .pane()
       ?.children.find((child) => child.className === "shelf");
 
-    // The picker's second pill is YouTube.
-    page.click("lounge-lyrics-pick");
+    // The picker's select is the one control; choosing YouTube pins the
+    // source for this track. No pills remain, so the harness's pill click
+    // helper has nothing to find.
+    const picker = () =>
+      page
+        .pane()
+        ?.children.find(
+          (child) => child.className === "lounge-lyrics--tab lounge-lyrics"
+        )
+        ?.children.find((child) => child.className === "lounge-lyrics-picker");
+    const provider = picker()?.children.at(0);
+    expect(provider?.className).toBe("lounge-lyrics-provider");
+    if (provider === undefined) {
+      throw new Error("provider select not found");
+    }
+    provider.value = "youtube";
+    provider.fire("change");
     page.frame();
-    const pills = page
-      .pane()
-      ?.children.find(
-        (child) => child.className === "lounge-lyrics--tab lounge-lyrics"
-      )
-      ?.children.find((child) => child.className === "lounge-lyrics-picker");
-    pills?.children.at(1)?.fire("click");
 
     // Their shelf is visible again (our rule is gone), and our body stepped
     // aside so the tab shows their text.
@@ -350,12 +362,20 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     expect(page.rootClass()).toContain("--yt");
     expect(shelf?.parent).toBe(page.pane());
     expect(shelf?.getAttribute("page-type")).toBeNull();
+    expect(provider.value).toBe("youtube");
 
     // And back: Synced hides theirs again.
-    pills?.children.at(0)?.fire("click");
+    provider.value = "synced";
+    provider.fire("change");
     expect(page.styleText()).toContain(HIDE_RULE);
     expect(page.rootClass()).not.toContain("--yt");
     expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+
+    // Auto clears the override: the automatic choice (timed -> Synced) stands.
+    provider.value = "auto";
+    provider.fire("change");
+    expect(page.rootClass()).not.toContain("--yt");
+    expect(provider.value).toBe("auto");
   });
 
   it("defaults to YouTube's own text when the lyrics are not timed", () => {
@@ -364,6 +384,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
         fontSize: 16,
         lyrics: { kind: "static", rows: [row("first", 0)] },
         mode: "tab",
+        provider: "auto",
         status: "",
         track: { author: "Artist", title: "Song" },
       })
@@ -455,7 +476,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
       );
     const popout = picker?.children
       .find((child) => child.className === "lounge-lyrics-picker")
-      ?.children.at(2);
+      ?.children.at(1);
     popout?.fire("click");
 
     expect(invoke).toHaveBeenCalledWith("plugin-command", {

@@ -30,7 +30,6 @@ import { PluginKitError } from "@lounge/plugin-kit";
 
 import { createComponent } from "./component";
 import { configSchema, readConfig } from "./config";
-import type { SyncedLyricsConfig } from "./config";
 import { KNOWN_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS } from "./languages";
 import { createPageLyrics } from "./page";
 import { renderSyncedLyricsPanelHtml } from "./panel";
@@ -72,9 +71,16 @@ const settings: SettingsDescriptor = {
       type: "select",
     },
     {
+      // The default the lyrics tab's own picker starts a track on; the picker
+      // can override it per song, which is the point: a provider that fails on
+      // one track should not cost a trip into settings.
       key: PROVIDER_PATH,
-      label: "Lyrics provider",
-      options: [{ label: "LRCLIB (lrclib.net)", value: "lrclib" }],
+      label: "Default lyrics provider",
+      options: [
+        { label: "Auto (timed when available)", value: "auto" },
+        { label: "Synced (LRCLIB)", value: "synced" },
+        { label: "YouTube (page)", value: "youtube" },
+      ],
       type: "select",
     },
     {
@@ -84,12 +90,14 @@ const settings: SettingsDescriptor = {
     },
     {
       // The one choice a typo could silently break (a rejected write is only a
-      // status line), so it is a select over Google Translate's own language
-      // table instead of free text. The schema regex stays as the backstop for
-      // hand-edited configs (`./config`).
+      // status line), and one of 249 options, so it renders as a searchable
+      // combobox (the dialog's `searchable` flag) over Google Translate's own
+      // language table instead of free text. The schema regex stays as the
+      // backstop for hand-edited configs (`./config`).
       key: TARGET_LANG_PATH,
       label: "Translation target language",
       options: TARGET_LANGUAGE_OPTIONS,
+      searchable: true,
       type: "select",
     },
     {
@@ -207,7 +215,12 @@ const panelFor = (ctx: PluginContext): PanelController => {
           handle = undefined;
         }
         if (!disposed) {
-          (onClosed ?? (() => returnToTab(target)))();
+          (
+            onClosed ??
+            (() => {
+              returnToTab(target);
+            })
+          )();
         }
       });
     },
@@ -225,11 +238,14 @@ const panelFor = (ctx: PluginContext): PanelController => {
  * (and only writes the store), the page renderer owns the layer (and only reads
  * the store).
  *
- * `display` is followed through `ctx.onConfigChange` — the plugin-scoped slice
- * of the kit's config store — so a write from anywhere (the settings select,
- * the picker's pop-out button `⧉`, which asks for `display=window` from the
- * page through the same `ctx.set`) takes effect on the spot, with no polling
- * timer running between changes.
+ * Every field the layer reads is followed through `ctx.onConfigChange` — the
+ * plugin-scoped slice of the kit's config store — so a write from anywhere (the
+ * settings dialog, the picker's pop-out button `⧉`, which asks for
+ * `display=window` from the page through the same `ctx.set`) takes effect on
+ * the spot, with no polling timer running between changes. The page layer is
+ * recreated on a change rather than updated in place: it reads its config once
+ * at install, and the recreation is cheap — the layer installer is idempotent
+ * and re-applies to the node already on screen.
  *
  * Closing the floating window is the one transition that is not a poll: the
  * window's own `closed` event returns `display` to the tab, so the lyrics come
@@ -239,15 +255,9 @@ const panelFor = (ctx: PluginContext): PanelController => {
 const component = (ctx: PluginContext): PluginDisposer | undefined => {
   const disposeFetch = createComponent()(ctx);
   const panel = panelFor(ctx);
-  let { display } = readConfig(ctx);
+  let config = readConfig(ctx);
   let disposePage =
-    display === "window" ? undefined : createPageLyricsLayer(ctx);
-
-  /** The in-pane layer takes over again; the panel is already gone. */
-  const showPage = (): void => {
-    panel.close();
-    disposePage ??= createPageLyricsLayer(ctx);
-  };
+    config.display === "window" ? undefined : createPageLyricsLayer(ctx);
 
   /**
    * The user dismissed the floating window.
@@ -261,36 +271,64 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
       return;
     }
     returnToTab(ctx);
-    ({ display } = readConfig(ctx));
-    if (display !== "window") {
-      showPage();
+    config = readConfig(ctx);
+    if (config.display !== "window") {
+      disposePage ??= createPageLyricsLayer(ctx);
     }
-  };
-
-  const moveTo = (next: SyncedLyricsConfig["display"]): void => {
-    display = next;
-    if (next === "window") {
-      // The layer becomes the seam's remembered script, so it is torn down
-      // before the panel opens rather than left behind under the window.
-      disposePage?.();
-      disposePage = undefined;
-      panel.ensure(ctx, onPanelClosed);
-      return;
-    }
-    showPage();
   };
 
   let disposed = false;
-  const unsubscribeDisplay = ctx.onConfigChange(() => {
-    const next = readConfig(ctx).display;
-    if (next !== display) {
-      moveTo(next);
+  const unsubscribeConfig = ctx.onConfigChange(() => {
+    const next = readConfig(ctx);
+    if (
+      next.display === config.display &&
+      next.fontSize === config.fontSize &&
+      next.provider === config.provider &&
+      next.targetLang === config.targetLang &&
+      next.translate === config.translate &&
+      isSameList(next.knownLanguages, config.knownLanguages)
+    ) {
+      return;
+    }
+    const wasWindow = config.display === "window";
+    config = next;
+    const isWindow = next.display === "window";
+
+    if (isWindow !== wasWindow) {
+      if (isWindow) {
+        // The layer becomes the seam's remembered script, so it is torn down
+        // before the panel opens rather than left behind under the window.
+        disposePage?.();
+        disposePage = undefined;
+        panel.ensure(ctx, onPanelClosed);
+      } else if (wasWindow) {
+        // Leaving the window: the layer was torn down on the way in, and the
+        // panel-closed callback may already have rebuilt it (the notification
+        // ordering decides), so the guard — not a fresh assignment — keeps
+        // the count at one.
+        panel.close();
+        disposePage ??= createPageLyricsLayer(ctx);
+      } else {
+        // Tab <-> page: the same layer instance froze the old mode at install,
+        // so it is rebuilt rather than re-applied.
+        disposePage?.();
+        disposePage = createPageLyricsLayer(ctx);
+      }
+      return;
+    }
+
+    // Same surface, different content: a fresh layer instance reads the new
+    // config (translations, languages, size, default provider) and re-applies
+    // onto the node the old one left on screen.
+    if (!isWindow) {
+      disposePage?.();
+      disposePage = createPageLyricsLayer(ctx);
     }
   });
 
   return () => {
     disposed = true;
-    unsubscribeDisplay();
+    unsubscribeConfig();
     disposePage?.();
     // Before the runtime closes the window: the close that follows must not
     // write config for a plugin that is being torn down.
@@ -301,6 +339,10 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
     }
   };
 };
+
+/** Whether two known-language lists hold the same codes, order included. */
+const isSameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((code, index) => code === b[index]);
 
 /**
  * The overlay panel, opened only for `display=window`.

@@ -24,7 +24,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { startSettingsDialog } from "./settings-dialog";
 import type { SettingsDialogOptions } from "./settings-dialog";
 
-type Listener = (event: { key?: string; type: string }) => void;
+type Listener = (event: {
+  detail?: unknown;
+  key?: string;
+  type: string;
+}) => void;
 
 /** Minimal element stand-in: only the DOM surface the dialog actually uses. */
 class FakeElement {
@@ -37,6 +41,8 @@ class FakeElement {
   checked = false;
   selected = false;
   value = "";
+  /** The choices a `ui-combobox` renders from its `items` property. */
+  items?: unknown;
   type = "";
   min = "";
   max = "";
@@ -116,7 +122,7 @@ class FakeElement {
     );
   }
 
-  dispatch(type: string, event: { key?: string } = {}): void {
+  dispatch(type: string, event: { detail?: unknown; key?: string } = {}): void {
     for (const listener of this.listeners.get(type) ?? []) {
       listener({ ...event, type });
     }
@@ -253,6 +259,19 @@ const fieldControl = (doc: FakeDocument, id: string): FakeElement => {
     throw new Error(`no control with id "${id}"`);
   }
   return found;
+};
+
+/** The `ui-combobox` a searchable control is built on, via its search input. */
+const comboboxRoot = (doc: FakeDocument, id: string): FakeElement => {
+  const input = fieldControl(doc, id);
+  let node = input.parent;
+  while (node !== undefined && node.tagName !== "ui-combobox") {
+    node = node.parent;
+  }
+  if (node === undefined) {
+    throw new Error(`no combobox root for "${id}"`);
+  }
+  return node;
 };
 
 const plugin = (
@@ -661,7 +680,7 @@ describe("startSettingsDialog", () => {
     });
   });
 
-  it("renders a multi-select as a listbox that sends the picked set", () => {
+  it("renders a multi-select as a searchable combobox that sends the picked set", () => {
     const harness = createHarness();
     harness.open();
     harness.pushPluginState({
@@ -689,42 +708,34 @@ describe("startSettingsDialog", () => {
       ],
     });
 
-    const box = fieldControl(harness.document, "synced-lyrics::knownLanguages");
-    // No placeholder: an unset multi-select is simply nothing selected, unlike
-    // a single select whose empty choice must not write.
-    const options = box.children.filter((child) => child.tagName === "option");
-    expect(options).toHaveLength(3);
-    expect(options.find((option) => option.value === "es")?.selected).toBe(
-      true
-    );
-    expect(options.find((option) => option.value === "de")?.selected).toBe(
-      true
-    );
-    expect(options.find((option) => option.value === "en")?.selected).toBe(
-      false
-    );
+    const box = comboboxRoot(harness.document, "synced-lyrics::knownLanguages");
 
-    // Pick one more: the whole chosen set goes out as the stored array, in
-    // option order — a native listbox reports selections that way, and the
-    // plugin's schema owns any ordering beyond it.
-    const en = options.find((option) => option.value === "en");
-    if (en === undefined) {
-      throw new Error("no en option");
-    }
-    en.selected = true;
-    box.dispatch("change");
+    // Every choice is offered, as data the element renders into its list.
+    // SAFETY: the fake element stores what the factory assigned; the shape is
+    // this test's own input reflected back.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const options = box.items as { label: string; value: string }[] | undefined;
+    expect(options?.map((option) => option.value)).toStrictEqual([
+      "en",
+      "es",
+      "de",
+    ]);
+    // The stored set is what the element holds: two chips, "en" not picked.
+    expect(box.value).toStrictEqual(["es", "de"]);
+
+    // Pick one more: the event's array goes out as the stored array, in pick
+    // order — the element reports the user's sequence, and the plugin's schema
+    // owns any ordering beyond it.
+    box.dispatch("valuechange", { detail: { value: ["es", "de", "en"] } });
     expect(harness.handlers.settings).toContainEqual({
       action: "set-config",
       path: "knownLanguages",
       pluginId: "synced-lyrics",
-      value: ["en", "es", "de"],
+      value: ["es", "de", "en"],
     });
 
     // Clear everything: still a write, not a skipped send.
-    for (const option of options) {
-      option.selected = false;
-    }
-    box.dispatch("change");
+    box.dispatch("valuechange", { detail: { value: [] } });
     expect(harness.handlers.settings).toContainEqual({
       action: "set-config",
       path: "knownLanguages",
@@ -733,7 +744,98 @@ describe("startSettingsDialog", () => {
     });
   });
 
-  it("prefills a multi-select from the schema default and reuses the control", () => {
+  it("renders a searchable select as a combobox that sends the picked value", () => {
+    const harness = createHarness();
+    harness.open();
+    harness.pushPluginState({
+      plugins: [
+        plugin({
+          enabled: true,
+          id: "synced-lyrics",
+          name: "Synced lyrics",
+          settings: {
+            fields: [
+              {
+                key: "targetLang",
+                label: "Translation target language",
+                options: [
+                  { label: "English", value: "en" },
+                  { label: "German", value: "de" },
+                  { label: "Portuguese", value: "pt" },
+                ],
+                searchable: true,
+                type: "select",
+              },
+            ],
+          },
+          values: { targetLang: "pt" },
+        }),
+      ],
+    });
+
+    const box = comboboxRoot(harness.document, "synced-lyrics::targetLang");
+    expect(box.tagName).toBe("ui-combobox");
+    // The stored value is what the input shows: searchable over 249 options.
+    expect(box.value).toBe("pt");
+
+    // Pick another: a discrete choice writes immediately, no debounce.
+    box.dispatch("valuechange", { detail: { value: "de" } });
+    expect(harness.handlers.settings).toContainEqual({
+      action: "set-config",
+      path: "targetLang",
+      pluginId: "synced-lyrics",
+      value: "de",
+    });
+
+    // Clearing the input sends nothing: the field has no meaningful empty
+    // state, so the stored value stands until a real choice is made.
+    const sent = harness.handlers.settings.filter(
+      (command) => command.action === "set-config"
+    );
+    box.dispatch("valuechange", { detail: { value: null } });
+    expect(
+      harness.handlers.settings.filter(
+        (command) => command.action === "set-config"
+      )
+    ).toHaveLength(sent.length);
+  });
+
+  it("falls back to the first choice when a searchable select holds an unknown value", () => {
+    const harness = createHarness();
+    harness.open();
+    harness.pushPluginState({
+      plugins: [
+        plugin({
+          enabled: true,
+          id: "synced-lyrics",
+          name: "Synced lyrics",
+          settings: {
+            fields: [
+              {
+                key: "targetLang",
+                label: "Translation target language",
+                options: [
+                  { label: "English", value: "en" },
+                  { label: "German", value: "de" },
+                ],
+                searchable: true,
+                type: "select",
+              },
+            ],
+          },
+          values: { targetLang: "xx" },
+        }),
+      ],
+    });
+
+    // Same rule as the native select: the control never hides a config the
+    // plugin still holds behind an unfindable value.
+    expect(
+      comboboxRoot(harness.document, "synced-lyrics::targetLang").value
+    ).toBe("en");
+  });
+
+  it("prefills a multi-select combobox from the schema default and reuses the control", () => {
     const harness = createHarness();
     harness.open();
     harness.pushPluginState({
@@ -760,15 +862,12 @@ describe("startSettingsDialog", () => {
       ],
     });
 
-    const en = () =>
-      fieldControl(
-        harness.document,
-        "synced-lyrics::knownLanguages"
-      ).children.find((child) => child.value === "en");
-    expect(en()?.selected).toBe(true);
+    expect(
+      comboboxRoot(harness.document, "synced-lyrics::knownLanguages").value
+    ).toStrictEqual(["en"]);
 
-    // A push that arrives while the control is focused must not restomp the
-    // selection, like the other controls.
+    // A push that arrives while the control holds focus must not restomp the
+    // picked set, like the other controls.
     fieldControl(harness.document, "synced-lyrics::knownLanguages").focus();
     harness.pushPluginState({
       plugins: [
@@ -793,7 +892,9 @@ describe("startSettingsDialog", () => {
         }),
       ],
     });
-    expect(en()?.selected).toBe(true);
+    expect(
+      comboboxRoot(harness.document, "synced-lyrics::knownLanguages").value
+    ).toStrictEqual(["en"]);
   });
 
   it("opens a panel and sends the update toggle on its respective channels", () => {

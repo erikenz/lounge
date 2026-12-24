@@ -1,6 +1,9 @@
 import { createPreloadApi, loungeChannels } from "@lounge/ipc";
 import type { UpdateToastCommand } from "@lounge/ipc";
 import { contextBridge, ipcRenderer, webFrame } from "electron";
+// Registers the design system's `ui-*` custom elements before any component is
+// created: the settings dialog builds its searchable selects from them.
+import "@lounge/ui/elements";
 
 import type { LoungeMusicApi } from "../shared/api";
 import { MUSIC_ORIGIN } from "../shared/music-origin";
@@ -34,7 +37,15 @@ const api: LoungeMusicApi = createPreloadApi(ipcRenderer, loungeChannels, {
   subscriptionChannel: "subscription-command",
 });
 
-contextBridge.exposeInMainWorld("lounge", api);
+if (process.contextIsolated) {
+  contextBridge.exposeInMainWorld("lounge", api);
+} else {
+  // The music window shares the page's world by design (`app-window.ts`):
+  // contextBridge is unavailable there, and none is needed — the same frozen
+  // api object becomes the page's `lounge` global. It is the only global this
+  // preload leaves behind; `ipcRenderer` stays in module scope.
+  (globalThis as { lounge?: LoungeMusicApi }).lounge = api;
+}
 
 /** Sends one inbox action from the update toast; a refusal is only logged. */
 const sendUpdateToastCommand = async (

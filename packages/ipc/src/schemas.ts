@@ -230,6 +230,8 @@ const selectSettingsFieldSchema = z.strictObject({
       })
     )
     .min(1),
+  /** Render the select as a type-to-search combobox (long option lists). */
+  searchable: z.boolean().optional(),
   type: z.literal("select"),
 });
 

@@ -39,7 +39,7 @@ import {
   LYRICS_LAYER_TEARDOWN,
   LYRICS_LAYER_STATE,
 } from "./layer-runtime";
-import { paintPickerPill, requestPopout } from "./picker";
+import { requestPopout } from "./picker";
 import type { LyricsFetch } from "./provider";
 import { fillLyricRow, isKnownLanguage } from "./row-view";
 import type { LyricRow, LyricsPayload } from "./row-view";
@@ -86,7 +86,6 @@ const hooksSource = (): string =>
   [
     `computeActiveLineIndex: ${computeActiveLineIndex.toString()}`,
     `fillLyricRow: ${fillLyricRow.toString()}`,
-    `paintPickerPill: ${paintPickerPill.toString()}`,
     `requestPopout: ${requestPopout.toString()}`,
     // Not called by the layer: shipped with the hidden config so a later
     // requirement can decide to stop at a known source without a new program.
@@ -162,6 +161,7 @@ const basePayload = (
   fontSize: config.fontSize,
   lyrics: lyrics === null ? null : { kind: lyrics.kind, rows: lyrics.rows },
   mode: config.display === "tab" ? "tab" : "page",
+  provider: config.provider,
   status: lyrics === null ? "No lyrics" : "",
   track: state.track === null ? null : { ...state.track },
 });

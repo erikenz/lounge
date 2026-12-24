@@ -134,7 +134,14 @@ export const configSchema = z.object({
       .max(MAX_KNOWN_LANGUAGES)
       .default([])
   ),
-  [PROVIDER_PATH]: z.enum(PROVIDERS).default(DEFAULT_PROVIDER),
+  [PROVIDER_PATH]: z.preprocess(
+    // v0.10.1 stored the fetch provider id, whose behavior was the automatic
+    // choice the new default describes. Migrating here — at the only validator
+    // — lets an old config file parse (and be rewritten migrated) instead of
+    // failing every later write with it.
+    (value) => (value === "lrclib" ? DEFAULT_PROVIDER : value),
+    z.enum(PROVIDERS).default(DEFAULT_PROVIDER)
+  ),
   [TARGET_LANG_PATH]: z
     .string()
     .regex(/^[a-z]{2,3}(?:-[a-z]{2,8})?$/iu)

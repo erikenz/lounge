@@ -34,6 +34,7 @@ export default defineConfig({
           "@lounge/ipc",
           "@lounge/store",
           "@lounge/plugin-kit",
+          "@lounge/ui",
           "@lounge/plugin-precise-volume",
           "@lounge/plugin-skip-clipboard",
           "@lounge/plugin-channel-defaults",
@@ -61,13 +62,16 @@ export default defineConfig({
       // the D-Bus and Electron surfaces stay intact.
       minify: true,
       // Same external policy as main: bundle @lounge/*, externalize only
-      // Electron and Node builtins.
+      // Electron and Node builtins. A sandboxed preload can only load what is
+      // bundled into it — a workspace package left external is exactly the
+      // `module not found` that kills the whole script.
       externalizeDeps: {
         exclude: [
           "@lounge/core",
           "@lounge/ipc",
           "@lounge/store",
           "@lounge/plugin-kit",
+          "@lounge/ui",
         ],
       },
       // Sandboxed preload scripts must be CommonJS: Electron cannot load an ESM
