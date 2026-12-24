@@ -103,13 +103,15 @@ const STYLES = `
     transform: translate(-50%, -50%);
     z-index: ${Z_INDEX};
     display: block;
-    width: 420px;
+    width: 560px;
     max-width: calc(100vw - 32px);
     max-height: calc(100vh - 64px);
     color: #e7e7ea;
     font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
     text-align: left;
-    contain: layout paint;
+    /* No layout containment: it would make this host the containing block
+     * for the design system's fixed-position popup, which renders in the top
+     * layer and must size itself against the viewport. */
   }
 
   * {
@@ -248,7 +250,7 @@ const STYLES = `
   .field input[type="number"],
   .field input[type="text"],
   .field select {
-    flex: 0 0 132px;
+    flex: 0 0 180px;
     background: #0d0d11;
     border: 1px solid #26262e;
     border-radius: 5px;

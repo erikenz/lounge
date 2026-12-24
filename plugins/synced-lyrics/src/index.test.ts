@@ -75,9 +75,9 @@ describe("synced-lyrics definition", () => {
         key: "provider",
         label: "Default lyrics provider",
         options: [
-          { label: "Auto (timed when available)", value: "auto" },
-          { label: "Synced (LRCLIB)", value: "synced" },
-          { label: "YouTube (page)", value: "youtube" },
+          { label: "Auto (best available)", value: "auto" },
+          { label: "LRCLIB (synced lyrics)", value: "synced" },
+          { label: "YouTube Music (own lyrics)", value: "youtube" },
         ],
         type: "select",
       },

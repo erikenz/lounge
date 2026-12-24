@@ -248,17 +248,37 @@ export const installLyricsLayer = (
     // `auto` first: the select's rest value is the configured default, and the
     // label says so — the setting this overrides is called "Default lyrics
     // provider".
-    const PICKER_OPTIONS = [
-      ["auto", "Default"],
-      ["synced", "Synced (LRCLIB)"],
-      ["youtube", "YouTube (page)"],
-    ] as const;
-    for (const [value, label] of PICKER_OPTIONS) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      providerSelect.append(option);
-    }
+    // The list names lyrics PROVIDERS, the way the track itself names its
+    // source. `auto` is the configured default, and its label says which one
+    // that is right now — repainted by {@link applyPicker} from the payload,
+    // so a changed setting reads correctly on the next track.
+    const PROVIDER_LABELS = {
+      synced: "LRCLIB (synced)",
+      youtube: "YouTube Music (own)",
+    } as const;
+    // `handle` does not exist yet while the options are built (the root is
+    // assembled before the instance), so the default option starts with the
+    // schema default and {@link applyPicker} repaints it from the payload.
+    const defaultLabel = (): string => {
+      const { provider } = handle.payload;
+      if (provider === "synced") {
+        return `Default (${PROVIDER_LABELS.synced})`;
+      }
+      if (provider === "youtube") {
+        return `Default (${PROVIDER_LABELS.youtube})`;
+      }
+      return "Default (auto)";
+    };
+    const autoOption = document.createElement("option");
+    autoOption.value = "auto";
+    autoOption.textContent = "Default (auto)";
+    const syncedOption = document.createElement("option");
+    syncedOption.value = "synced";
+    syncedOption.textContent = PROVIDER_LABELS.synced;
+    const youtubeOption = document.createElement("option");
+    youtubeOption.value = "youtube";
+    youtubeOption.textContent = PROVIDER_LABELS.youtube;
+    providerSelect.append(autoOption, syncedOption, youtubeOption);
     const popoutButton = document.createElement("button");
     popoutButton.className = "lounge-lyrics-popout";
     popoutButton.textContent = "⧉";
@@ -382,8 +402,10 @@ export const installLyricsLayer = (
       }
     };
 
-    /** Restates the select's shown value: the override, or `auto`. */
+    /** Restates the select's shown value: the override, or the default —
+     *  whose label is repainted from the payload's configured provider. */
     const applyPicker = (): void => {
+      autoOption.textContent = defaultLabel();
       providerSelect.value = picked ?? "auto";
     };
 
@@ -422,8 +444,13 @@ export const installLyricsLayer = (
       ) {
         layout = "tab";
         missed = 0;
-        if (root.parentElement !== pane) {
-          pane.append(root);
+        // First child, not appended last: YouTube renders its own shelf into
+        // the pane, and a trailing node reads as a picker stuck at the bottom
+        // of the tab (and above a shelf the sync rule is supposed to hide).
+        // `prepend` also moves an already-adopted node to the front, so a
+        // shelf YouTube inserted ahead of us loses the race on the next tick.
+        if (root.parentElement !== pane || pane.firstElementChild !== root) {
+          pane.prepend(root);
         }
         setDisplay("flex");
         applyStyles();

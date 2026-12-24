@@ -134,6 +134,19 @@ const buildSkeleton = (
 
   row.append(holder, trigger);
 
+  // A control scrolled out of its host's view anchors its popup at the
+  // anchor's viewport position — a popup at the window's far edge. Scrolling
+  // the field into view (no-op when already visible) keeps the popup where
+  // the user is looking. The event fires on the root (these events do not
+  // bubble) while the scroll target is the INPUT: the root renders
+  // display:contents and has no box to scroll to.
+  root.addEventListener("openchange", (event) => {
+    const { detail } = event as CustomEvent<{ value: boolean }>;
+    if (detail !== undefined && detail.value) {
+      input.scrollIntoView({ block: "nearest" });
+    }
+  });
+
   const content = document.createElement("ui-combobox-content");
   content.setAttribute("hidden", "");
 
@@ -303,8 +316,7 @@ export const createMultiSearchSelect = (
  * properties on its own root.
  */
 export const LOUNGE_UI_STYLES = `
-  .lounge-ui-row,
-  .lounge-ui-row * {
+  ui-combobox {
     --lounge-ui-surface: #0d0d11;
     --lounge-ui-border: #26262e;
     --lounge-ui-border-focus: #7ad3c3;
@@ -317,7 +329,7 @@ export const LOUNGE_UI_STYLES = `
     display: flex;
     align-items: center;
     gap: 4px;
-    flex: 0 0 132px;
+    flex: 0 0 200px;
   }
 
   .lounge-ui-row [data-slot="combobox-chips"] {
@@ -329,40 +341,44 @@ export const LOUNGE_UI_STYLES = `
   .lounge-ui-row ui-combobox-input input {
     width: 100%;
     min-width: 0;
-    background: var(--lounge-ui-surface);
-    border: 1px solid var(--lounge-ui-border);
+    background: var(--lounge-ui-surface, #0d0d11);
+    border: 1px solid var(--lounge-ui-border, #26262e);
     border-radius: 5px;
-    color: var(--lounge-ui-text);
+    color: var(--lounge-ui-text, #e7e7ea);
     font: inherit;
     padding: 3px 6px;
   }
 
   .lounge-ui-row ui-combobox-input input:focus {
-    border-color: var(--lounge-ui-border-focus);
+    border-color: var(--lounge-ui-border-focus, #7ad3c3);
     outline: none;
   }
 
   .lounge-ui-row ui-combobox-trigger button {
     background: none;
     border: 0;
-    color: var(--lounge-ui-text-dim);
+    color: var(--lounge-ui-text-dim, #8b8b95);
     cursor: pointer;
     font: inherit;
     padding: 2px;
   }
 
   .lounge-ui-row ui-combobox-trigger button:hover {
-    color: var(--lounge-ui-text);
+    color: var(--lounge-ui-text, #e7e7ea);
   }
 
   [data-slot="combobox-content"] {
-    background: var(--lounge-ui-surface);
-    border: 1px solid var(--lounge-ui-border);
+    background: var(--lounge-ui-surface, #0d0d11);
+    border: 1px solid var(--lounge-ui-border, #26262e);
     border-radius: 6px;
     box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
-    color: var(--lounge-ui-text);
+    color: var(--lounge-ui-text, #e7e7ea);
     font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
-    max-height: var(--available-height, 320px);
+    /* The available-height custom property is registered non-inheriting and
+     * can be present-but-invalid; the second declaration wins when it holds a
+     * length and falls back to this cap when it does not resolve. */
+    max-height: 400px;
+    max-height: min(400px, var(--available-height, 400px));
     overflow-y: auto;
     padding: 4px;
     scrollbar-width: thin;
@@ -384,16 +400,16 @@ export const LOUNGE_UI_STYLES = `
   }
 
   [data-slot="combobox-item"][data-selected] {
-    color: var(--lounge-ui-accent);
+    color: var(--lounge-ui-accent, #7ad3c3);
   }
 
   [data-slot="combobox-item"][data-disabled] {
-    color: var(--lounge-ui-text-dim);
+    color: var(--lounge-ui-text-dim, #8b8b95);
   }
 
   [data-slot="combobox-item"] mark {
     background: none;
-    color: var(--lounge-ui-accent);
+    color: var(--lounge-ui-accent, #7ad3c3);
     font-weight: 600;
   }
 
@@ -413,7 +429,7 @@ export const LOUNGE_UI_STYLES = `
   [data-slot="combobox-chip"] {
     align-items: center;
     background: rgb(255 255 255 / 8%);
-    border: 1px solid var(--lounge-ui-border);
+    border: 1px solid var(--lounge-ui-border, #26262e);
     border-radius: 999px;
     display: inline-flex;
     font-size: 11px;
@@ -424,13 +440,13 @@ export const LOUNGE_UI_STYLES = `
   [data-slot="combobox-chip-remove"] button {
     background: none;
     border: 0;
-    color: var(--lounge-ui-text-dim);
+    color: var(--lounge-ui-text-dim, #8b8b95);
     cursor: pointer;
     font: inherit;
     padding: 0 2px;
   }
 
   [data-slot="combobox-chip-remove"] button:hover {
-    color: var(--lounge-ui-text);
+    color: var(--lounge-ui-text, #e7e7ea);
   }
 `;

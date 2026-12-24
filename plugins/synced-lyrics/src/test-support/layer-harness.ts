@@ -73,6 +73,8 @@ export interface FakeNode {
   /** The live value of a form control, as a native `<select>` exposes it. */
   value: string;
   readonly append: (child: FakeNode) => void;
+  /** The DOM's prepend: moves the child to the front, like `append` moves it. */
+  readonly prepend: (child: FakeNode) => void;
   readonly remove: () => void;
   readonly replaceChildren: () => void;
   readonly scrollIntoView: () => void;
@@ -106,6 +108,23 @@ const createNode = (
         }
       }
       children.push(child);
+      child.parent = node;
+    },
+    prepend: (child) => {
+      // Same move semantics as `append`, at the front: the layer's first-child
+      // anchoring exercises this on every pane re-anchor.
+      const previous = child.parent;
+      if (previous !== null && previous !== node) {
+        const index = previous.children.indexOf(child);
+        if (index !== -1) {
+          previous.children.splice(index, 1);
+        }
+      }
+      const current = children.indexOf(child);
+      if (current !== -1) {
+        children.splice(current, 1);
+      }
+      children.unshift(child);
       child.parent = node;
     },
     attributes,

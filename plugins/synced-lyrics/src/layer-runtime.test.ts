@@ -323,11 +323,12 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     expect(page.styleText()).toContain(HIDE_RULE);
     expect(page.rootClass()).not.toContain("--yt");
     // Their nodes are never patched: no attribute of theirs is rewritten, so
-    // removing the style node is an exact restore.
+    // removing the style node is an exact restore. Our node anchors FIRST —
+    // a trailing node reads as a picker stuck under their shelf.
     expect(page.pane()?.children.map((child) => child.className)).toEqual([
+      "lounge-lyrics--tab lounge-lyrics",
       "queue",
       "shelf",
-      "lounge-lyrics--tab lounge-lyrics",
     ]);
   });
 
