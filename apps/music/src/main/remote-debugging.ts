@@ -8,8 +8,9 @@
  * flag is the supported route: the main process applies it itself, before
  * `app.whenReady`, through `app.commandLine.appendSwitch`.
  *
- * The default port in the docs (9223) matches the `chrome-devtools-lounge` MCP
- * configuration agents already have; any 1-65535 value works.
+ * The package scripts default the port to 9222 (Chromium's conventional
+ * debugging port); any 1-65535 value works, and it must match whatever the
+ * external client is configured to connect to.
  *
  * Chromium allows one debugger client per target. The app's own CDP
  * interceptor (`./cdp-adapter` -> `@lounge/core`) attaches to the YouTube

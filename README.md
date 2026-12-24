@@ -79,13 +79,14 @@ The app observes YouTube Music's network traffic locally and does not forward it
 
 ## Development
 
-Requires **Node >= 22** (CI uses Node 22) and **pnpm 12.28** (pinned via `packageManager` in `package.json`).
+Requires **Node >= 22** (CI uses Node 22) and **pnpm 12.28** (pinned via `packageManager` in `package.json`). The app scripts assume a POSIX shell (Linux or macOS): they strip `ELECTRON_RUN_AS_NODE` (exported by some agent terminals, which makes the Electron binary run as plain Node) and default the debugging port with `${VAR:-default}`.
 
 ```sh
 pnpm install
 pnpm turbo lint typecheck test build   # the gate CI runs
-pnpm -F lounge-music dev               # run in development
-pnpm -F lounge-music start             # run the built app
+pnpm dev:music                         # run in development (watch)
+pnpm debug:music                       # dev server with remote debugging (CDP on 9222)
+pnpm start:music                       # run the built app
 pnpm smoke                             # build, then verify the real app headlessly
 pnpm -F lounge-music dist              # build AppImage, deb and pacman into apps/music/release/
 pnpm -F lounge-music dist:dir          # unpacked directory, for smoke-testing

@@ -97,24 +97,29 @@ page target; it still sees all InnerTube traffic through its own Network
 domain, which is usually what you wanted anyway.
 
 ```sh
-# Build once, then launch with the debugging port (9223 matches the
-# chrome-devtools-lounge MCP config; any 1-65535 value works).
-pnpm -F lounge-music build
-cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9223 \
+pnpm debug:music   # dev server (watch) + CDP on 9222; override: LOUNGE_REMOTE_DEBUGGING_PORT=<n>
+```
+
+The port defaults to 9222 and the value must match whatever the external
+client connects to. For a launch of the **built** app (no watch server):
+
+```sh
+cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9222 \
   ./node_modules/.bin/electron . > /tmp/lounge-debug.log 2>&1 &
 ```
 
-- Launch the **Electron binary directly**. `pnpm dev`/`pnpm start` go through
-  electron-vite, which spawns Electron and drops unknown CLI switches —
-  `--remote-debugging-port` on a wrapper command line silently does nothing.
+- Launch the **Electron binary directly** for the built app. `pnpm dev:music`/
+  `pnpm start:music` go through electron-vite, which spawns Electron and drops
+  unknown CLI switches — `--remote-debugging-port` on a wrapper command line
+  silently does nothing.
 - `LOUNGE_REMOTE_DEBUGGING_PORT` is applied by the main process via
   `app.commandLine.appendSwitch` (with `remote-allow-origins`), so it works
   through any launch path, packaged builds included.
 - Wait for Chromium's `DevTools listening on ws://127.0.0.1:<port>/...` line
   on stderr, then connect. The app also logs
   `remote debugging on http://127.0.0.1:<port>/json/version`.
-- MCP config that works against it:
-  `"chrome-devtools-lounge": {"command": "npx", "args": ["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9223"]}`.
+- MCP config that works against it (port must match):
+  `"chrome-devtools-lounge": {"command": "npx", "args": ["chrome-devtools-mcp@latest", "--browser-url=http://127.0.0.1:9222"]}`.
   If the MCP cannot evaluate JS, `playwright-cli` against the same endpoint
   is the fallback.
 - Headless: `xvfb-run -a` in front of the launch command.

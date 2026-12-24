@@ -16,6 +16,7 @@
     "build": "electron-vite build",
     "dev": "env -u ELECTRON_RUN_AS_NODE electron-vite dev",
     "start": "env -u ELECTRON_RUN_AS_NODE electron-vite preview",
+    "debug": "env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=${LOUNGE_REMOTE_DEBUGGING_PORT:-9222} electron-vite dev",
     "dist": "electron-vite build && electron-builder --linux --publish never",
     "dist:dir": "electron-vite build && electron-builder --linux --dir"
   },
