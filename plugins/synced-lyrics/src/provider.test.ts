@@ -76,11 +76,12 @@ describe("fetchTimedLyrics", () => {
       "/api/get": { body: record("[00:18.83]We're no strangers to love") },
     });
 
-    const lines = await fetchTimedLyrics(query, { fetch: lrclib.fetch });
+    const answer = await fetchTimedLyrics(query, { fetch: lrclib.fetch });
 
-    expect(lines).toEqual([
-      { startTimeMs: 18_830, text: "We're no strangers to love" },
-    ]);
+    expect(answer).toEqual({
+      provider: "lrclib",
+      lines: [{ startTimeMs: 18_830, text: "We're no strangers to love" }],
+    });
     expect(lrclib.calls).toHaveLength(1);
     expect(lrclib.calls[0]?.url).toContain("/api/get");
   });
@@ -104,9 +105,12 @@ describe("fetchTimedLyrics", () => {
       "/api/search": { body: [record(null), record("[00:05.00]found")] },
     });
 
-    const lines = await fetchTimedLyrics(query, { fetch: lrclib.fetch });
+    const answer = await fetchTimedLyrics(query, { fetch: lrclib.fetch });
 
-    expect(lines).toEqual([{ startTimeMs: 5000, text: "found" }]);
+    expect(answer).toEqual({
+      provider: "lrclib",
+      lines: [{ startTimeMs: 5000, text: "found" }],
+    });
     expect(lrclib.calls.map((call) => new URL(call.url).pathname)).toEqual([
       "/api/get",
       "/api/search",
@@ -128,12 +132,15 @@ describe("fetchTimedLyrics", () => {
       },
     });
 
-    const lines = await fetchTimedLyrics(
+    const answer = await fetchTimedLyrics(
       { ...query, durationSeconds: 214 },
       { fetch: lrclib.fetch }
     );
 
-    expect(lines).toEqual([{ startTimeMs: 2000, text: "studio" }]);
+    expect(answer).toEqual({
+      provider: "lrclib",
+      lines: [{ startTimeMs: 2000, text: "studio" }],
+    });
   });
 
   it("takes the first timed hit when the track duration is unknown", async () => {
@@ -144,12 +151,15 @@ describe("fetchTimedLyrics", () => {
       },
     });
 
-    const lines = await fetchTimedLyrics(
+    const answer = await fetchTimedLyrics(
       { ...query, durationSeconds: 0 },
       { fetch: lrclib.fetch }
     );
 
-    expect(lines).toEqual([{ startTimeMs: 1000, text: "live" }]);
+    expect(answer).toEqual({
+      provider: "lrclib",
+      lines: [{ startTimeMs: 1000, text: "live" }],
+    });
   });
 
   it("falls back to the free-text search when the structured one is empty", async () => {
@@ -173,9 +183,12 @@ describe("fetchTimedLyrics", () => {
       });
     };
 
-    const lines = await fetchTimedLyrics(query, { fetch });
+    const answer = await fetchTimedLyrics(query, { fetch });
 
-    expect(lines).toEqual([{ startTimeMs: 9500, text: "loose" }]);
+    expect(answer).toEqual({
+      provider: "lrclib",
+      lines: [{ startTimeMs: 9500, text: "loose" }],
+    });
     expect(searched).toHaveLength(3);
     expect(new URL(searched[2] ?? "").searchParams.get("q")).toBe(
       "Rick Astley Never Gonna Give You Up"
@@ -190,19 +203,35 @@ describe("fetchTimedLyrics", () => {
 
     await expect(
       fetchTimedLyrics(query, { fetch: lrclib.fetch })
-    ).resolves.toEqual([{ startTimeMs: 1000, text: "after a 500" }]);
+    ).resolves.toEqual({
+      provider: "lrclib",
+      lines: [{ startTimeMs: 1000, text: "after a 500" }],
+    });
   });
 
-  it("resolves null when LRCLIB has no timed lyrics at all", async () => {
+  it("resolves null when no source has timed lyrics at all", async () => {
     const lrclib = createLrclib({
       "/api/get": { body: record(null) },
       "/api/search": { body: [] },
+      "/api/v2/search": { body: [] },
     });
 
+    // Auto consults NetEase after LRCLIB's three tiers; with every source
+    // empty the lookup answers null, and the call list shows the whole chain:
+    // LRCLIB's get, its structured search, its free-text search, then the
+    // NetEase search — whose empty recording list stops it before a lyric
+    // call. (The shared fake captures every provider's calls.)
     await expect(
       fetchTimedLyrics(query, { fetch: lrclib.fetch })
     ).resolves.toBeNull();
-    expect(lrclib.calls).toHaveLength(3);
+    const { calls } = lrclib;
+    expect(calls).toHaveLength(4);
+    expect(
+      calls.filter((call) => new URL(call.url).host === "lrclib.net")
+    ).toHaveLength(3);
+    expect(
+      calls.filter((call) => new URL(call.url).host === "music.163.com")
+    ).toHaveLength(1);
   });
 
   it("throws when every request failed", async () => {
@@ -224,7 +253,7 @@ describe("fetchTimedLyrics", () => {
     ).rejects.toThrow("offline");
     await expect(
       fetchTimedLyrics(query, { fetch: rejectingWith({ cause: "dns" }) })
-    ).rejects.toThrow("LRCLIB lookup failed");
+    ).rejects.toThrow("Lyrics lookup failed");
   });
 
   it("gives up at the deadline instead of waiting forever", async () => {

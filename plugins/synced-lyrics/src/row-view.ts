@@ -54,10 +54,18 @@ export interface LyricsPayload {
    */
   readonly mode: LyricsPayloadMode;
   /**
-   * The configured default source (`auto`, `synced` or `youtube`), which the
-   * layer starts a track on unless the listener overrides it in the picker.
+   * The configured default provider, as the config carries it (`auto`,
+   * `lrclib`, `netease` or `youtube`). The layer's automatic choice resolves
+   * it: a named timed provider shows that provider's set, `auto` shows the
+   * timed set when one exists and YouTube's own shelf otherwise.
    */
-  readonly provider: "auto" | "synced" | "youtube";
+  readonly provider: "auto" | "lrclib" | "netease" | "youtube";
+  /**
+   * The provider the DISPLAYED timed set came from, or `youtube` when the
+   * shelf is what the listener is reading. The picker shows this — the
+   * effective source, not the configured default.
+   */
+  readonly source: "lrclib" | "netease" | "youtube";
   /** The one line of explanation under the list ("No lyrics", "Already in en"). */
   readonly status: string;
   readonly track: {

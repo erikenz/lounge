@@ -71,8 +71,14 @@ export const LYRICS_LAYER_INSTALLED = "__loungeLyricsInstalled";
 export const LYRICS_LAYER_TEARDOWN = "__loungeLyricsTeardown";
 export const LYRICS_LAYER_DATA = "__loungeLyricsData";
 
-/** The two lyric sources the layer can draw, after the default is resolved. */
-export type LyricsProvider = "synced" | "youtube";
+/**
+ * Which lyrics the layer draws: a timed provider's set (rendered as synced
+ * rows) or YouTube's own shelf.
+ */
+export type LyricsView = "synced" | "youtube";
+
+/** What the picker can be pinned to: one provider, or the shelf. */
+export type PickerChoice = "lrclib" | "netease" | "youtube";
 
 /** The pure functions the layer needs, injected by `./page`. */
 export interface LayerHooks {
@@ -86,6 +92,8 @@ export interface LayerHooks {
     translation: string | null
   ) => void;
   readonly requestPopout: () => void;
+  /** Re-aims the lookup (and the default) at the provider the user picked. */
+  readonly requestProvider: (provider: PickerChoice) => void;
 }
 
 /** The handle one mounted layer leaves on the page, for re-use and teardown. */
@@ -94,8 +102,8 @@ export interface LayerHandle {
   destroy: () => void;
   hooks: LayerHooks;
   payload: LyricsPayload;
-  /** Which source the picker shows: the user's choice, or the default. */
-  provider: () => LyricsProvider;
+  /** Which provider the picker displays: the source being shown. */
+  source: () => PickerChoice;
 }
 
 /**
@@ -245,40 +253,21 @@ export const installLyricsLayer = (
     providerSelect.className = "lounge-lyrics-provider";
     providerSelect.setAttribute("aria-label", "Lyrics source");
     providerSelect.setAttribute("title", "Which lyrics this track shows");
-    // `auto` first: the select's rest value is the configured default, and the
-    // label says so — the setting this overrides is called "Default lyrics
-    // provider".
-    // The list names lyrics PROVIDERS, the way the track itself names its
-    // source. `auto` is the configured default, and its label says which one
-    // that is right now — repainted by {@link applyPicker} from the payload,
-    // so a changed setting reads correctly on the next track.
-    const PROVIDER_LABELS = {
-      synced: "LRCLIB (synced)",
-      youtube: "YouTube Music (own)",
-    } as const;
-    // `handle` does not exist yet while the options are built (the root is
-    // assembled before the instance), so the default option starts with the
-    // schema default and {@link applyPicker} repaints it from the payload.
-    const defaultLabel = (): string => {
-      const { provider } = handle.payload;
-      if (provider === "synced") {
-        return `Default (${PROVIDER_LABELS.synced})`;
-      }
-      if (provider === "youtube") {
-        return `Default (${PROVIDER_LABELS.youtube})`;
-      }
-      return "Default (auto)";
-    };
-    const autoOption = document.createElement("option");
-    autoOption.value = "auto";
-    autoOption.textContent = "Default (auto)";
-    const syncedOption = document.createElement("option");
-    syncedOption.value = "synced";
-    syncedOption.textContent = PROVIDER_LABELS.synced;
-    const youtubeOption = document.createElement("option");
-    youtubeOption.value = "youtube";
-    youtubeOption.textContent = PROVIDER_LABELS.youtube;
-    providerSelect.append(autoOption, syncedOption, youtubeOption);
+    // The list names lyrics PROVIDERS — the same names the settings field
+    // offers, with no "Default" entry: the select's value IS the provider
+    // whose lyrics this track shows (the configured default resolves into it,
+    // falling back to YouTube Music when nothing was configured).
+    const PICKER_OPTIONS = [
+      ["lrclib", "LRCLIB"],
+      ["netease", "NetEase"],
+      ["youtube", "YouTube Music"],
+    ] as const;
+    for (const [value, label] of PICKER_OPTIONS) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      providerSelect.append(option);
+    }
     const popoutButton = document.createElement("button");
     popoutButton.className = "lounge-lyrics-popout";
     popoutButton.textContent = "⧉";
@@ -323,8 +312,11 @@ export const installLyricsLayer = (
     /** Identity of the lyric set on screen; a change means a rebuild. */
     let fingerprint = "";
     let timed = false;
-    /** The user's picker choice for this track, `null` until they make one. */
-    let picked: LyricsProvider | null = null;
+    /**
+     * The provider the user pinned for this track, `null` until they pick.
+     * A new track clears it: the picker reads the configured default again.
+     */
+    let picked: PickerChoice | null = null;
     /** Track the picker choice belongs to; a new track resets it. */
     let trackKey = "";
     /** The surface actually in use, after the anchoring decision. */
@@ -354,31 +346,42 @@ export const installLyricsLayer = (
       destroy: () => null,
       hooks: firstHooks,
       payload: first,
-      provider: () => providerOf(),
+      source: () => pickerValueOf(),
     };
 
-    /** Which source is on screen: the user's choice, else the default. */
-    const providerOf = (): LyricsProvider => {
+    /**
+     * Which lyrics are on screen: the user's pinned provider, else the
+     * configured default resolved for this track.
+     *
+     * A pinned timed provider shows its set only when the component's lookup
+     * brought one — a provider with no lyrics for this track cannot show
+     * anything, so the shelf stands in. The configured default resolves the
+     * same way; `auto` is the old rule — timed lyrics are the whole point of
+     * the plugin, and a static set is something YouTube shows perfectly well.
+     */
+    const viewOf = (): LyricsView => {
       if (picked !== null) {
-        return picked;
+        return picked === "youtube" || !timed ? "youtube" : "synced";
       }
-      // The configured default pins one source; `auto` keeps the old rule —
-      // timed lyrics are the whole point of the plugin, and a static set is
-      // something YouTube already shows perfectly well.
       const { provider } = handle.payload;
       if (provider === "youtube") {
         return "youtube";
       }
-      if (provider === "synced") {
-        return "synced";
-      }
       return timed ? "synced" : "youtube";
     };
+
+    /**
+     * The picker's displayed value: the provider whose lyrics this track
+     * shows. The configured default resolves into it (`auto` falls back to
+     * YouTube Music when no timed set exists), and the shelf is `youtube`.
+     */
+    const pickerValueOf = (): PickerChoice =>
+      picked ?? (viewOf() === "youtube" ? "youtube" : handle.payload.source);
 
     /** Rewrites the style node only when its content actually changed. */
     const applyStyles = (): void => {
       const wantTab = layout === "tab";
-      const hideShelf = wantTab && providerOf() === "synced";
+      const hideShelf = wantTab && viewOf() === "synced";
       const next = `${STYLES_OWN}${wantTab ? STYLES_TAB : STYLES_FIXED}${
         hideShelf ? STYLES_HIDE_SHELF : EMPTY
       }`;
@@ -388,7 +391,7 @@ export const installLyricsLayer = (
       }
       // Our rows step aside for YouTube's own text, but only inside the tab:
       // the fixed box has no shelf underneath to fall back to.
-      const youtube = wantTab && providerOf() === "youtube";
+      const youtube = wantTab && viewOf() === "youtube";
       const nextClass = [
         wantTab ? "lounge-lyrics--tab" : "lounge-lyrics--fixed",
         youtube ? "lounge-lyrics--yt" : EMPTY,
@@ -402,11 +405,9 @@ export const installLyricsLayer = (
       }
     };
 
-    /** Restates the select's shown value: the override, or the default —
-     *  whose label is repainted from the payload's configured provider. */
+    /** Restates the select's shown value: the provider being displayed. */
     const applyPicker = (): void => {
-      autoOption.textContent = defaultLabel();
-      providerSelect.value = picked ?? "auto";
+      providerSelect.value = pickerValueOf();
     };
 
     /**
@@ -531,6 +532,10 @@ export const installLyricsLayer = (
       // land on the rebuilt list even if the playhead itself has not moved.
       lastTimeMs = Number.NaN;
       list.replaceChildren();
+      // A new lyric set starts at its top: the previous track's scroll —
+      // often its bottom, where the last line was highlighted — must not
+      // survive into the next song.
+      list.scrollTop = 0;
       for (const row of nextRows) {
         const element = document.createElement("div");
         element.className = "line";
@@ -565,10 +570,15 @@ export const installLyricsLayer = (
     };
 
     providerSelect.addEventListener("change", () => {
-      // `auto` clears the override, so the payload's configured default takes
-      // over again; any other value pins the source for this track.
+      // A choice pins the provider for this track and re-aims the lookup: the
+      // component re-fetches the current track from the named provider (and
+      // future tracks start there). No "Default" entry exists — the configured
+      // default is the picker's own rest value.
       const { value } = providerSelect;
-      picked = value === "synced" || value === "youtube" ? value : null;
+      if (value === "lrclib" || value === "netease" || value === "youtube") {
+        picked = value;
+        handle.hooks.requestProvider(value);
+      }
       applyPicker();
       applyStyles();
     });

@@ -71,11 +71,11 @@ describe("configSchema", () => {
     }
   });
 
-  it('migrates the stored "lrclib" value to the automatic default', () => {
-    // v0.10.1 stored the fetch provider; the setting now holds the default
-    // source the lyrics tab starts on, and the old value meant the same
-    // automatic choice the new default describes.
-    expect(readConfig({ get: () => "lrclib" }).provider).toBe("auto");
+  it('reads the stored "lrclib" value as itself — it is a provider again', () => {
+    // v0.10.1 stored the fetch provider id, and that id still names a real
+    // provider in the new list: the value needs no migration, and a stored
+    // config keeps meaning "ask LRCLIB first".
+    expect(readConfig({ get: () => "lrclib" }).provider).toBe("lrclib");
   });
 
   it('migrates the stored "lrclib" value at the schema, so a stored file validates', () => {

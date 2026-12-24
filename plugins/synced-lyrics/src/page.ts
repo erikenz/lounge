@@ -39,7 +39,7 @@ import {
   LYRICS_LAYER_TEARDOWN,
   LYRICS_LAYER_STATE,
 } from "./layer-runtime";
-import { requestPopout } from "./picker";
+import { requestPopout, requestProvider } from "./picker";
 import type { LyricsFetch } from "./provider";
 import { fillLyricRow, isKnownLanguage } from "./row-view";
 import type { LyricRow, LyricsPayload } from "./row-view";
@@ -87,6 +87,7 @@ const hooksSource = (): string =>
     `computeActiveLineIndex: ${computeActiveLineIndex.toString()}`,
     `fillLyricRow: ${fillLyricRow.toString()}`,
     `requestPopout: ${requestPopout.toString()}`,
+    `requestProvider: ${requestProvider.toString()}`,
     // Not called by the layer: shipped with the hidden config so a later
     // requirement can decide to stop at a known source without a new program.
     `isKnownLanguage: ${isKnownLanguage.toString()}`,
@@ -162,9 +163,24 @@ const basePayload = (
   lyrics: lyrics === null ? null : { kind: lyrics.kind, rows: lyrics.rows },
   mode: config.display === "tab" ? "tab" : "page",
   provider: config.provider,
+  source: displayedSource(lyrics),
   status: lyrics === null ? "No lyrics" : "",
   track: state.track === null ? null : { ...state.track },
 });
+
+/**
+ * Which provider the displayed timed set came from, as the layer's picker
+ * shows it.
+ *
+ * The store's lyric shape is app-owned and carries no provider, so the
+ * component records the source of the set it wrote beside the context, and
+ * this path reads it back. A static set is YouTube's own text — the shelf —
+ * and so is "no lyrics": both display `youtube`.
+ */
+const displayedSource = (
+  lyrics: ReturnType<typeof rowsFor>
+): "lrclib" | "netease" | "youtube" =>
+  lyrics !== null && lyrics.kind === "timed" ? "lrclib" : "youtube";
 
 /** A payload identity: a change here is the only reason to inject again. */
 const signatureOf = (state: StoreState, config: SyncedLyricsConfig): string =>

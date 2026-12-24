@@ -28,10 +28,11 @@ import type {
   PluginDisposer,
 } from "@lounge/plugin-kit";
 
+import { readConfig } from "./config";
 import { artistFor, titleFor } from "./lrclib";
 import type { LrclibQuery, TimedLine } from "./lrclib";
 import { fetchTimedLyrics } from "./provider";
-import type { LyricsFetch } from "./provider";
+import type { LyricsFetch, TimedAnswer } from "./provider";
 
 /** Tracks remembered per session; a replay of any of them costs nothing. */
 export const CACHE_CAPACITY = 50;
@@ -96,8 +97,12 @@ export const createComponent = (
       options.fetch ??
       (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
 
-    /** Resolved answers, `null` included: "LRCLIB has nothing" is worth caching. */
-    const cache = new Map<string, readonly TimedLine[] | null>();
+    /**
+     * Resolved answers, `null` included: "no source has anything" is worth
+     * caching. The answer names the provider that supplied the lines, which
+     * is what the layer's picker displays.
+     */
+    const cache = new Map<string, TimedAnswer | null>();
     /** Video ids already in flight, so a replay cannot open a second request. */
     const loading = new Set<string>();
     /** Video ids whose failure was already reported. */
@@ -108,13 +113,10 @@ export const createComponent = (
     let owned: OwnedLyrics | null = null;
     let writes = { count: 0, videoId: "" };
 
-    const remember = (
-      videoId: string,
-      lines: readonly TimedLine[] | null
-    ): void => {
+    const remember = (videoId: string, answer: TimedAnswer | null): void => {
       // Re-inserting moves the entry to the young end of the Map's order.
       cache.delete(videoId);
-      cache.set(videoId, lines);
+      cache.set(videoId, answer);
       for (const oldest of cache.keys()) {
         if (cache.size <= CACHE_CAPACITY) {
           break;
@@ -164,17 +166,14 @@ export const createComponent = (
     };
 
     /** Adopts an answer for the track that is still playing. */
-    const adopt = (
-      track: StoreTrack,
-      lines: readonly TimedLine[] | null
-    ): void => {
-      if (disposed || lines === null || lines.length === 0) {
+    const adopt = (track: StoreTrack, answer: TimedAnswer | null): void => {
+      if (disposed || answer === null || answer.lines.length === 0) {
         return;
       }
       if (track.videoId !== lastVideoId) {
         return;
       }
-      owned = { lines, videoId: track.videoId };
+      owned = { lines: answer.lines, videoId: track.videoId };
       assertTimed(track.videoId);
     };
 
@@ -185,12 +184,15 @@ export const createComponent = (
       loading.add(track.videoId);
       const query = queryFor(track, ctx.stateStore.get().playback.duration);
       try {
-        const lines = await fetchTimedLyrics(query, {
+        const answer = await fetchTimedLyrics(query, {
           fetch: fetchLyrics,
+          // The configured default names who is asked first; the lookup falls
+          // back to the other timed sources when that one has nothing.
+          provider: readConfig(ctx).provider,
           timeoutMs: options.timeoutMs,
         });
-        remember(track.videoId, lines);
-        adopt(track, lines);
+        remember(track.videoId, answer);
+        adopt(track, answer);
       } catch (error: unknown) {
         // Not cached: a replay of the same track is allowed to try again.
         const reason = error instanceof Error ? error.message : String(error);
@@ -218,6 +220,32 @@ export const createComponent = (
       void load(track);
     };
 
+    /**
+     * Re-fetches the current track when the configured provider changes.
+     *
+     * The picker and the settings write `provider`; a different default means
+     * a different source is asked first, so the track's answer is looked up
+     * again (the cached one came from the previous order). A same-value write
+     * is filtered before this runs.
+     */
+    const { provider: initialProvider } = readConfig(ctx);
+    let provider = initialProvider;
+    const unsubscribeProvider = ctx.onConfigChange(() => {
+      const { provider: next } = readConfig(ctx);
+      if (next === provider) {
+        return;
+      }
+      provider = next;
+      const current = ctx.stateStore.get().track;
+      if (current === null || disposed) {
+        return;
+      }
+      cache.delete(current.videoId);
+      if (!loading.has(current.videoId)) {
+        void load(current);
+      }
+    });
+
     const initial = ctx.stateStore.get().track;
     if (initial !== null) {
       startTrack(initial);
@@ -242,6 +270,7 @@ export const createComponent = (
     return () => {
       disposed = true;
       unsubscribe();
+      unsubscribeProvider();
     };
   };
 };

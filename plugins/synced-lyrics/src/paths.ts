@@ -16,23 +16,24 @@ export const TARGET_LANG_PATH = "targetLang";
 export const DEFAULT_TARGET_LANG = "en";
 
 /**
- * Which lyrics source the in-page layer starts a track on.
+ * Which lyrics provider the component asks first for a track.
  *
- * `auto` keeps the old behavior — the synced view when a timed set exists,
- * YouTube's own shelf otherwise. `synced` and `youtube` pin the layer to one
- * source, and the picker inside the lyrics tab can override the choice per
- * track (see `./layer-runtime`); the config value is the default it offers.
+ * `auto` keeps the old behavior — the configured lookup order starts on
+ * LRCLIB, and NetEase answers when LRCLIB has nothing; a named provider is
+ * asked first, with the others as fallbacks. When no source has timed lyrics,
+ * the layer shows YouTube's own shelf — the fallback the picker's value
+ * resolves to when nothing was configured.
  *
- * The component always fetches timed lyrics from LRCLIB either way (one small
- * request per track, cached), so a per-song switch to the synced view is
- * instant even when this default is `youtube`.
+ * The picker inside the lyrics tab lists the providers by name and writes this
+ * same key: choosing one there re-aims the lookup (and future tracks) at that
+ * provider.
  */
 export const PROVIDER_PATH = "provider";
 
 /** The provider values {@link PROVIDER_PATH} accepts. */
-export const PROVIDERS = ["auto", "synced", "youtube"] as const;
+export const PROVIDERS = ["auto", "lrclib", "netease", "youtube"] as const;
 
-/** Default provider: the automatic choice, as the layer has always made it. */
+/** Default provider: the automatic lookup order, as the app has always used. */
 export const DEFAULT_PROVIDER = "auto";
 
 /**

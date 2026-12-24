@@ -49,6 +49,7 @@ const payload: LyricsPayload = {
   },
   mode: "page",
   provider: "auto",
+  source: "lrclib",
   status: "",
   track: { author: "Artist", title: "Song" },
 };

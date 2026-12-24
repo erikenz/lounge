@@ -135,6 +135,8 @@ interface Harness {
   readonly logs: readonly string[];
   readonly store: FakeStore;
   readonly dispose: () => void;
+  /** Fires the config-change listeners the component subscribed to. */
+  readonly changeConfig: () => void;
 }
 
 const createHarness = (
@@ -154,7 +156,24 @@ const createHarness = (
     return respond(url, init);
   };
 
-  const ctx = { stateStore: store };
+  // The component reads the plugin's config (its provider) and follows a
+  // change of it, so the double carries the two members the real context has:
+  // `get` answers an empty config (schema defaults) and `onConfigChange`
+  // records its subscribers for a test to notify.
+  const configListeners: (() => void)[] = [];
+  const ctx = {
+    get: () => null,
+    onConfigChange: (listener: () => void) => {
+      configListeners.push(listener);
+      return () => {
+        const index = configListeners.indexOf(listener);
+        if (index !== -1) {
+          configListeners.splice(index, 1);
+        }
+      };
+    },
+    stateStore: store,
+  };
   const component = createComponent({
     fetch,
     log: (message) => {
@@ -170,7 +189,19 @@ const createHarness = (
   const dispose = component(ctx as unknown as PluginContext) as () => void;
 
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above.
-  return { calls, ctx: ctx as unknown as PluginContext, dispose, logs, store };
+  return {
+    calls,
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: same double as the component call above; the fake context is the truth.
+    ctx: ctx as unknown as PluginContext,
+    changeConfig: () => {
+      for (const listener of configListeners) {
+        listener();
+      }
+    },
+    dispose,
+    logs,
+    store,
+  };
 };
 
 /** Lets the component's fire-and-forget lookup settle. */

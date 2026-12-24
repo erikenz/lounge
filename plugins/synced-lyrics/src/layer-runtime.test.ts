@@ -37,12 +37,14 @@ const timedPayload = (
   ],
   status = "",
   mode: LyricsPayloadMode = "page",
-  provider: "auto" | "synced" | "youtube" = "auto"
+  provider: "auto" | "lrclib" | "netease" | "youtube" = "auto",
+  source: "lrclib" | "netease" | "youtube" = "lrclib"
 ): LyricsPayload => ({
   fontSize: 16,
   lyrics: { kind: "timed", rows },
   mode,
   provider,
+  source,
   status,
   track: { author: "Artist", title: "Song" },
 });
@@ -129,6 +131,7 @@ describe("in-page lyrics layer", () => {
         },
         mode: "page",
         provider: "auto",
+        source: "youtube",
         status: "",
         track: null,
       }),
@@ -148,6 +151,7 @@ describe("in-page lyrics layer", () => {
         lyrics: null,
         mode: "page",
         provider: "auto",
+        source: "youtube",
         status: "No lyrics",
         track: { author: "Artist", title: "Song" },
       })
@@ -338,9 +342,9 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
       .pane()
       ?.children.find((child) => child.className === "shelf");
 
-    // The picker's select is the one control; choosing YouTube pins the
-    // source for this track. No pills remain, so the harness's pill click
-    // helper has nothing to find.
+    // The picker's select is the one control; choosing a provider pins the
+    // source for this track and re-aims the lookup. No pills remain, so the
+    // harness's pill click helper has nothing to find.
     const picker = () =>
       page
         .pane()
@@ -365,18 +369,12 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     expect(shelf?.getAttribute("page-type")).toBeNull();
     expect(provider.value).toBe("youtube");
 
-    // And back: Synced hides theirs again.
-    provider.value = "synced";
+    // And back: LRCLIB hides theirs again.
+    provider.value = "lrclib";
     provider.fire("change");
     expect(page.styleText()).toContain(HIDE_RULE);
     expect(page.rootClass()).not.toContain("--yt");
     expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
-
-    // Auto clears the override: the automatic choice (timed -> Synced) stands.
-    provider.value = "auto";
-    provider.fire("change");
-    expect(page.rootClass()).not.toContain("--yt");
-    expect(provider.value).toBe("auto");
   });
 
   it("defaults to YouTube's own text when the lyrics are not timed", () => {
@@ -386,6 +384,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
         lyrics: { kind: "static", rows: [row("first", 0)] },
         mode: "tab",
         provider: "auto",
+        source: "youtube",
         status: "",
         track: { author: "Artist", title: "Song" },
       })
