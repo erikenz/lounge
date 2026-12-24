@@ -46,6 +46,33 @@ const deliver = (
 };
 
 describe("integration core", () => {
+  it("stays off the wire with intercept: false while the store stays live", () => {
+    const fake = createFakeWebContents();
+    const video = createVideoSource();
+    const core = createIntegrationCore({
+      webContentsLike: fake.webContents,
+      videoEvents: video.source,
+      intercept: false,
+    });
+
+    // No debugger attach: the external client owns the CDP target.
+    expect(fake.attachCalls()).toBe(0);
+    expect(core.interceptor.isAttached()).toBe(false);
+
+    // InnerTube traffic arrives through the wire the core is not reading.
+    deliver(fake, "player-1", PLAYER_URL, basicPlayer);
+
+    // Video events still reach the store: the dormant core keeps every
+    // subscriber (plugins, MPRIS, the volume loop) alive.
+    video.emit({ type: "play", at: 0, currentTime: 5, freshStart: true });
+    expect(core.store.get().playback.paused).toBe(false);
+
+    // A retarget and a stop must not attempt a detach either.
+    core.retarget(fake.webContents);
+    core.stop();
+    expect(fake.detachCalls()).toBe(0);
+  });
+
   it("wires network facts and video events into one snapshot", () => {
     const fake = createFakeWebContents();
     const video = createVideoSource();

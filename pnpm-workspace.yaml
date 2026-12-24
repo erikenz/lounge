@@ -4,7 +4,6 @@ packages:
   - "packages/*"
   - "plugins/*"
   - "tools/*"
-  - "e2e"
 
 # Supply-chain hardening: refuse dependency versions published < 1 day ago and
 # exotic (git/tarball/URL) transitive dependencies.
