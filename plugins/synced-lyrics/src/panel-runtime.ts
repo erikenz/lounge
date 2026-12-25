@@ -186,11 +186,15 @@ export const installPanel = (
     if (row === undefined) {
       return;
     }
-    hooks.fillLyricRow(
-      row,
-      sourceLines[index] ?? EMPTY,
-      translatedLines[index] ?? null
-    );
+    const line = sourceLines[index] ?? EMPTY;
+    // An interlude marker ("♪") is not language: whatever the service echoed
+    // back for it, the row shows the marker alone. The same rule lives in
+    // `./row-view` (`isTranslatable`) for the in-page layer — duplicated here
+    // because this runtime is serialised and carries no module system.
+    const translation = /[\p{L}\p{N}]/u.test(line)
+      ? (translatedLines[index] ?? null)
+      : null;
+    hooks.fillLyricRow(row, line, translation);
   };
 
   const repaintRows = (): void => {

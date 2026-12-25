@@ -68,6 +68,8 @@ export type SettingsField =
   | {
       key: string;
       label: string;
+      /** Render as a type-to-search combobox (for long option lists). */
+      searchable?: boolean;
       type: "select";
       options: readonly { value: string; label: string }[];
     }

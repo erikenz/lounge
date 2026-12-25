@@ -73,9 +73,20 @@ describe("synced-lyrics definition", () => {
       },
       {
         key: "provider",
-        label: "Lyrics provider",
-        options: [{ label: "LRCLIB (lrclib.net)", value: "lrclib" }],
+        label: "Default lyrics provider",
+        options: [
+          { label: "Auto", value: "auto" },
+          { label: "LRCLIB", value: "lrclib" },
+          { label: "NetEase", value: "netease" },
+          { label: "YouTube Music", value: "youtube" },
+        ],
         type: "select",
+      },
+      {
+        key: "fallback",
+        label:
+          "Fall back to other providers when the default has no synced lyrics",
+        type: "boolean",
       },
       {
         key: "translate",
@@ -86,6 +97,7 @@ describe("synced-lyrics definition", () => {
         key: "targetLang",
         label: "Translation target language",
         options: TARGET_LANGUAGE_OPTIONS,
+        searchable: true,
         type: "select",
       },
       {

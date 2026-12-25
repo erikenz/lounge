@@ -31,11 +31,13 @@ import { z } from "zod";
 
 import {
   DEFAULT_DISPLAY,
+  DEFAULT_FALLBACK,
   DEFAULT_FONT_SIZE,
   DEFAULT_PROVIDER,
   DEFAULT_TARGET_LANG,
   DISPLAY_MODES,
   DISPLAY_PATH,
+  FALLBACK_PATH,
   FONT_SIZE_PATH,
   KNOWN_LANGUAGES_PATH,
   MAX_FONT_SIZE,
@@ -59,6 +61,8 @@ export interface SyncedLyricsConfig {
   readonly fontSize: number;
   readonly knownLanguages: readonly string[];
   readonly provider: (typeof PROVIDERS)[number];
+  /** Whether a provider without synced lyrics hands the track to another. */
+  readonly fallback: boolean;
   readonly translate: boolean;
   readonly targetLang: string;
 }
@@ -135,6 +139,7 @@ export const configSchema = z.object({
       .default([])
   ),
   [PROVIDER_PATH]: z.enum(PROVIDERS).default(DEFAULT_PROVIDER),
+  [FALLBACK_PATH]: z.boolean().default(DEFAULT_FALLBACK),
   [TARGET_LANG_PATH]: z
     .string()
     .regex(/^[a-z]{2,3}(?:-[a-z]{2,8})?$/iu)
@@ -168,6 +173,7 @@ export interface ConfigReader {
  */
 export const readConfig = (ctx: ConfigReader): SyncedLyricsConfig => {
   const display = ctx.get(DISPLAY_PATH);
+  const fallback = ctx.get(FALLBACK_PATH);
   const fontSize = ctx.get(FONT_SIZE_PATH);
   const knownLanguages = ctx.get(KNOWN_LANGUAGES_PATH);
   const provider = ctx.get(PROVIDER_PATH);
@@ -179,6 +185,9 @@ export const readConfig = (ctx: ConfigReader): SyncedLyricsConfig => {
     fontSize: isFontSize(fontSize) ? fontSize : DEFAULT_FONT_SIZE,
     knownLanguages: parseKnownLanguages(knownLanguages),
     provider: PROVIDERS.find((id) => id === provider) ?? DEFAULT_PROVIDER,
+    // The boolean's default is `true`, so an absent value means enabled (the
+    // same rule the schema's `.default` applies to a first write).
+    fallback: fallback !== false,
     targetLang: isLanguageCode(targetLang) ? targetLang : DEFAULT_TARGET_LANG,
     translate: translate === true,
   };

@@ -18,7 +18,7 @@
  * up, or unavailable.
  */
 import type { LyricsFetch } from "./provider";
-import { isKnownLanguage } from "./row-view";
+import { isKnownLanguage, isTranslatable } from "./row-view";
 import type { LyricRow } from "./row-view";
 import {
   collectDetectedLanguage,
@@ -102,7 +102,11 @@ export const translateRows = async (
     return {
       rows: rows.map((row, index) => ({
         ...row,
-        translation: answer.lines[index] ?? null,
+        // An interlude marker ("♪") is not language: whatever the service
+        // echoed back for it, the row keeps showing the marker alone.
+        translation: isTranslatable(row.text)
+          ? (answer.lines[index] ?? null)
+          : null,
       })),
       status: "",
     };

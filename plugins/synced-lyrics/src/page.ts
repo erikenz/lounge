@@ -28,8 +28,20 @@
  * playback tick rate never reaches the page.
  */
 import type { PluginContext, PluginDisposer } from "@lounge/plugin-kit";
+import {
+  asListData,
+  buildSkeleton,
+  buildTemplate,
+  CHEVRON,
+  createSearchSelect,
+  EMPTY_TEXT,
+  isStringValue,
+  isStringValueList,
+  LOUNGE_UI_STYLES,
+} from "@lounge/ui";
 
 import { computeActiveLineIndex } from "./active-line";
+import { isLookingUp, isRetrying, setSourceOf } from "./component";
 import type { SyncedLyricsConfig } from "./config";
 import { readConfig } from "./config";
 import {
@@ -39,7 +51,7 @@ import {
   LYRICS_LAYER_TEARDOWN,
   LYRICS_LAYER_STATE,
 } from "./layer-runtime";
-import { paintPickerPill, requestPopout } from "./picker";
+import { requestPopout, requestProvider } from "./picker";
 import type { LyricsFetch } from "./provider";
 import { fillLyricRow, isKnownLanguage } from "./row-view";
 import type { LyricRow, LyricsPayload } from "./row-view";
@@ -64,6 +76,8 @@ interface StoreState {
   readonly track: {
     readonly author: string;
     readonly title: string;
+    /** Names the track to the component's in-flight lookup set. */
+    readonly videoId: string;
   } | null;
 }
 
@@ -81,13 +95,57 @@ export interface PageLyricsOptions {
   readonly timeoutMs?: number;
 }
 
-/** The pure functions the serialised layer is handed, as source. */
+/**
+ * The design system's picker, as source the page program can run.
+ *
+ * The layer's picker is the same `createSearchSelect` the settings dialog
+ * builds, but the layer is serialised into the page and imports do not
+ * survive serialisation. Two facts make a bundler unnecessary:
+ *
+ * - the factories are pure DOM code, so their `Function.prototype.toString`
+ *   is complete source (the same discipline the hooks use); and
+ * - the music page's registry already HAS the `ui-combobox` elements — the
+ *   app's preload registers them into the page's registry (which survives
+ *   YouTube's custom-elements adapter) before any component is built.
+ *
+ * So the program embeds the factory functions and the stylesheet text; the
+ * layer decides between the design-system control and its native `<select>`
+ * by checking the registry, which also covers hosts without the preload.
+ */
+const designSystemSource = (): string =>
+  [
+    // The factory and every helper AND value it closes over, bound at their
+    // own names: the serialised bodies reference them as module-scope values,
+    // so the page needs the same names in scope. (None collide with the
+    // layer's own locals.)
+    `const CHEVRON = ${JSON.stringify(CHEVRON)};`,
+    `const EMPTY_TEXT = ${JSON.stringify(EMPTY_TEXT)};`,
+    `const buildSkeleton = ${buildSkeleton.toString()};`,
+    `const buildTemplate = ${buildTemplate.toString()};`,
+    `const asListData = ${asListData.toString()};`,
+    `const isStringValue = ${isStringValue.toString()};`,
+    `const isStringValueList = ${isStringValueList.toString()};`,
+    `const createSearchSelect = ${createSearchSelect.toString()};`,
+    // The stylesheet as a JS value, not a bare statement: raw CSS text is not
+    // valid script, so it ships as a const the layer's style node reads.
+    `const loungeUiStyles = ${JSON.stringify(LOUNGE_UI_STYLES)};`,
+  ].join("\n");
+
+/**
+ * The pure functions and design-system pieces the serialised layer is handed.
+ *
+ * The factory ships as source too (see `designSystemSource`): the layer's
+ * picker is the settings dialog's control, built in the page against the
+ * elements the app's preload registered there.
+ */
 const hooksSource = (): string =>
   [
     `computeActiveLineIndex: ${computeActiveLineIndex.toString()}`,
+    `createSearchSelect: ${createSearchSelect.toString()}`,
     `fillLyricRow: ${fillLyricRow.toString()}`,
-    `paintPickerPill: ${paintPickerPill.toString()}`,
     `requestPopout: ${requestPopout.toString()}`,
+    `requestProvider: ${requestProvider.toString()}`,
+    `styles: ${JSON.stringify(LOUNGE_UI_STYLES)}`,
     // Not called by the layer: shipped with the hidden config so a later
     // requirement can decide to stop at a known source without a new program.
     `isKnownLanguage: ${isKnownLanguage.toString()}`,
@@ -105,6 +163,9 @@ const hooksSource = (): string =>
 export const renderLyricsPageScript = (payload: LyricsPayload): string =>
   [
     "(() => {",
+    // The design system's factory + stylesheet, as source: pure DOM code, so
+    // serialisation carries it intact (see designSystemSource's doc).
+    designSystemSource(),
     `const hooks = {\n${hooksSource()}\n};`,
     `const payload = ${JSON.stringify(payload)};`,
     `globalThis.${LYRICS_LAYER_DATA} = payload;`,
@@ -157,25 +218,174 @@ const rowsFor = (
 const basePayload = (
   state: StoreState,
   config: SyncedLyricsConfig,
-  lyrics: ReturnType<typeof rowsFor>
+  lyrics: ReturnType<typeof rowsFor>,
+  ctx: PluginContext
 ): LyricsPayload => ({
   fontSize: config.fontSize,
   lyrics: lyrics === null ? null : { kind: lyrics.kind, rows: lyrics.rows },
   mode: config.display === "tab" ? "tab" : "page",
-  status: lyrics === null ? "No lyrics" : "",
+  provider: config.provider,
+  source: displayedSource(ctx, state.track?.videoId ?? "", lyrics),
+  status: statusFor(
+    state,
+    config,
+    lyrics,
+    isLookingUp(ctx, state.track?.videoId ?? "") ||
+      isRetrying(ctx, state.track?.videoId ?? "")
+  ),
+  emptyHint: emptyHintFor(
+    config,
+    lyrics,
+    isLookingUp(ctx, state.track?.videoId ?? "") ||
+      isRetrying(ctx, state.track?.videoId ?? "")
+  ),
   track: state.track === null ? null : { ...state.track },
 });
 
-/** A payload identity: a change here is the only reason to inject again. */
-const signatureOf = (state: StoreState, config: SyncedLyricsConfig): string =>
+/**
+ * The empty state's wording, honest about where the lookup stands: while the
+ * component's chain is still running the tab says so; only once it answered
+ * nothing does the status claim there are no synced lyrics. The layer keeps
+ * this status visible in the YouTube fallback view, where an unexplained
+ * blank would read as broken.
+ */
+const emptyStatus = (empty: boolean, lookingUp: boolean): string => {
+  if (!empty) {
+    return "";
+  }
+  return lookingUp ? "Looking up lyrics…" : "No synced lyrics found";
+};
+
+/** The picker's names, as the status line uses them. */
+const PROVIDER_LABELS: Record<string, string> = {
+  lrclib: "LRCLIB",
+  netease: "NetEase",
+  youtube: "YouTube Music",
+};
+
+/**
+ * The empty state's guidance line.
+ *
+ * No rows and nothing in flight: the listener should know the pane is not
+ * stuck — the configured provider decided this, and either the picker above
+ * or the fallback switch changes it. While a lookup runs there is nothing to
+ * decide yet, so no hint.
+ *
+ * @param config the plugin config, the fallback switch included
+ * @param lyrics the rows already parsed, or null
+ * @param lookingUp whether a lookup or retry is in flight
+ * @returns the hint, empty when it would be noise
+ */
+const emptyHintFor = (
+  config: SyncedLyricsConfig,
+  lyrics: ReturnType<typeof rowsFor>,
+  lookingUp: boolean
+): string => {
+  if (lyrics !== null || lookingUp) {
+    return "";
+  }
+  return "Pick another provider above, or allow fallback in the plugin settings.";
+};
+
+/**
+ * The status line, naming the configured provider when it alone was asked.
+ *
+ * With the fallback switch off, "no synced lyrics found" would read as a
+ * lookup that failed all sources, while it only asked one — the line says
+ * which. A static shelf under the YouTube Music default with the switch off
+ * is that provider's own record: the plain text stays on screen (it is the
+ * answer the listener chose), and the status explains the missing sync.
+ *
+ * @param state the store snapshot being worded
+ * @param config the plugin config, provider and switch included
+ * @param lyrics the rows already parsed, or null
+ * @param lookingUp whether a lookup or retry is in flight
+ * @returns the status line, empty when nothing needs saying
+ */
+const statusFor = (
+  state: StoreState,
+  config: SyncedLyricsConfig,
+  lyrics: ReturnType<typeof rowsFor>,
+  lookingUp: boolean
+): string => {
+  if (lyrics !== null) {
+    const onlyThisProvider =
+      lyrics.kind === "static" &&
+      config.provider === "youtube" &&
+      !config.fallback &&
+      !lookingUp;
+    return onlyThisProvider
+      ? `${PROVIDER_LABELS.youtube} has no synced lyrics for this track — showing plain lyrics`
+      : "";
+  }
+  const empty = state.lyrics === null;
+  if (!empty || lookingUp) {
+    return emptyStatus(empty, lookingUp);
+  }
+  const label = PROVIDER_LABELS[config.provider];
+  if (!config.fallback && label !== undefined) {
+    return `${label} has no synced lyrics for this track`;
+  }
+  return emptyStatus(empty, lookingUp);
+};
+
+/**
+ * Which provider the displayed timed set came from, as the layer's picker
+ * shows it.
+ *
+ * The store's lyric shape is app-owned and carries no provider, so the
+ * component records the source of the set it wrote beside the context, and
+ * this path reads it back. A static set is YouTube's own text — the shelf —
+ * and so is "no lyrics": both display `youtube`.
+ */
+/**
+ * Which provider the displayed set came from, as the layer's picker shows it.
+ *
+ * The component records the source of every set it writes (`setSourceOf`): a
+ * YouTube Music timed record fetched from the mobile client is YouTube's, not
+ * "LRCLIB" — the old guess (`timed → lrclib`) mislabelled the provider's own
+ * sync, which is exactly what the picker showed for it. Sets nobody recorded
+ * (another writer's) keep the shape guess: timed reads lrclib, the rest
+ * youtube.
+ *
+ * @param ctx the plugin context
+ * @param videoId the playing track
+ * @param lyrics the rows already parsed, or null
+ * @returns the source name the picker displays
+ */
+const displayedSource = (
+  ctx: PluginContext,
+  videoId: string,
+  lyrics: ReturnType<typeof rowsFor>
+): "lrclib" | "netease" | "youtube" =>
+  setSourceOf(ctx, videoId) ??
+  (lyrics !== null && lyrics.kind === "timed" ? "lrclib" : "youtube");
+
+/**
+ * A payload identity: a change here is the only reason to inject again.
+ *
+ * The lookup state is part of it on purpose: the empty state's wording
+ * ("Looking up lyrics…" vs "No synced lyrics found") is not a store slice, so
+ * a lookup that ends — or a retry that starts — must re-ship the payload even
+ * though the track and lyrics references are unchanged. Without it a failed
+ * lookup left "Looking up lyrics…" frozen on screen for the rest of the song
+ * (seen live).
+ */
+export const signatureOf = (
+  state: StoreState,
+  config: SyncedLyricsConfig,
+  lookingUp: boolean
+): string =>
   JSON.stringify([
     config.display,
     config.fontSize,
+    config.fallback,
     config.knownLanguages,
     config.targetLang,
     config.translate,
     state.track ?? null,
     state.lyrics,
+    lookingUp,
   ]);
 
 /** Installs the in-page renderer and keeps it in step with the store.
@@ -226,6 +436,8 @@ export const createPageLyrics = (
     // `{ ... } | null`, so it cannot collide with a real update.
     let lastTrack: StoreState["track"] | undefined;
     let lastLyrics: StoreLyrics | undefined;
+    /** The last published empty-state wording, so a flip re-ships. */
+    let lastLookingUp: boolean | undefined;
     /** Bumped per ship, so a late translation cannot overwrite a newer track. */
     let generation = 0;
 
@@ -242,14 +454,27 @@ export const createPageLyrics = (
       // track and lyrics objects are the very same ones as last time. Nothing
       // in the payload can have changed, and the config here is fixed for the
       // life of this subscription — drop the tick before any serialisation.
-      if (state.track === lastTrack && state.lyrics === lastLyrics) {
+      // The lookup state is the one exception: it is not a store slice, and a
+      // lookup that just ended (or a retry that just started) must re-word the
+      // empty state — a failed lookup used to leave "Looking up lyrics…" on
+      // screen for the rest of the song. The flip is picked up at the next
+      // store tick, at most a second later.
+      const lookingUp =
+        isLookingUp(ctx, state.track?.videoId ?? "") ||
+        isRetrying(ctx, state.track?.videoId ?? "");
+      if (
+        state.track === lastTrack &&
+        state.lyrics === lastLyrics &&
+        lookingUp === lastLookingUp
+      ) {
         return;
       }
       lastTrack = state.track;
       lastLyrics = state.lyrics;
+      lastLookingUp = lookingUp;
       // A new track object with the same content still ships nothing: the
       // signature is the exact throttle, the references are only the fast path.
-      const signature = signatureOf(state, config);
+      const signature = signatureOf(state, config, lookingUp);
       if (signature === shipped) {
         return;
       }
@@ -258,7 +483,7 @@ export const createPageLyrics = (
       const current = generation;
 
       const lyrics = rowsFor(state.lyrics);
-      const base = basePayload(state, config, lyrics);
+      const base = basePayload(state, config, lyrics, ctx);
       // The original text goes out first: a translation must never delay the
       // lyrics themselves, and a slow request leaves a readable panel behind.
       ship(base);
@@ -278,7 +503,10 @@ export const createPageLyrics = (
         ship({
           ...base,
           lyrics: { kind: lyrics.kind, rows: translated.rows },
-          status: translated.status,
+          // A successful translation has nothing to say: keep the base
+          // status (the provider explanation a plain shelf carries) rather
+          // than blanking it. A failed one words the failure instead.
+          status: translated.status === "" ? base.status : translated.status,
         });
       })();
     };

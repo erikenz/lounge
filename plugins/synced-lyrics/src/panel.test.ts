@@ -11,7 +11,8 @@ const translating: SyncedLyricsConfig = {
   display: "page",
   fontSize: 14,
   knownLanguages: [],
-  provider: "lrclib",
+  provider: "auto",
+  fallback: true,
   targetLang: "pt-BR",
   translate: true,
 };
@@ -20,7 +21,8 @@ const untranslated: SyncedLyricsConfig = {
   display: "page",
   fontSize: 14,
   knownLanguages: [],
-  provider: "lrclib",
+  provider: "auto",
+  fallback: false,
   targetLang: "en",
   translate: false,
 };
@@ -30,7 +32,8 @@ const knowsEnglish: SyncedLyricsConfig = {
   display: "page",
   fontSize: 14,
   knownLanguages: ["en"],
-  provider: "lrclib",
+  provider: "auto",
+  fallback: true,
   targetLang: "pt-BR",
   translate: true,
 };
@@ -114,8 +117,9 @@ describe("renderSyncedLyricsPanelHtml", () => {
     const html = renderSyncedLyricsPanelHtml({
       display: "page",
       fontSize: 14,
+      fallback: false,
       knownLanguages: [],
-      provider: "lrclib",
+      provider: "auto",
       targetLang: "en",
       translate: false,
     });

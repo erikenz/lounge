@@ -16,19 +16,39 @@ export const TARGET_LANG_PATH = "targetLang";
 export const DEFAULT_TARGET_LANG = "en";
 
 /**
- * Which lyrics provider the component asks when a track starts.
+ * Which lyrics provider the component asks first for a track.
  *
- * LRCLIB is the only one, and the field exists because it is the seam a second
- * provider plugs into: the component reads it, the schema validates it, and the
- * settings UI renders it as a select rather than free text.
+ * `auto` keeps the old behavior — the configured lookup order starts on
+ * LRCLIB, and NetEase answers when LRCLIB has nothing; a named provider is
+ * asked first, with the others as fallbacks. When no source has timed lyrics,
+ * the layer shows YouTube's own shelf — the fallback the picker's value
+ * resolves to when nothing was configured.
+ *
+ * The picker inside the lyrics tab lists the providers by name and writes this
+ * same key: choosing one there re-aims the lookup (and future tracks) at that
+ * provider.
  */
 export const PROVIDER_PATH = "provider";
 
-/** The provider ids {@link PROVIDER_PATH} accepts. */
-export const PROVIDERS = ["lrclib"] as const;
+/** The provider values {@link PROVIDER_PATH} accepts. */
+export const PROVIDERS = ["auto", "lrclib", "netease", "youtube"] as const;
 
-/** Default provider: the only one, so the default and the value are one thing. */
-export const DEFAULT_PROVIDER = "lrclib";
+/** Default provider: the automatic lookup order, as the app has always used. */
+export const DEFAULT_PROVIDER = "auto";
+
+/**
+ * Whether the plugin may ask a different provider when the configured one
+ * cannot answer a track with synced lyrics.
+ *
+ * Checked (the default), the lookup falls through to the other providers until
+ * one answers. Unchecked, the configured provider's own answer stands — plain
+ * text where plain text is what it has, with an explanation on screen — and no
+ * other provider is asked for that track.
+ */
+export const FALLBACK_PATH = "fallback";
+
+/** Default: fallback stays available, as the plugin has always behaved. */
+export const DEFAULT_FALLBACK = true;
 
 /**
  * Languages the user already understands, as lowercase two-letter codes.

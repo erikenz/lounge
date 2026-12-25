@@ -238,8 +238,6 @@ if (userDataOverride !== undefined) {
   console.info(`[lounge-music] userData redirected to ${resolved}`);
 }
 
-/** Whether an external CDP client owns the page target for this session. */
-let remoteDebuggingActive = false;
 try {
   const debuggingPlan = resolveRemoteDebuggingPlan({
     enabled: process.env[REMOTE_DEBUGGING_ENV],
@@ -254,9 +252,8 @@ try {
     // Node-based CDP clients (puppeteer, chrome-devtools MCP, playwright)
     // connect over WebSocket; without this Chromium rejects the handshake.
     app.commandLine.appendSwitch("remote-allow-origins", "*");
-    remoteDebuggingActive = true;
     console.info(
-      `[lounge-music] remote debugging on ${debuggingPlan.connectUrl} (CDP interception disabled for this session; wait for Chromium's "DevTools listening" line)`
+      `[lounge-music] remote debugging on ${debuggingPlan.connectUrl} (the app's own interceptor stays attached; wait for Chromium's "DevTools listening" line)`
     );
   }
 } catch (error: unknown) {
@@ -946,10 +943,15 @@ const attachCoreToWindow = (window: BrowserWindow): IntegrationCore => {
   const core = createIntegrationCore({
     videoEvents: videoEvents.source,
     webContentsLike: toWebContentsLike(window.webContents),
-    // With the remote debugging port exposed, an external CDP client owns the
-    // page target: Chromium allows one debugger client per target, so the
-    // interceptor stays dormant for this session (`./remote-debugging.ts`).
-    intercept: !remoteDebuggingActive,
+    // Always intercept, port open or not. The port's external clients and the
+    // app's own debugger coexist (both attached sessions worked side by side
+    // and fed the same store), and a plain dev session — a port nobody ever
+    // connects to — must not lose the wire: without InnerTube traffic the
+    // store never learns the track, which is what silently killed synced
+    // lyrics in every dev build. If Electron does refuse the attach because
+    // something else owns the target, the interceptor reports that and the
+    // session idles wire-side exactly as before (`./remote-debugging.ts`).
+    intercept: true,
   });
   const previous = activeCore;
   activeCore = core;

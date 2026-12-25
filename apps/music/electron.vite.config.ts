@@ -20,10 +20,18 @@ export default defineConfig({
       // electron-vite 6 has no Electron 45 entry in its node-target table and
       // would fall back to a needlessly old target.
       target: "node24",
-      // Minify the production main bundle (issue #74): the app ships a
-      // self-contained bundle read and parsed once per process, so the raw
-      // source is pure overhead at launch. Does not touch externals.
-      minify: true,
+      // NOT minified. Issue #74 minified this bundle for launch time, but the
+      // plugins' page UI is serialised with `Function.prototype.toString`
+      // (the synced-lyrics layer, and the @lounge/ui factories it embeds) —
+      // and the minifier renames module-scope values (buildSkeleton became
+      // `j_` live), so a serialised function's body referenced names that do
+      // not exist in the page and the whole program threw. The plugin's own
+      // serialised functions survive mangling only because they are
+      // self-contained by design; the factory set closes over module values
+      // and cannot be. Serialisation correctness wins over the bundle's
+      // parse-once cost: a few extra MB parsed once per process against a
+      // feature that dies outright.
+      minify: false,
       // Bundle workspace packages (@lounge/*) into the main bundle: they are
       // source-only TS packages whose extensionless relative imports are
       // invalid in real Node ESM. Only Electron and Node builtins stay
@@ -34,6 +42,7 @@ export default defineConfig({
           "@lounge/ipc",
           "@lounge/store",
           "@lounge/plugin-kit",
+          "@lounge/ui",
           "@lounge/plugin-precise-volume",
           "@lounge/plugin-skip-clipboard",
           "@lounge/plugin-channel-defaults",
@@ -61,13 +70,16 @@ export default defineConfig({
       // the D-Bus and Electron surfaces stay intact.
       minify: true,
       // Same external policy as main: bundle @lounge/*, externalize only
-      // Electron and Node builtins.
+      // Electron and Node builtins. A sandboxed preload can only load what is
+      // bundled into it — a workspace package left external is exactly the
+      // `module not found` that kills the whole script.
       externalizeDeps: {
         exclude: [
           "@lounge/core",
           "@lounge/ipc",
           "@lounge/store",
           "@lounge/plugin-kit",
+          "@lounge/ui",
         ],
       },
       // Sandboxed preload scripts must be CommonJS: Electron cannot load an ESM

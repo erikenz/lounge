@@ -16,17 +16,19 @@ describe("configSchema", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
-      provider: "lrclib",
+      provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: false,
     });
   });
 
-  it("accepts the one provider, a language tag, a size and a boolean", () => {
+  it("accepts a provider value, a language tag, a size and a boolean", () => {
     const parsed = configSchema.safeParse({
       fontSize: 20,
       knownLanguages: ["en", "es"],
-      provider: "lrclib",
+      provider: "auto",
+      fallback: true,
       targetLang: "pt-BR",
       translate: true,
     });
@@ -35,7 +37,8 @@ describe("configSchema", () => {
       display: "tab",
       fontSize: 20,
       knownLanguages: ["en", "es"],
-      provider: "lrclib",
+      provider: "auto",
+      fallback: true,
       targetLang: "pt-BR",
       translate: true,
     });
@@ -65,9 +68,30 @@ describe("configSchema", () => {
     ).toBe(true);
   });
 
-  it("rejects a provider id there is no implementation for", () => {
-    for (const provider of ["lyricsgenius", "LRCLIB", "", null, 1]) {
+  it("rejects a provider value there is no implementation for", () => {
+    for (const provider of ["lyricsgenius", "", null, 1]) {
       expect(configSchema.safeParse({ provider }).success).toBe(false);
+    }
+  });
+
+  it('reads the stored "lrclib" value as itself — it is a provider again', () => {
+    // v0.10.1 stored the fetch provider id, and that id still names a real
+    // provider in the new list: the value needs no migration, and a stored
+    // config keeps meaning "ask LRCLIB first".
+    expect(readConfig({ get: () => "lrclib" }).provider).toBe("lrclib");
+  });
+
+  it('keeps a stored "lrclib" through the schema, so the pick persists', () => {
+    // ctx.set re-parses the WHOLE stored document on every write, so a schema
+    // that rewrote the value would silently undo every picker choice of it
+    // (found live: an LRCLIB pick landed as "auto" on disk). "lrclib" is a
+    // real provider now, and a v0.10.1 file's value — whose meaning was the
+    // automatic choice — parses to the same behavior either way, because the
+    // automatic order already asks LRCLIB first.
+    const parsed = configSchema.safeParse({ provider: "lrclib" });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.provider).toBe("lrclib");
     }
   });
 
@@ -139,7 +163,8 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
-      provider: "lrclib",
+      provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: false,
     });
@@ -151,7 +176,8 @@ describe("readConfig", () => {
         readerWith({
           fontSize: 18,
           knownLanguages: ["es"],
-          provider: "lrclib",
+          provider: "auto",
+          fallback: true,
           targetLang: "de",
           translate: true,
         })
@@ -160,7 +186,8 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 18,
       knownLanguages: ["es"],
-      provider: "lrclib",
+      provider: "auto",
+      fallback: true,
       targetLang: "de",
       translate: true,
     });
@@ -171,7 +198,8 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: ["en", "es"],
-      provider: "lrclib",
+      provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: false,
     });
@@ -192,7 +220,8 @@ describe("readConfig", () => {
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
-      provider: "lrclib",
+      provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: true,
     });

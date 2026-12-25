@@ -126,6 +126,38 @@ describe("translateRows", () => {
     expect(result.status).toBe("Already in en");
   });
 
+  it("leaves interlude markers untranslated", async () => {
+    // A record marks an instrumental break with a bare note ("♪"); the
+    // service "translates" it right back, and rendering that as the row's
+    // translation drew a second, dimmer note under the first (seen live).
+    const { fetch } = callsTo([
+      [
+        ["uno\n", "one\n", null, null, 10],
+        ["\u266A\n", "\u266A\n", null, null, 10],
+        ["tres", "three", null, null, 10],
+      ],
+      null,
+      "en",
+    ]);
+
+    const result = await translateRows(
+      [
+        { startTimeMs: 0, text: "one", translation: null },
+        { startTimeMs: 5000, text: "\u266A", translation: null },
+        { startTimeMs: 12_500, text: "three", translation: null },
+      ],
+      translating,
+      { fetch }
+    );
+
+    expect(result.rows.map((row) => row.translation)).toEqual([
+      "uno",
+      null,
+      "tres",
+    ]);
+    expect(result.status).toBe("");
+  });
+
   it("says so when the answer does not line up with the source", async () => {
     const { fetch } = callsTo([
       [["uno\n", "one\n", null, null, 10]],

@@ -17,6 +17,7 @@ import {
   createPageLyrics,
   renderLyricsPageScript,
   renderLyricsPageTeardownScript,
+  signatureOf,
 } from "./page";
 import type { LyricsFetch, LyricsResponse } from "./provider";
 import type { LyricsPayload } from "./row-view";
@@ -42,12 +43,15 @@ interface TestState {
 }
 
 const payload: LyricsPayload = {
+  emptyHint: "",
   fontSize: 14,
   lyrics: {
     kind: "timed",
     rows: [{ startTimeMs: 0, text: "one", translation: null }],
   },
   mode: "page",
+  provider: "auto",
+  source: "lrclib",
   status: "",
   track: { author: "Artist", title: "Song" },
 };
@@ -156,7 +160,7 @@ const createHarness = (
 };
 
 /** Lets a queued translation request settle. */
-const settle = (): Promise<void> => sleep(0);
+const settle = async (): Promise<void> => await sleep(0);
 
 describe("renderLyricsPageScript", () => {
   it("is one self-contained program a page can parse", () => {
@@ -259,11 +263,65 @@ describe("createPageLyrics", () => {
     expect(script).toContain('"startTimeMs":0');
   });
 
-  it("says No lyrics when the track has none", () => {
+  it("re-ships when the lookup state flips on an unchanged store", () => {
+    // A failed lookup used to leave "Looking up lyrics…" frozen: the wording
+    // is not a store slice, and the payload identity did not include it, so
+    // the throttle swallowed the re-ship. The lookup state is part of the
+    // identity now — a flip is a new payload even when the store is identical.
+    const state = {
+      playback: { currentTime: 10, duration: 200 },
+      lyrics: null,
+      track: { author: "Artist", title: "Song", videoId: "v1" },
+    };
+    const config = {
+      display: "tab",
+      fontSize: 16,
+      knownLanguages: [],
+      provider: "youtube",
+      fallback: true,
+      targetLang: "en",
+      translate: true,
+    } as const;
+
+    expect(signatureOf(state, config, true)).not.toBe(
+      signatureOf(state, config, false)
+    );
+  });
+
+  it('says "No synced lyrics found" when the track has none and nothing is in flight', () => {
     const harness = createHarness({ initial: { lyrics: null } });
 
-    expect(harness.injections[0]).toContain('"status":"No lyrics"');
+    expect(harness.injections[0]).toContain(
+      '"status":"No synced lyrics found"'
+    );
     expect(harness.injections[0]).toContain('"lyrics":null');
+  });
+
+  it("names the provider when the fallback switch leaves it alone", () => {
+    // No lyrics and the switch off: only the configured provider was asked,
+    // so the status says which one, not "no synced lyrics" across the board.
+    const harness = createHarness({
+      config: { provider: "lrclib", fallback: false },
+      initial: { lyrics: null },
+    });
+
+    expect(harness.injections[0]).toContain(
+      '"status":"LRCLIB has no synced lyrics for this track"'
+    );
+  });
+
+  it("explains a plain shelf under the YouTube default with the switch off", () => {
+    // The shelf IS the answer the listener picked; the line explains why
+    // nothing is highlighted, so the plain rows do not read as broken.
+    const harness = createHarness({
+      config: { provider: "youtube", fallback: false },
+      initial: { lyrics: { kind: "static", text: "YouTube's shelf" } },
+    });
+
+    expect(harness.injections[0]).toContain(
+      '"status":"YouTube Music has no synced lyrics for this track — showing plain lyrics"'
+    );
+    expect(harness.injections[0]).toContain('"kind":"static"');
   });
 
   it("injects nothing when a store change is not a lyric or track change", () => {
