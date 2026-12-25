@@ -16,9 +16,41 @@ headless and unstyled, and Lounge supplies the styles.
 - `@lounge/ui/elements` is the registration entry: importing it registers the
   `ui-*` custom elements. Host apps import it once in their browser/preload
   entry, before the first control is created.
+- `@lounge/ui/page` is the page runtime: one bundled classic script
+  (`dist/page.iife.js`) that registers the elements into the CURRENT registry
+  and installs the factories as `globalThis.loungeUi`. It exists for pages
+  that cannot import modules — plugin UI shipped as serialised source (the
+  synced-lyrics layer inside YouTube Music) embeds its text, guarded by
+  `if (globalThis.loungeUi === undefined) { try { … } catch { … } }`.
 - The factories never import the registration entry themselves, so the package
   stays loadable on Node (unit tests, type-only consumers) — the host owns
   registration.
+
+## How plugins consume the design system
+
+Plugin UI has two distinct worlds, and each gets the package differently:
+
+- **Window/preload UI** (a settings dialog, an overlay) imports `@lounge/ui`
+  the ordinary way: real modules, `@lounge/ui/elements` in the preload entry,
+  factories called directly.
+- **Page-serialised UI** (anything injected into a host page as a script) can
+  neither import nor rely on the host's own registration — YouTube replaces
+  its registry, so the app preload's registration is invisible to page-world
+  code, and `customElements.get` lies (the page's adapter hides the app's
+  registrations). Two things make it work: the factories are pure DOM code, so
+  their `Function.prototype.toString()` is complete source and can be shipped
+  as text beside the program's hooks; and the honest capability check is
+  `"items" in document.createElement("ui-combobox")` — a created element
+  upgrades — not the registry's `get`. `plugins/synced-lyrics` (the lyrics
+  layer's picker) is the worked example.
+
+One constraint this imposes on the app's build: the main-process bundle is
+**not minified**, because a minifier renames module-scope values and a
+serialised factory's body would reference names that do not exist in the page
+(`buildSkeleton` arrived as `j_` live). The plugin's own serialised functions
+survive mangling only because they are self-contained by design; the factory
+set closes over module values and cannot be. Serialization correctness wins
+over the bundle's parse-once cost.
 
 ## Conventions
 

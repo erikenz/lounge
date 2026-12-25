@@ -86,14 +86,28 @@ export interface LayerHooks {
     startTimesMs: readonly number[],
     currentTimeMs: number
   ) => number;
+  /**
+   * The design system's single-select factory, shipped as source beside the
+   * hooks (see `./page`): the picker is the same control the settings dialog
+   * builds. `undefined` when the page has no registered `ui-combobox`
+   * elements — the layer's picker falls back to a native `<select>`.
+   */
+  readonly createSearchSelect?:
+    | typeof import("@lounge/ui").createSearchSelect
+    | undefined;
   readonly fillLyricRow: (
     row: HTMLElement,
     original: string,
     translation: string | null
   ) => void;
-  readonly requestPopout: () => void;
   /** Re-aims the lookup (and the default) at the provider the user picked. */
   readonly requestProvider: (provider: PickerChoice) => void;
+  readonly requestPopout: () => void;
+  /**
+   * The design system's stylesheet for the factory's controls, or `""` when
+   * the factory is absent.
+   */
+  readonly styles: string;
 }
 
 /** The handle one mounted layer leaves on the page, for re-use and teardown. */
@@ -151,6 +165,12 @@ export const installLyricsLayer = (
     "border-color:#f2f2f5;outline:none}",
     "#lounge-lyrics .lounge-lyrics-provider option{background:#17171d;",
     "color:#f2f2f5}",
+    // The design-system combobox, when the runtime installed it: keep the
+    // row compact in the narrow tab (the shared styles size the row for the
+    // settings dialog's wider column).
+    "#lounge-lyrics .lounge-lyrics-provider-ui{flex:0 1 auto;min-width:0}",
+    "#lounge-lyrics .lounge-lyrics-provider-ui .lounge-ui-row{flex:0 1 190px;}",
+    "#lounge-lyrics .lounge-lyrics-provider-ui input{min-width:0}",
     "#lounge-lyrics .lounge-lyrics-popout{appearance:none;cursor:pointer;",
     "margin-left:auto;padding:5px 10px;border:0;border-radius:8px;",
     "background:transparent;color:#8a8a99;font:inherit;font-size:17px}",
@@ -172,8 +192,23 @@ export const installLyricsLayer = (
     "#lounge-lyrics .line .translation{display:block;font-size:.85em;",
     "opacity:.75;font-weight:400}",
     "#lounge-lyrics .line.active{color:#f6f6fa;font-weight:600}",
-    "#lounge-lyrics .lounge-lyrics-status{min-height:15px;margin-top:6px;",
-    "font-size:11px;color:#7c7c8a}",
+    // The status is the layer's explanation line and sits directly under the
+    // provider picker, persistently: an explanation that scrolls away or
+    // flickers is an explanation the reader never sees.
+    "#lounge-lyrics .lounge-lyrics-status{flex:0 0 auto;min-height:15px;",
+    "font-size:11px;color:#7c7c8a;padding:0 0 2px}",
+    // With no rows at all the pane is the empty state's: a title line and a
+    // guidance line, centered, at the sizes the page's own empty message
+    // uses — an 11px gray float in a 470px pane read as a broken layer.
+    "#lounge-lyrics.lounge-lyrics--empty .lounge-lyrics-status{flex:1 1 auto;",
+    "display:flex;flex-direction:column;align-items:center;",
+    "justify-content:center;gap:8px;padding:0 8px;text-align:center;",
+    "font-size:15px;color:var(--ytmusic-text-primary,#f2f2f5)}",
+    "#lounge-lyrics .lounge-lyrics-hint{display:none}",
+    "#lounge-lyrics.lounge-lyrics--empty .lounge-lyrics-hint{display:block;",
+    "font-size:12px;color:var(--ytmusic-text-secondary,#8a8a99);",
+    "max-width:280px;line-height:1.5}",
+    "#lounge-lyrics.lounge-lyrics--empty .lounge-lyrics-body{display:none}",
   ].join("");
 
   // The fixed box: a translucent overlay on the right, so the video shows
@@ -199,8 +234,13 @@ export const installLyricsLayer = (
     "#9a9aa8)}",
     "#lounge-lyrics.lounge-lyrics--tab .line.active{color:var(--ytmusic-text-primary,",
     "#f6f6fa)}",
-    // Provider "YouTube": YouTube's own text is the one on screen.
-    "#lounge-lyrics.lounge-lyrics--tab.lounge-lyrics--yt .lounge-lyrics-body{",
+    // Provider "YouTube": YouTube's own text is the one on screen. Only the
+    // title and the rows step aside; the STATUS stays visible, so a tab whose
+    // shelf is empty or still loading reads as an explained state (the status
+    // says "looking up" or "no synced lyrics") instead of a lone control
+    // floating in a blank box.
+    "#lounge-lyrics.lounge-lyrics--tab.lounge-lyrics--yt .lounge-lyrics-title,",
+    "#lounge-lyrics.lounge-lyrics--tab.lounge-lyrics--yt .lounge-lyrics-lines{",
     "display:none}",
   ].join("");
 
@@ -229,6 +269,62 @@ export const installLyricsLayer = (
     return document.querySelector<HTMLElement>(PANE_TAG_SELECTOR);
   };
 
+  /**
+   * Keeps the page's Lyrics tab clickable.
+   *
+   * YouTube disables the tab itself when ITS record has no lyrics (three
+   * ways at once: the `disabled` attribute, `aria-disabled`, and inline
+   * `pointer-events: none`). Our layer can still answer that track — another
+   * provider's set, or the empty state — so a disabled tab locks the listener
+   * out of lyrics that exist. Stripping the three is not sticky (YouTube
+   * re-disables on every track change), so this runs on the clock tick.
+   */
+  const enableLyricsTab = (): void => {
+    for (const tabHeader of document.querySelectorAll(TAB_HEADER_SELECTOR)) {
+      if (!/^lyrics$/iu.test((tabHeader.textContent ?? EMPTY).trim())) {
+        continue;
+      }
+      // The test host's fake nodes have no `closest`; the header IS the tab
+      // there, so the walk is a live-DOM affordance only.
+      const host =
+        typeof tabHeader.closest === "function"
+          ? (tabHeader.closest("tp-yt-paper-tab") ?? tabHeader)
+          : tabHeader;
+      // The inline style is read as the ATTRIBUTE, not the CSSOM: the fake
+      // nodes carry no CSSStyleDeclaration, and the declaration list is all
+      // this needs either way.
+      const inlineStyle = host.getAttribute("style") ?? "";
+      const none = /(?:^|;)\s*pointer-events\s*:\s*none/iu;
+      const disabled =
+        host.hasAttribute("disabled") ||
+        host.getAttribute("aria-disabled") === "true" ||
+        none.test(inlineStyle);
+      if (!disabled) {
+        return;
+      }
+      host.removeAttribute("disabled");
+      host.removeAttribute("aria-disabled");
+      if (none.test(inlineStyle)) {
+        const kept = inlineStyle
+          .split(";")
+          .filter(
+            (declaration) =>
+              !/^\s*pointer-events\s*:\s*none/iu.test(declaration)
+          )
+          .join(";");
+        if (kept.trim().length === 0) {
+          host.removeAttribute("style");
+        } else {
+          host.setAttribute("style", kept);
+        }
+      }
+      if ("disabled" in host) {
+        (host as { disabled?: boolean }).disabled = false;
+      }
+      return;
+    }
+  };
+
   /** Whether the page says the lyrics tab is the selected one. */
   const lyricsTabSelected = (): boolean => {
     for (const tabHeader of document.querySelectorAll(TAB_HEADER_SELECTOR)) {
@@ -244,17 +340,16 @@ export const installLyricsLayer = (
 
   /** Builds one layer instance and registers it under {@link STATE}. */
   const mount = (first: LyricsPayload, firstHooks: LayerHooks): LayerHandle => {
+    // The picker's closures read the hooks before `handle` exists; the
+    // parameter is the same object `handle.hooks` carries.
+    const handleHooks = firstHooks;
     const root = document.createElement("div");
     root.id = "lounge-lyrics";
 
     const picker = document.createElement("div");
     picker.className = "lounge-lyrics-picker";
-    const providerSelect = document.createElement("select");
-    providerSelect.className = "lounge-lyrics-provider";
-    providerSelect.setAttribute("aria-label", "Lyrics source");
-    providerSelect.setAttribute("title", "Which lyrics this track shows");
     // The list names lyrics PROVIDERS — the same names the settings field
-    // offers, with no "Default" entry: the select's value IS the provider
+    // offers, with no "Default" entry: the control's value IS the provider
     // whose lyrics this track shows (the configured default resolves into it,
     // falling back to YouTube Music when nothing was configured).
     const PICKER_OPTIONS = [
@@ -262,19 +357,103 @@ export const installLyricsLayer = (
       ["netease", "NetEase"],
       ["youtube", "YouTube Music"],
     ] as const;
-    for (const [value, label] of PICKER_OPTIONS) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      providerSelect.append(option);
-    }
+
+    /**
+     * The control the listener picks a provider with.
+     *
+     * The design system's search select — the same control the settings
+     * dialog builds — when the page has both halves it needs: the factory
+     * (shipped as source with the program, see `./page`) and the registered
+     * `ui-combobox` elements (the app's preload registers them in the page's
+     * registry; the registry check is what covers hosts without it). The
+     * native `<select>` remains the fallback, trading polish, never function.
+     */
+    const buildPicker = (): {
+      readonly element: HTMLElement;
+      /** Restates the shown provider without firing the change path. */
+      readonly sync: (value: PickerChoice) => void;
+    } => {
+      // Both halves must exist: the factory (shipped with the hooks) and
+      // elements that actually UPGRADE. The upgrade probe — not
+      // `customElements.get` — is the honest check: YouTube's page wraps the
+      // registry (its custom-elements adapter), and on this page `get`
+      // reports nothing for names the app's preload DID register, while a
+      // created element still upgrades (verified live). A host without the
+      // elements fails the probe and gets the native fallback.
+      const comboboxUpgrades =
+        typeof customElements !== "undefined" &&
+        "items" in document.createElement("ui-combobox");
+      if (
+        comboboxUpgrades &&
+        typeof handleHooks.createSearchSelect === "function"
+      ) {
+        // Named to avoid shadowing the mount's `handle` (the layer handle the
+        // closure below reads hooks from).
+        const combobox = handleHooks.createSearchSelect(document, {
+          ariaLabel: "Lyrics source",
+          placeholder: "Lyrics source",
+        });
+        combobox.setOptions(
+          PICKER_OPTIONS.map(([value, label]) => ({ label, value }))
+        );
+        // The same contract the native select's change listener implements:
+        // a pick pins the provider for this track and re-aims the lookup.
+        combobox.onValue((value) => {
+          if (
+            value === "lrclib" ||
+            value === "netease" ||
+            value === "youtube"
+          ) {
+            picked = value;
+            handle.hooks.requestProvider(value);
+            applyPicker();
+            applyStyles();
+          }
+        });
+        combobox.root.classList.add("lounge-lyrics-provider-ui");
+        return {
+          element: combobox.root,
+          sync: (value) => combobox.setValue(value),
+        };
+      }
+      const providerSelect = document.createElement("select");
+      providerSelect.className = "lounge-lyrics-provider";
+      providerSelect.setAttribute("aria-label", "Lyrics source");
+      providerSelect.setAttribute("title", "Which lyrics this track shows");
+      for (const [value, label] of PICKER_OPTIONS) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        providerSelect.append(option);
+      }
+      providerSelect.addEventListener("change", () => {
+        const { value } = providerSelect;
+        if (value === "lrclib" || value === "netease" || value === "youtube") {
+          picked = value;
+          handle.hooks.requestProvider(value);
+          applyPicker();
+          applyStyles();
+        }
+      });
+      return {
+        element: providerSelect,
+        sync: (value) => {
+          providerSelect.value = value;
+        },
+      };
+    };
+    const pickerControl = buildPicker();
     const popoutButton = document.createElement("button");
     popoutButton.className = "lounge-lyrics-popout";
     popoutButton.textContent = "⧉";
     popoutButton.setAttribute("type", "button");
     popoutButton.setAttribute("title", "Pop the lyrics out into a window");
-    picker.append(providerSelect);
+    picker.append(pickerControl.element);
     picker.append(popoutButton);
+    // The design system's stylesheet, shipped with the hooks: the tokens and
+    // popup styles the combobox needs, placed BEFORE the layer's own rules so
+    // the layer's narrow-tab sizing overrides win the cascade.
+    const runtimeStyles = handleHooks.styles;
 
     const body = document.createElement("div");
     body.className = "lounge-lyrics-body";
@@ -292,11 +471,22 @@ export const installLyricsLayer = (
 
     const status = document.createElement("div");
     status.className = "lounge-lyrics-status";
+    // The explanation lives in its own line INSIDE the status block: writing
+    // `status.textContent` would wipe every child — the hint died on the
+    // first payload exactly that way.
+    const statusText = document.createElement("div");
+    statusText.className = "lounge-lyrics-status-line";
+    const hint = document.createElement("div");
+    hint.className = "lounge-lyrics-hint";
+    status.append(statusText);
+    status.append(hint);
 
     body.append(header);
     body.append(list);
-    body.append(status);
+    // Under the picker, not the bottom: the explanation is what a reader
+    // needs BEFORE scrolling the lines, and it must not move as lines do.
     root.append(picker);
+    root.append(status);
     root.append(body);
 
     const style = document.createElement("style");
@@ -312,6 +502,8 @@ export const installLyricsLayer = (
     /** Identity of the lyric set on screen; a change means a rebuild. */
     let fingerprint = "";
     let timed = false;
+    /** A static set renders as rows too (no highlight, translations only). */
+    let staticRows = false;
     /**
      * The provider the user pinned for this track, `null` until they pick.
      * A new track clears it: the picker reads the configured default again.
@@ -350,25 +542,19 @@ export const installLyricsLayer = (
     };
 
     /**
-     * Which lyrics are on screen: the user's pinned provider, else the
-     * configured default resolved for this track.
+     * Which lyrics are on screen: our synced renderer, always.
      *
-     * A pinned timed provider shows its set only when the component's lookup
-     * brought one — a provider with no lyrics for this track cannot show
-     * anything, so the shelf stands in. The configured default resolves the
-     * same way; `auto` is the old rule — timed lyrics are the whole point of
-     * the plugin, and a static set is something YouTube shows perfectly well.
+     * The provider no longer picks the view. Choosing YouTube Music used to
+     * step aside for the shelf — but the shelf is the one view that cannot
+     * carry our highlight or the translations, and the provider's own record
+     * (fetched by `./youtube`, a static set) renders here with the
+     * translations applied. A timed set renders synced; a static set renders
+     * as rows without a highlight but with translations under every line.
+     * The shelf view only stands in when the store holds nothing at all, the
+     * same no-lyrics case every provider's empty answer takes.
      */
-    const viewOf = (): LyricsView => {
-      if (picked !== null) {
-        return picked === "youtube" || !timed ? "youtube" : "synced";
-      }
-      const { provider } = handle.payload;
-      if (provider === "youtube") {
-        return "youtube";
-      }
-      return timed ? "synced" : "youtube";
-    };
+    const viewOf = (): LyricsView =>
+      timed || staticRows ? "synced" : "youtube";
 
     /**
      * The picker's displayed value: the provider whose lyrics this track
@@ -381,10 +567,14 @@ export const installLyricsLayer = (
     /** Rewrites the style node only when its content actually changed. */
     const applyStyles = (): void => {
       const wantTab = layout === "tab";
-      const hideShelf = wantTab && viewOf() === "synced";
-      const next = `${STYLES_OWN}${wantTab ? STYLES_TAB : STYLES_FIXED}${
-        hideShelf ? STYLES_HIDE_SHELF : EMPTY
-      }`;
+      // The tab pane is ours in every view now: rows (timed or static) fill
+      // it, and a row-less pane shows our own empty state — YouTube's
+      // "Lyrics not available" message underneath would only duplicate it
+      // (both were visible, ours mid-pane and theirs at the bottom edge).
+      const hideShelf = wantTab;
+      const next = `${runtimeStyles}${STYLES_OWN}${
+        wantTab ? STYLES_TAB : STYLES_FIXED
+      }${hideShelf ? STYLES_HIDE_SHELF : EMPTY}`;
       if (next !== styleText) {
         styleText = next;
         style.textContent = next;
@@ -395,6 +585,7 @@ export const installLyricsLayer = (
       const nextClass = [
         wantTab ? "lounge-lyrics--tab" : "lounge-lyrics--fixed",
         youtube ? "lounge-lyrics--yt" : EMPTY,
+        rows.length === 0 ? "lounge-lyrics--empty" : EMPTY,
         "lounge-lyrics",
       ]
         .filter((name) => name !== EMPTY)
@@ -407,7 +598,7 @@ export const installLyricsLayer = (
 
     /** Restates the select's shown value: the provider being displayed. */
     const applyPicker = (): void => {
-      providerSelect.value = pickerValueOf();
+      pickerControl.sync(pickerValueOf());
     };
 
     /**
@@ -525,6 +716,7 @@ export const installLyricsLayer = (
       }
       fingerprint = nextFingerprint;
       timed = lyrics !== null && lyrics.kind === "timed";
+      staticRows = lyrics !== null && lyrics.kind === "static";
       rows = [];
       startTimesMs = [];
       activeIndex = -1;
@@ -547,21 +739,53 @@ export const installLyricsLayer = (
     };
 
     /**
-     * Follows the page's own media element: the one sanctioned read, and the
-     * reason the layer needs no pushed position.
+     * Follows the playback position: the player's own clock first, the media
+     * element as the fallback.
      *
-     * While the element is paused and the playhead has not moved, nothing can
-     * have changed since the last read, so the tick is skipped entirely; a seek
-     * while paused moves `currentTime` and still gets through.
+     * The element is not the song clock. During the player's stream swaps — a
+     * Song/Video toggle, the preloaded next track sliding into the same
+     * element across a track change — the element keeps (or starts) a
+     * different upload's timeline while the song is playing: live sessions
+     * showed `video.currentTime` at 8:35 of a 535 s stream the player's own
+     * bar reported at 1:39. Highlighting from the element walks a foreign
+     * timeline and lands past the last line, which is the "stuck at the
+     * bottom" a track change produced. `#movie_player.getCurrentTime()`
+     * reports the song-relative second the bar shows, which is the timeline
+     * the lyric record's `startTimeMs` values live on, so it wins whenever the
+     * player exposes it; a test host or a bare page has no player element and
+     * falls back to the element's clock.
+     *
+     * While the playhead has not moved and the element is paused, nothing can
+     * have changed since the last read, so the tick is skipped entirely; a
+     * seek while paused moves the position and still gets through.
      */
+    /** The page's player element, carrying YouTube's own clock methods. */
+    interface PlayerElement extends Element {
+      getCurrentTime?: () => number;
+    }
+
     const applyClock = (): void => {
       if (!timed || startTimesMs.length === 0) {
         showActive(-1);
         return;
       }
       const video = document.querySelector<HTMLVideoElement>("video");
-      const timeMs =
-        video === null ? Number.NaN : Math.round(video.currentTime * 1000);
+      let timeMs = Number.NaN;
+      const player = document.querySelector<PlayerElement>("#movie_player");
+      if (player?.getCurrentTime !== undefined) {
+        try {
+          const second = player.getCurrentTime();
+          if (Number.isFinite(second)) {
+            timeMs = Math.round(second * 1000);
+          }
+        } catch {
+          // A player mid-teardown can throw from its own clock; fall through
+          // to the element.
+        }
+      }
+      if (Number.isNaN(timeMs) && video !== null) {
+        timeMs = Math.round(video.currentTime * 1000);
+      }
       if (video?.paused === true && timeMs === lastTimeMs) {
         return;
       }
@@ -569,19 +793,6 @@ export const installLyricsLayer = (
       showActive(handle.hooks.computeActiveLineIndex(startTimesMs, timeMs));
     };
 
-    providerSelect.addEventListener("change", () => {
-      // A choice pins the provider for this track and re-aims the lookup: the
-      // component re-fetches the current track from the named provider (and
-      // future tracks start there). No "Default" entry exists — the configured
-      // default is the picker's own rest value.
-      const { value } = providerSelect;
-      if (value === "lrclib" || value === "netease" || value === "youtube") {
-        picked = value;
-        handle.hooks.requestProvider(value);
-      }
-      applyPicker();
-      applyStyles();
-    });
     popoutButton.addEventListener("click", () => {
       handle.hooks.requestPopout();
     });
@@ -605,7 +816,12 @@ export const installLyricsLayer = (
           : next.track.title;
       subtitle.textContent = next.track === null ? EMPTY : next.track.author;
       list.style.setProperty("--lounge-lyrics-font-size", `${next.fontSize}px`);
-      status.textContent = next.status;
+      if (statusText.textContent !== next.status) {
+        statusText.textContent = next.status;
+      }
+      if (hint.textContent !== next.emptyHint) {
+        hint.textContent = next.emptyHint;
+      }
       paintRows(next);
       syncLayout();
       applyPicker();
@@ -653,6 +869,9 @@ export const installLyricsLayer = (
         handle.apply(incoming, handle.hooks);
       }
       syncLayout();
+      if (layout === "tab") {
+        enableLyricsTab();
+      }
       applyClock();
     }, 200);
 

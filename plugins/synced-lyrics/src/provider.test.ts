@@ -234,6 +234,43 @@ describe("fetchTimedLyrics", () => {
     ).toHaveLength(1);
   });
 
+  it("asks only the configured provider when the fallback switch is off", async () => {
+    const lrclib = createLrclib({
+      "/api/get": { body: record(null) },
+      "/api/search": { body: [] },
+      "/api/v2/search": { body: [] },
+    });
+
+    // The switch off means the configured provider's answer — or its honest
+    // "nothing" — is what the track gets: NetEase is not asked in its place.
+    await expect(
+      fetchTimedLyrics(query, { fetch: lrclib.fetch, fallback: false })
+    ).resolves.toBeNull();
+    const { calls } = lrclib;
+    expect(calls).toHaveLength(3);
+    expect(
+      calls.filter((call) => new URL(call.url).host === "lrclib.net")
+    ).toHaveLength(3);
+    expect(
+      calls.filter((call) => new URL(call.url).host === "music.163.com")
+    ).toHaveLength(0);
+  });
+
+  it("falls back to the next provider while the switch is on", async () => {
+    const lrclib = createLrclib({
+      "/api/get": { body: record(null) },
+      "/api/search": { body: [] },
+      "/api/v2/search": { body: [] },
+    });
+
+    await expect(
+      fetchTimedLyrics(query, { fetch: lrclib.fetch, fallback: true })
+    ).resolves.toBeNull();
+    expect(
+      lrclib.calls.filter((call) => new URL(call.url).host === "music.163.com")
+    ).toHaveLength(1);
+  });
+
   it("throws when every request failed", async () => {
     const lrclib = createLrclib({
       "/api/get": "reject",

@@ -35,6 +35,7 @@ import { createPageLyrics } from "./page";
 import { renderSyncedLyricsPanelHtml } from "./panel";
 import {
   DISPLAY_PATH,
+  FALLBACK_PATH,
   FONT_SIZE_PATH,
   FONT_SIZE_STEP,
   KNOWN_LANGUAGES_PATH,
@@ -83,6 +84,17 @@ const settings: SettingsDescriptor = {
         { label: "YouTube Music", value: "youtube" },
       ],
       type: "select",
+    },
+    {
+      // The fallback switch: checked (the default), a provider that cannot
+      // answer a track with synced lyrics hands it to the next one; unchecked,
+      // the configured provider's own answer stands — YouTube Music's plain
+      // text stays plain (with an explanation on screen), and a provider with
+      // nothing says so instead of letting another answer in its place.
+      key: FALLBACK_PATH,
+      label:
+        "Fall back to other providers when the default has no synced lyrics",
+      type: "boolean",
     },
     {
       key: TRANSLATE_PATH,

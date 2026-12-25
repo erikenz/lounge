@@ -17,6 +17,7 @@ describe("configSchema", () => {
       fontSize: 16,
       knownLanguages: [],
       provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: false,
     });
@@ -27,6 +28,7 @@ describe("configSchema", () => {
       fontSize: 20,
       knownLanguages: ["en", "es"],
       provider: "auto",
+      fallback: true,
       targetLang: "pt-BR",
       translate: true,
     });
@@ -36,6 +38,7 @@ describe("configSchema", () => {
       fontSize: 20,
       knownLanguages: ["en", "es"],
       provider: "auto",
+      fallback: true,
       targetLang: "pt-BR",
       translate: true,
     });
@@ -78,15 +81,17 @@ describe("configSchema", () => {
     expect(readConfig({ get: () => "lrclib" }).provider).toBe("lrclib");
   });
 
-  it('migrates the stored "lrclib" value at the schema, so a stored file validates', () => {
-    // ctx.set re-parses the WHOLE stored document on every write: a config file
-    // still carrying the old value would fail every later write with it (found
-    // live — the dialog's first pick bounced off it). The schema migrates, so
-    // the stored document parses and the next write persists "auto".
+  it('keeps a stored "lrclib" through the schema, so the pick persists', () => {
+    // ctx.set re-parses the WHOLE stored document on every write, so a schema
+    // that rewrote the value would silently undo every picker choice of it
+    // (found live: an LRCLIB pick landed as "auto" on disk). "lrclib" is a
+    // real provider now, and a v0.10.1 file's value — whose meaning was the
+    // automatic choice — parses to the same behavior either way, because the
+    // automatic order already asks LRCLIB first.
     const parsed = configSchema.safeParse({ provider: "lrclib" });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.provider).toBe("auto");
+      expect(parsed.data.provider).toBe("lrclib");
     }
   });
 
@@ -159,6 +164,7 @@ describe("readConfig", () => {
       fontSize: 16,
       knownLanguages: [],
       provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: false,
     });
@@ -171,6 +177,7 @@ describe("readConfig", () => {
           fontSize: 18,
           knownLanguages: ["es"],
           provider: "auto",
+          fallback: true,
           targetLang: "de",
           translate: true,
         })
@@ -180,6 +187,7 @@ describe("readConfig", () => {
       fontSize: 18,
       knownLanguages: ["es"],
       provider: "auto",
+      fallback: true,
       targetLang: "de",
       translate: true,
     });
@@ -191,6 +199,7 @@ describe("readConfig", () => {
       fontSize: 16,
       knownLanguages: ["en", "es"],
       provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: false,
     });
@@ -212,6 +221,7 @@ describe("readConfig", () => {
       fontSize: 16,
       knownLanguages: [],
       provider: "auto",
+      fallback: true,
       targetLang: "en",
       translate: true,
     });

@@ -17,12 +17,15 @@
  * both. Any 1-65535 value works, and it must match whatever the external
  * client is configured to connect to.
  *
- * Chromium allows one debugger client per target. The app's own CDP
- * interceptor (`./cdp-adapter` -> `@lounge/core`) attaches to the YouTube
- * Music page at startup, so when this flag is set the app skips its own
- * interception for the session (`IntegrationCoreOptions.intercept: false`) and
- * the external client owns the page target. The external client still sees the
- * same InnerTube traffic — through its own Network domain.
+ * The app's own CDP interceptor (`./cdp-adapter` -> `@lounge/core`) attaches to
+ * the YouTube Music page regardless: the port's external clients and the app's
+ * own debugger coexist, and skipping the app's interception would leave a
+ * plain dev session — a port nobody connects to — without the InnerTube wire,
+ * which the store needs to learn the now-playing track (and synced lyrics
+ * need the track). If Electron does refuse the app's attach because another
+ * debugger already owns the target, the interceptor reports the failed attach
+ * and the session idles wire-side, exactly the hand-over this flag was meant
+ * to arrange — just decided by Electron at attach time, not by the flag.
  */
 
 export interface RemoteDebuggingPlan {

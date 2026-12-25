@@ -6,20 +6,23 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./package.json": "./package.json",
     "./elements": "./src/elements.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./page": "./dist/page.iife.js"
   },
   "scripts": {
     "lint": "ultracite check",
     "typecheck": "tsgo --noEmit",
     "test": "vitest run --passWithNoTests",
-    "build": "tsgo --noEmit"
+    "build": "tsgo --noEmit && vite build"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/web": "0.1.0-beta.26"
   },
   "devDependencies": {
-    "@types/node": "24.19.4"
+    "@types/node": "24.19.4",
+    "vite": "8.4.1"
   }
 }

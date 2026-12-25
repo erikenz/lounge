@@ -23,14 +23,16 @@ export interface IntegrationCoreOptions {
   readonly webContentsLike: WebContentsLike;
   readonly videoEvents: VideoEventSource;
   /**
-   * Whether the CDP interceptor attaches to the page target. Chromium allows
-   * one debugger client per target: when the app exposes its remote debugging
-   * port (`LOUNGE_REMOTE_DEBUGGING_PORT`), an external client owns the target,
-   * so the core must not also attach — a second attach throws and a detach
-   * from either side breaks the other. With interception off the store, the
-   * resolver and the video events stay fully live; only wire-level playback
-   * state idles for that session (the external client sees the same InnerTube
-   * traffic through its own Network domain). Default: true.
+   * Whether the CDP interceptor attaches to the page target. Default: true.
+   *
+   * `false` is the documented hand-over for a session whose target an external
+   * CDP client already owns: the core stays off the wire, the store, the
+   * resolver and the video events stay fully live, and only wire-level
+   * playback state idles. The app no longer derives this from "the port is
+   * open" — a plain dev session exposes the port to nobody and must keep its
+   * wire (without InnerTube traffic the store never learns the track, which
+   * silently killed synced lyrics in every dev build) — so `false` is only
+   * meaningful to hosts that know an external client took the target.
    */
   readonly intercept?: boolean;
 }

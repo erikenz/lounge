@@ -34,13 +34,18 @@ export type SenderTrust =
 /**
  * Channel -> trust.
  *
- * Panel commands are a window's own conversation with main, so they come from
- * documents the app itself shipped: the `data:` overlay panels. The settings
+ * Panel commands are a window's own conversation with main: they come from the
+ * `data:` overlay panels the app itself shipped, and — since the lyrics layer
+ * grew its own in-page picker — from the music page too. That widening costs
+ * the page nothing it did not already have: `settings-command` (music-origin)
+ * already lets it enable plugins and write any of their config paths, and a
+ * plugin command is the same kind of write aimed at one plugin. The settings
  * dialog and update toast are rendered into the music page, so their channels
  * (`settings-command`, `update-command`, `update-toast-command`, `app-command`)
- * and the video reports come from the music origin and nowhere else. The threat-model ceiling
- * of that trust is documented at the channel definitions in `@lounge/ipc`
- * (`channels.ts`); main stays the validation authority either way.
+ * and the video reports come from the music origin and nowhere else. The
+ * threat-model ceiling of that trust is documented at the channel definitions
+ * in `@lounge/ipc` (`channels.ts`); main stays the validation authority either
+ * way.
  *
  * `subscription-command` is the preload bridge's own bookkeeping: a record can
  * only narrow pushed delivery among windows the snapshot targeting rule already
@@ -51,7 +56,7 @@ export type SenderTrust =
  */
 export const CHANNEL_SENDER_TRUST: Readonly<Record<string, SenderTrust>> = {
   "app-command": "music-origin",
-  "plugin-command": "local-app-document",
+  "plugin-command": "app-or-music",
   "settings-command": "music-origin",
   "subscription-command": "app-or-music",
   "update-command": "music-origin",

@@ -37,6 +37,13 @@ interface FakeStyle {
 }
 
 export interface FakeNode {
+  /**
+   * The design system combobox's choice list, present on a fake
+   * `ui-combobox` node exactly when the fake page says its elements upgrade —
+   * the capability the layer's picker probe reads (`"items" in` the created
+   * node). Mirrors the real registered element, whose factory owns `items`.
+   */
+  items?: string[];
   readonly addEventListener: (type: string, handler: () => void) => void;
   /** Attribute map: `page-type`, `aria-selected`, `aria-pressed`, `title`, … */
   readonly attributes: Map<string, string>;
@@ -47,7 +54,13 @@ export interface FakeNode {
   clientHeight: number;
   readonly dataset: Record<string, string>;
   /** Fires every listener registered for `type`. */
-  readonly fire: (type: string) => void;
+  /**
+   * Fires every listener registered for `type`. `event` is optional and
+   * forwarded verbatim: the design system's combobox reads
+   * `event.detail.value` off its change events, and the runtime-picker test
+   * is the one caller that needs it.
+   */
+  readonly fire: (type: string, event?: unknown) => void;
   /**
    * The DOM's attachment state: connected when the parent chain reaches one of
    * the document's root nodes (`body`, `head`), detached the moment a test
@@ -83,8 +96,13 @@ export interface FakeNode {
 
 const createNode = (
   tagName: string,
-  /** `body` and `head` are the harness's document roots. */
-  isDocumentRoot = false
+  /**
+   * `body` and `head` are the harness's document roots. A `ui-combobox` node
+   * carries `items` when the fake page says its elements upgrade — the
+   * capability the layer's picker probe reads.
+   */
+  isDocumentRoot = false,
+  upgradesCombobox = false
 ): FakeNode => {
   const classes = new Set<string>();
   const children: FakeNode[] = [];
@@ -145,9 +163,9 @@ const createNode = (
     // string here is only what TypeScript reads before `defineProperty` runs.
     className: "",
     dataset: {},
-    fire: (type) => {
+    fire: (type, event) => {
       for (const handler of listeners.get(type) ?? []) {
-        handler();
+        (handler as (seen: unknown) => void)(event);
       }
     },
     getAttribute: (name) => attributes.get(name) ?? null,
@@ -238,6 +256,11 @@ const createNode = (
   // The roots carry the attachment answer for their whole subtree, one hop up
   // the parent chain at a time, exactly as a real document would report it.
   const documentRoot = isDocumentRoot ? node : null;
+  // A `ui-combobox` on an upgrading page carries the factory's `items` — the
+  // capability the layer's probe reads.
+  if (tagName === "ui-combobox" && upgradesCombobox) {
+    node.items = [];
+  }
   return node;
 };
 
@@ -290,10 +313,28 @@ export interface LayerHarnessOptions {
   /** The video's playhead when the script runs; default `0`. */
   readonly currentTime?: number;
   /**
+
+  /**
    * Whether to build YouTube's watch page around the video. Default `true`: a
    * page without it is the "no lyrics pane" case, tested explicitly.
    */
   readonly watchPage?: boolean;
+  /**
+   * Whether the fake page's `ui-combobox` elements upgrade — the capability
+   * probe the layer's picker checks before using the hooks' factory. Default
+   * `false`: the layer builds its native `<select>` fallback. `true` mirrors
+   * the real music page, where the app's preload registered the design
+   * system's elements (verified live: a created element upgrades even though
+   * YouTube's registry adapter hides it from `customElements.get`).
+   */
+  readonly upgradesCombobox?: boolean;
+  /**
+   * The song position the fake player reports, in seconds. Defined builds a
+   * `#movie_player` node carrying `getCurrentTime` — the page's own clock the
+   * layer prefers over the media element, whose timeline belongs to whatever
+   * stream the player last loaded.
+   */
+  readonly playerTime?: number;
 }
 
 /** The `page-type` YouTube puts on the container showing the lyrics tab. */
@@ -318,8 +359,11 @@ export interface LayerHarness {
   readonly listScrollTop: () => number;
   /** A CSS custom property set on the scrollable list. */
   readonly listStyle: (name: string) => string | undefined;
-  /** The header and status text the layer renders. */
+  /** The fake tab bar's nodes, keyed by their label. */
+  readonly tabs: () => ReadonlyMap<string, FakeNode>;
+  /** The header, status and hint text the layer renders. */
   readonly texts: () => {
+    readonly hint: string;
     readonly status: string;
     readonly subtitle: string;
     readonly title: string;
@@ -338,6 +382,8 @@ export interface LayerHarness {
   readonly advanceTo: (seconds: number) => void;
   /** Runs one clock tick without moving the playhead. */
   readonly frame: () => void;
+  /** Moves the player's own clock; the next tick reads it. */
+  readonly setPlayerTime: (seconds: number) => void;
   /** Whether the layer still has a clock of its own (it does not after teardown). */
   readonly clockRunning: () => boolean;
   /** Emulates the page removing the layer's node (a re-render, a navigation). */
@@ -421,12 +467,29 @@ export const runLayerScript = (
   program: string,
   options: LayerHarnessOptions = {}
 ): LayerHarness => {
+  // The fake page's design-system capability, as the test asked for it.
+  const upgrades = options?.upgradesCombobox === true;
   const body = createNode("body", true);
   const head = createNode("head", true);
   const video = createNode("video") as FakeVideo;
   video.currentTime = options.currentTime ?? 0;
   video.paused = false;
   body.append(video);
+
+  // The player's own clock, when the page has one: it returns whatever the
+  // test last set, which lets a test hold it still while the element's
+  // playhead moves — the divergence a real Song/Video toggle produces.
+  const playerClock = { seconds: options.playerTime };
+  if (playerClock.seconds !== undefined) {
+    const player = createNode("div");
+    player.id = "movie_player";
+    (player as FakeNode & { getCurrentTime: () => number }).getCurrentTime =
+      // The node only exists when the option was given, so the `?? 0` is a
+      // narrowing formality the closure needs: `setPlayerTime` rewrites the
+      // holder, and this read always follows it.
+      () => playerClock.seconds ?? 0;
+    body.append(player);
+  }
 
   let pane: FakeNode | null = null;
   let tabs = new Map<string, FakeNode>();
@@ -473,6 +536,10 @@ export const runLayerScript = (
 
   // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- `unknown` IS the contract: the sandbox is a bag of page globals the serialized layer reaches by name, and nothing here types them.
   const sandbox: Record<string, unknown> = {
+    // Every page has a registry; the layer's picker discriminates on the
+    // capability probe (whether a created `ui-combobox` upgrades), which the
+    // fake document's createElement switch drives.
+    customElements: {},
     MutationObserver: MutationObserverStub,
     clearInterval: (id: number) => {
       timers.delete(id);
@@ -489,7 +556,11 @@ export const runLayerScript = (
     },
     document: {
       body,
-      createElement: (tagName: string) => createNode(tagName),
+      createElement: (tagName: string) =>
+        // The fake page mirrors the real one: its `ui-combobox` elements
+        // upgrade (carry the factory's `items`) exactly when the page says
+        // the design system's registration is present.
+        createNode(tagName, false, tagName === "ui-combobox" && upgrades),
       getElementById: (id: string) =>
         allNodes().find((node) => node.id === id) ?? null,
       head,
@@ -539,6 +610,9 @@ export const runLayerScript = (
     },
     clockRunning: () => timers.size > 0,
     frame: tick,
+    setPlayerTime: (seconds) => {
+      playerClock.seconds = seconds;
+    },
     global: (name) => sandbox[name],
     inject: (next) => {
       new Script(next).runInNewContext(sandbox);
@@ -596,8 +670,14 @@ export const runLayerScript = (
         (teardown as () => void)();
       }
     },
+    tabs: () => tabs,
     texts: () => ({
-      status: findIn(layerNode(), "lounge-lyrics-status")?.textContent ?? "",
+      // The status block hosts the explanation line as its first child (the
+      // hint is the second): the block's own textContent stays empty.
+      status:
+        findIn(layerNode(), "lounge-lyrics-status")?.children[0]?.textContent ??
+        "",
+      hint: findIn(layerNode(), "lounge-lyrics-hint")?.textContent ?? "",
       subtitle:
         findIn(layerNode(), "lounge-lyrics-subtitle")?.textContent ?? "",
       title: findIn(layerNode(), "lounge-lyrics-title")?.textContent ?? "",

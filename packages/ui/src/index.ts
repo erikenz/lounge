@@ -81,10 +81,10 @@ export interface LoungeSelectOptions {
 }
 
 /** The text the popup's "no matches" row shows. */
-const EMPTY_TEXT = "No matches";
+export const EMPTY_TEXT = "No matches";
 
 /** The chevron on the trigger button, drawn as text so no icon font is needed. */
-const CHEVRON = "▾";
+export const CHEVRON = "▾";
 
 /** The × on a chip's remove button. */
 const CHIP_REMOVE = "×";
@@ -97,7 +97,7 @@ const CHIP_REMOVE = "×";
  * `<ui-combobox-chips>` — that is what makes the element render the picked
  * values as chips — while a single one wraps it in `<ui-combobox-input>`.
  */
-const buildSkeleton = (
+export const buildSkeleton = (
   document: Document,
   options: LoungeSelectOptions,
   multiple: boolean
@@ -168,7 +168,7 @@ const buildSkeleton = (
  * the check indicator, and — for the chips variant — the removable chip. One
  * template per control covers every part it renders.
  */
-const buildTemplate = (
+export const buildTemplate = (
   document: Document,
   withChips: boolean
 ): HTMLTemplateElement => {
@@ -194,7 +194,7 @@ const buildTemplate = (
   return template;
 };
 
-const asListData = (
+export const asListData = (
   options: readonly LoungeOption[]
 ): { keywords?: string[]; label: string; value: string }[] =>
   options.map((option) => ({
@@ -222,10 +222,10 @@ const asListData = (
  * this package deals in is narrowed once here, with type guards, instead of
  * being cast at every use.
  */
-const isStringValue = (value: unknown): value is string =>
+export const isStringValue = (value: unknown): value is string =>
   typeof value === "string" && value !== "";
 
-const isStringValueList = (value: unknown): value is readonly string[] =>
+export const isStringValueList = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every((entry) => isStringValue(entry));
 
 export const createSearchSelect = (

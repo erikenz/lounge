@@ -32,8 +32,8 @@ const event = (frame: SenderFrame) => ({
   senderFrame: { parent: null, url: frame.url },
 });
 
-/** Panel commands: the app's own overlay documents. */
-const LOCAL_CHANNELS = ["plugin-command"];
+/** Panel commands: the app's own overlay documents and the music page. */
+const PANEL_CHANNELS = ["plugin-command"];
 /** Settings dialog, update toast and video reports: the music page and nothing else. */
 const MUSIC_CHANNELS = [
   "app-command",
@@ -43,15 +43,19 @@ const MUSIC_CHANNELS = [
   "video-event",
   "video-health",
 ];
+/** The channels that accept both an overlay document and the music page. */
+const LOCAL_OR_MUSIC_CHANNELS = [...PANEL_CHANNELS];
 
 describe("isAllowedSender", () => {
   it("accepts each channel only from the document it belongs to", () => {
-    for (const channel of LOCAL_CHANNELS) {
+    for (const channel of LOCAL_OR_MUSIC_CHANNELS) {
       expect(isAllowedSender(channel, mainFrame(LOCAL_PAGE), options)).toBe(
         true
       );
       expect(isAllowedSender(channel, mainFrame(PANEL), options)).toBe(true);
-      expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(false);
+      // The lyrics layer's picker writes its provider from the music page: the
+      // same trust the settings dialog already holds.
+      expect(isAllowedSender(channel, mainFrame(MUSIC), options)).toBe(true);
       expect(isAllowedSender(channel, mainFrame(FOREIGN), options)).toBe(false);
     }
 
@@ -66,7 +70,7 @@ describe("isAllowedSender", () => {
   });
 
   it("refuses a lookalike music origin on either kind of channel", () => {
-    for (const channel of [...LOCAL_CHANNELS, ...MUSIC_CHANNELS]) {
+    for (const channel of [...PANEL_CHANNELS, ...MUSIC_CHANNELS]) {
       expect(isAllowedSender(channel, mainFrame(LOOKALIKE), options)).toBe(
         false
       );
@@ -99,7 +103,7 @@ describe("isAllowedSender", () => {
   });
 
   it("refuses a document nested in a frame, however trusted its URL", () => {
-    for (const channel of LOCAL_CHANNELS) {
+    for (const channel of PANEL_CHANNELS) {
       for (const url of [LOCAL_PAGE, PANEL]) {
         expect(isAllowedSender(channel, subFrame(url), options)).toBe(false);
       }
@@ -116,7 +120,7 @@ describe("isAllowedSender", () => {
       mainFrame("not a url"),
       mainFrame("about:blank"),
     ]) {
-      for (const channel of [...LOCAL_CHANNELS, ...MUSIC_CHANNELS]) {
+      for (const channel of [...PANEL_CHANNELS, ...MUSIC_CHANNELS]) {
         expect(isAllowedSender(channel, frame, options)).toBe(false);
       }
     }

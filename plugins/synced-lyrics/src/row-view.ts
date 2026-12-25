@@ -68,6 +68,12 @@ export interface LyricsPayload {
   readonly source: "lrclib" | "netease" | "youtube";
   /** The one line of explanation under the list ("No lyrics", "Already in en"). */
   readonly status: string;
+  /**
+   * The empty state's guidance line, shown only when no rows fill the pane:
+   * what the listener can do about it (pick another provider, allow
+   * fallback). Empty when rows exist or a lookup is still running.
+   */
+  readonly emptyHint: string;
   readonly track: {
     readonly author: string;
     readonly title: string;
@@ -117,3 +123,14 @@ export const isKnownLanguage = (
 ): boolean =>
   detected !== null &&
   (knownLanguages.includes(detected) || detected === targetLang);
+
+/**
+ * Whether a lyric line is language at all: it carries a letter or a digit.
+ *
+ * Records mark instrumental breaks with a bare musical note ("♪", "♫") or
+ * similar punctuation, and a translation service happily "translates" those
+ * right back — which rendered as a second, dimmer note under the first. A line
+ * with no language in it keeps `translation: null` and shows the marker alone.
+ */
+export const isTranslatable = (text: string): boolean =>
+  /[\p{L}\p{N}]/u.test(text);

@@ -37,6 +37,20 @@ export const PROVIDERS = ["auto", "lrclib", "netease", "youtube"] as const;
 export const DEFAULT_PROVIDER = "auto";
 
 /**
+ * Whether the plugin may ask a different provider when the configured one
+ * cannot answer a track with synced lyrics.
+ *
+ * Checked (the default), the lookup falls through to the other providers until
+ * one answers. Unchecked, the configured provider's own answer stands — plain
+ * text where plain text is what it has, with an explanation on screen — and no
+ * other provider is asked for that track.
+ */
+export const FALLBACK_PATH = "fallback";
+
+/** Default: fallback stays available, as the plugin has always behaved. */
+export const DEFAULT_FALLBACK = true;
+
+/**
  * Languages the user already understands, as lowercase two-letter codes.
  *
  * Stored as an array — the shape the settings UI's multi-select sends directly,

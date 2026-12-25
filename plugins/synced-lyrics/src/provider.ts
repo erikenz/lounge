@@ -49,11 +49,26 @@ export type LyricsProvider = "lrclib" | "netease";
  * `auto` is not a provider here — it is the caller's "LRCLIB first, then the
  * others" order, resolved into this union by {@link providerOrder}.
  */
-export const providerOrder = (provider: string): readonly LyricsProvider[] => {
+/**
+ * The lookup order for a track.
+ *
+ * The named provider is asked first, with the others as its fallbacks ("auto"
+ * resolves to the shared order's first). With the fallback switch off, that
+ * first provider is the whole order: its answer (or its honest "nothing") is
+ * what the track gets, and no other provider is asked in its place.
+ *
+ * @param provider the configured default ("auto" keeps the shared order)
+ * @param fallback whether providers beyond the first may be asked
+ * @returns the providers to ask, in order
+ */
+export const providerOrder = (
+  provider: string,
+  fallback: boolean
+): readonly LyricsProvider[] => {
   const all: readonly LyricsProvider[] = ["lrclib", "netease"];
-  const first = all.find((id) => id === provider);
-  if (first === undefined) {
-    return all;
+  const first = all.find((id) => id === provider) ?? all[0];
+  if (!fallback) {
+    return [first];
   }
   return [first, ...all.filter((id) => id !== first)];
 };
@@ -70,6 +85,10 @@ export type LyricsFetch = (
   url: string,
   init: {
     readonly headers: Readonly<Record<string, string>>;
+    /** GET is the default; InnerTube's endpoints take POST bodies. */
+    readonly method?: "POST";
+    /** The request body, for POST calls. */
+    readonly body?: string;
     readonly signal: AbortSignal;
   }
 ) => Promise<LyricsResponse>;
@@ -79,6 +98,8 @@ export interface FetchTimedLyricsOptions {
   /** Deadline for the whole lookup, all providers and tiers included. */
   readonly timeoutMs?: number;
   readonly userAgent?: string;
+  /** Whether the lookup may continue past the configured provider. */
+  readonly fallback?: boolean;
 }
 
 /**
@@ -265,7 +286,10 @@ export const fetchTimedLyrics = async (
     // answered nothing, and an expired deadline must skip the rest — the
     // fallback order cannot be a Promise.all.
     // oxlint-disable no-await-in-loop -- fallback order, one shared deadline.
-    for (const provider of providerOrder(options.provider ?? "auto")) {
+    for (const provider of providerOrder(
+      options.provider ?? "auto",
+      options.fallback ?? true
+    )) {
       const lines =
         provider === "netease"
           ? await fetchNetease(query, options, controller, onFirstFailure)

@@ -83,6 +83,12 @@ describe("synced-lyrics definition", () => {
         type: "select",
       },
       {
+        key: "fallback",
+        label:
+          "Fall back to other providers when the default has no synced lyrics",
+        type: "boolean",
+      },
+      {
         key: "translate",
         label: "Translate lyrics (sends lyric text to Google Translate)",
         type: "boolean",
