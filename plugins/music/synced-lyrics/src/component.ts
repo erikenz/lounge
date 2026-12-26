@@ -129,8 +129,8 @@ export type SetSource = "lrclib" | "netease" | "youtube";
  * The source of the set the store currently holds for a track, or `null`
  * when nothing was written.
  *
- * @param ctx the plugin context the component runs under
- * @param videoId the playing track
+ * @param ctx - the plugin context the component runs under
+ * @param videoId - the playing track
  * @returns the recorded source, or null for "nothing recorded"
  */
 export const setSourceOf = (

@@ -57,8 +57,8 @@ export type LyricsProvider = "lrclib" | "netease";
  * first provider is the whole order: its answer (or its honest "nothing") is
  * what the track gets, and no other provider is asked in its place.
  *
- * @param provider the configured default ("auto" keeps the shared order)
- * @param fallback whether providers beyond the first may be asked
+ * @param provider - the configured default ("auto" keeps the shared order)
+ * @param fallback - whether providers beyond the first may be asked
  * @returns the providers to ask, in order
  */
 export const providerOrder = (

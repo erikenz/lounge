@@ -271,9 +271,9 @@ const PROVIDER_LABELS: Record<string, string> = {
  * or the fallback switch changes it. While a lookup runs there is nothing to
  * decide yet, so no hint.
  *
- * @param config the plugin config, the fallback switch included
- * @param lyrics the rows already parsed, or null
- * @param lookingUp whether a lookup or retry is in flight
+ * @param config - the plugin config, the fallback switch included
+ * @param lyrics - the rows already parsed, or null
+ * @param lookingUp - whether a lookup or retry is in flight
  * @returns the hint, empty when it would be noise
  */
 const emptyHintFor = (
@@ -296,10 +296,10 @@ const emptyHintFor = (
  * is that provider's own record: the plain text stays on screen (it is the
  * answer the listener chose), and the status explains the missing sync.
  *
- * @param state the store snapshot being worded
- * @param config the plugin config, provider and switch included
- * @param lyrics the rows already parsed, or null
- * @param lookingUp whether a lookup or retry is in flight
+ * @param state - the store snapshot being worded
+ * @param config - the plugin config, provider and switch included
+ * @param lyrics - the rows already parsed, or null
+ * @param lookingUp - whether a lookup or retry is in flight
  * @returns the status line, empty when nothing needs saying
  */
 const statusFor = (
@@ -348,9 +348,9 @@ const statusFor = (
  * (another writer's) keep the shape guess: timed reads lrclib, the rest
  * youtube.
  *
- * @param ctx the plugin context
- * @param videoId the playing track
- * @param lyrics the rows already parsed, or null
+ * @param ctx - the plugin context
+ * @param videoId - the playing track
+ * @param lyrics - the rows already parsed, or null
  * @returns the source name the picker displays
  */
 const displayedSource = (

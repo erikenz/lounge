@@ -58,7 +58,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
-          version: 12.28.0
+          version: 12.30.1
 
       # actions/setup-node v7.2.0
       - name: Setup Node.js
@@ -174,7 +174,7 @@ jobs:
           rm -f "${pubfile}"
           ls -la apps/music/release/*.ed25519
 
-      # softprops/action-gh-release v2.6.2.
+      # softprops/action-gh-release v3.1.1.
       # No body_path on purpose: the body is exactly GitHub's generated notes,
       # with no hand-written preamble to go stale.
       #
@@ -189,7 +189,7 @@ jobs:
       # last one un-drafts it. A signing failure therefore leaves an unpublished
       # draft instead of a live release with unsigned assets.
       - name: Create GitHub release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # yamllint disable-line rule:line-length
         with:
           name: Lounge Music ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
@@ -209,7 +209,7 @@ jobs:
       # unconditionally with a soft file guard, and finds the draft release by
       # tag. Reaching it by tag adds assets; it does not touch the body.
       - name: Upload signatures
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # yamllint disable-line rule:line-length
         with:
           tag_name: ${{ github.ref_name }}
           fail_on_unmatched_files: false
@@ -221,7 +221,7 @@ jobs:
       # of draft. Runs last, unconditionally, so this is the only place the
       # release becomes public.
       - name: Publish release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # yamllint disable-line rule:line-length
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # yamllint disable-line rule:line-length
         with:
           tag_name: ${{ github.ref_name }}
           draft: false

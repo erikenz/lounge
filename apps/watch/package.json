@@ -34,18 +34,18 @@
     "@lounge/shell": "workspace:*",
     "@lounge/store": "workspace:*",
     "@lounge/ui": "workspace:*",
-    "dbus-next": "0.10.2",
-    "youtubei.js": "18.3.0",
-    "zod": "4.6.7"
+    "dbus-next": "catalog:",
+    "youtubei.js": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
-    "cross-env": "^10.1.0",
-    "electron": "45.6.1",
+    "@types/node": "catalog:",
+    "cross-env": "catalog:",
+    "electron": "catalog:",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
-    "vite": "8.4.1",
-    "vitest": "5.1.2"
+    "vite": "catalog:",
+    "vitest": "catalog:"
   },
   "build": {
     "appId": "com.loungewatch.app",

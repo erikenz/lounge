@@ -18,7 +18,7 @@
     "build": "echo '@lounge/smoke-runner runs TypeScript sources through Node type stripping; no build output.'"
   },
   "devDependencies": {
-    "@types/node": "24.19.4"
+    "@types/node": "catalog:"
   },
   "engines": {
     "node": ">=22.18"

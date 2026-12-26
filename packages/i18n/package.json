@@ -18,6 +18,6 @@
     "build": "echo '@lounge/i18n is consumed as TypeScript source (Bundler resolution); no build output.'"
   },
   "devDependencies": {
-    "@types/node": "24.19.4"
+    "@types/node": "catalog:"
   }
 }

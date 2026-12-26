@@ -125,8 +125,8 @@ const answer = (body: unknown, status = 200): LyricsResponse => ({
  * Routes InnerTube fakes: /next and /browse to their answers, anything else
  * (the fallback chain's hosts) to LRCLIB's timed record.
  *
- * @param next the /next response body
- * @param browse the /browse response body; null answers a 404
+ * @param next - the /next response body
+ * @param browse - the /browse response body; null answers a 404
  * @returns the fake fetch
  */
 const youtubeFetcher =
