@@ -703,6 +703,33 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
 });
 
 describe("now-playing resolver: playability and playback", () => {
+  it("switches to the embedded initial player response when the page id matches", () => {
+    const resolver = createNowPlayingResolver();
+    const effects = resolver.handleInitialPlayerResponse(
+      basicPlayer,
+      "dQw4w9WgXcQ"
+    );
+
+    expect(ofType(effects, "track")).toHaveLength(1);
+    expect(ofType(effects, "track")[0]?.reason).toBe("initial");
+    expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
+    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+      reason: null,
+      status: "OK",
+    });
+  });
+
+  it("ignores an embedded initial player response when the page id does not match", () => {
+    const resolver = createNowPlayingResolver();
+    const effects = resolver.handleInitialPlayerResponse(
+      basicPlayer,
+      "kXYiU_JCYtU"
+    );
+
+    expect(effects).toEqual([]);
+    expect(resolver.getCurrentVideoId()).toBeNull();
+  });
+
   it("never reports playability before a track is known", () => {
     const resolver = createNowPlayingResolver();
 

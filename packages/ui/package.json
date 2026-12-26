@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./package.json": "./package.json",
     "./elements": "./src/elements.ts",
+    "./page-runtime": "./src/page-runtime.ts",
     "./styles.css": "./src/styles.css",
     "./page": "./dist/page.iife.js"
   },

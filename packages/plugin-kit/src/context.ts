@@ -21,14 +21,18 @@ import { PluginKitError } from "./errors";
 import type { OverlayService } from "./overlay";
 import type {
   ComponentConfig,
+  DialogsSeam,
   KeyRegistrationSeam,
   NotifySeam,
+  PageBridgeSeam,
   PageInjectSeam,
   PlaybackSeam,
   PluginContext,
   PluginDefinition,
   RequestBlockSeam,
+  SessionCookiesSeam,
   TransportSeam,
+  WebExtensionSeam,
 } from "./types";
 
 const isPlainConfig = (value: unknown): value is Record<string, JsonValue> =>
@@ -193,6 +197,17 @@ export interface PluginContextDeps {
    * `Notification`, which this package is not allowed to know about.
    */
   readonly notify?: NotifySeam;
+  /**
+   * App-provided page-request/event seam, forwarded to every context unchanged.
+   */
+  readonly pageBridge?: PageBridgeSeam;
+  /**
+   * App-provided session-cookie seam, forwarded to every context unchanged.
+   */
+  readonly cookies?: SessionCookiesSeam;
+  readonly extensions?: WebExtensionSeam;
+  readonly dialogs?: DialogsSeam;
+  readonly disableSelf?: () => void;
 }
 
 /**
@@ -215,10 +230,15 @@ export type PluginContextFactory = (
 export const createPluginContext: PluginContextFactory = (definition, deps) => {
   const {
     configStore,
+    cookies,
+    dialogs,
+    disableSelf,
+    extensions,
     inject,
     keys,
     notify,
     overlays,
+    pageBridge,
     playback,
     requests,
     stateStore,
@@ -280,13 +300,30 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
    * a plugin cannot tell "no transport" from "a transport that is broken".
    */
   const seams: {
+    cookies?: SessionCookiesSeam;
+    dialogs?: DialogsSeam;
+    disableSelf?: () => void;
+    extensions?: WebExtensionSeam;
     inject?: PageInjectSeam;
     keys?: KeyRegistrationSeam;
     notify?: NotifySeam;
+    pageBridge?: PageBridgeSeam;
     playback?: PlaybackSeam;
     requests?: RequestBlockSeam;
     transport?: TransportSeam;
   } = {};
+  if (cookies !== undefined) {
+    seams.cookies = cookies;
+  }
+  if (dialogs !== undefined) {
+    seams.dialogs = dialogs;
+  }
+  if (disableSelf !== undefined) {
+    seams.disableSelf = disableSelf;
+  }
+  if (extensions !== undefined) {
+    seams.extensions = extensions;
+  }
   if (inject !== undefined) {
     seams.inject = inject;
   }
@@ -295,6 +332,9 @@ export const createPluginContext: PluginContextFactory = (definition, deps) => {
   }
   if (notify !== undefined) {
     seams.notify = notify;
+  }
+  if (pageBridge !== undefined) {
+    seams.pageBridge = pageBridge;
   }
   if (playback !== undefined) {
     seams.playback = playback;

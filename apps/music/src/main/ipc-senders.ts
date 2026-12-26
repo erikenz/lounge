@@ -21,9 +21,9 @@
  */
 import { createFailure } from "@lounge/ipc";
 import type { IpcMainLike, IpcRejected } from "@lounge/ipc";
+import { isAppDocumentUrl } from "@lounge/shell/app-document";
 
 import { isMusicUrl } from "../shared/music-origin";
-import { isAppDocumentUrl } from "./app-document";
 
 /** Where a channel's invokers may come from. */
 export type SenderTrust =

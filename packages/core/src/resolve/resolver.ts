@@ -74,7 +74,11 @@ export interface VideoEventSource {
   subscribe: (handler: (event: VideoEventPayload) => void) => () => void;
 }
 
-export type TrackChangeReason = "heartbeat" | "duration-match" | "queue-anchor";
+export type TrackChangeReason =
+  | "heartbeat"
+  | "duration-match"
+  | "queue-anchor"
+  | "initial";
 
 export type ResolverEffect =
   | {
@@ -102,6 +106,10 @@ export interface NowPlayingResolverOptions {
 
 export interface NowPlayingResolver {
   handleVideoEvent: (event: VideoEvent) => ResolverEffect[];
+  handleInitialPlayerResponse: (
+    responseJson: JsonValue,
+    expectedVideoId?: string
+  ) => ResolverEffect[];
   handleRequest: (event: NetworkRequestEvent) => ResolverEffect[];
   handleResponse: (event: NetworkResponseEvent) => ResolverEffect[];
   getCurrentVideoId: () => string | null;
@@ -442,6 +450,35 @@ export const createNowPlayingResolver = (
     return effects;
   };
 
+  /**
+   * The watch page embeds its first `/player` answer as
+   * `ytInitialPlayerResponse` instead of fetching it over the network, so a
+   * direct page load has no `/player` traffic for the interceptor to learn the
+   * track from. The host reads that embedded response once the document is
+   * loaded and, because a watch URL names the video, passes the expected id so
+   * a stale read cannot switch the store to the wrong track.
+   */
+  const handleInitialPlayerResponse = (
+    responseJson: JsonValue,
+    expectedVideoId?: string
+  ): ResolverEffect[] => {
+    const info = parsePlayer(responseJson);
+    if (!info) {
+      return [];
+    }
+    if (expectedVideoId !== undefined && info.videoId !== expectedVideoId) {
+      return [];
+    }
+    recentTracks.record({
+      playability: info.playabilityStatus,
+      track: info.track,
+    });
+    awaitingDurationMatch = false;
+    const effects: ResolverEffect[] = [];
+    switchTo(info.track, "initial", effects);
+    return effects;
+  };
+
   const handleNextResponse = (
     event: NetworkResponseEvent
   ): ResolverEffect[] => {
@@ -562,6 +599,7 @@ export const createNowPlayingResolver = (
   const getQueue = (): readonly Track[] => queue;
 
   return {
+    handleInitialPlayerResponse,
     handleVideoEvent,
     handleRequest,
     handleResponse,

@@ -1,0 +1,112 @@
+/**
+ * The application menu.
+ *
+ * Lounge never touches YouTube's own page UI (the three-dot menu and sidebar
+ * are the page's DOM), so user-facing controls live here: a standard Electron
+ * application menu. The bar is shown by default; a window whose `menu.autoHide`
+ * setting is on sets `autoHideMenuBar`, so the bar stays out of the way until
+ * Alt is pressed.
+ *
+ * The template is built from plain data (testable without Electron); the
+ * installer wraps it with `Menu.buildFromTemplate`. Plugin commands live in the
+ * settings dialog and the page's context menu (`./context-menu`), so this menu
+ * only changes when the update picture changes (see `refreshAppMenu` in
+ * index.ts).
+ */
+
+import { t } from "@lounge/i18n";
+import type { MenuItemConstructorOptions } from "electron";
+
+import type { AboutInfo } from "../app/about";
+
+export interface AppMenuInput {
+  /** Name, version and repository the About entry shows. */
+  readonly about: AboutInfo;
+  /** Opens the in-page settings dialog. */
+  readonly openSettings: () => void;
+  /**
+   * Loads the music page in the music window.
+   *
+   * The window has no address bar and no back button, and the sign-in flow it
+   * may now follow (`./navigation-policy`) can be abandoned: a user who closes
+   * Google's page without finishing is left on a document that only offers a
+   * Google login form. This is the way back, so there is one.
+   */
+  readonly backToWatch: () => void;
+  /**
+   * Whether the View menu carries the development entries (`forceReload`,
+   * `toggleDevTools`).
+   *
+   * Required rather than defaulted: these entries open a debugger on the
+   * signed-in session and bypass the app's own navigation handling, so a caller
+   * has to say out loud that this is a development build. `index.ts` passes
+   * `!app.isPackaged` (or an explicit debug env); a packaged build ships the
+   * clean menu.
+   */
+  readonly debugEntries: boolean;
+  /** Opens the About dialog; the template stays free of Electron dialogs. */
+  readonly showAbout: () => void;
+}
+
+/**
+ * The View menu.
+ *
+ * `reload` always stays: it is an ordinary browser affordance. `forceReload`
+ * and `toggleDevTools` are development-only, so they and the separators that
+ * frame them are present exactly when {@link AppMenuInput.debugEntries} says so
+ * — a packaged menu has no gap where they used to be.
+ */
+const viewMenu = (input: AppMenuInput): MenuItemConstructorOptions[] => [
+  {
+    id: "back-to-youtube",
+    label: t("menu.backToYouTube"),
+    click: (): void => {
+      input.backToWatch();
+    },
+  },
+  { role: "reload" },
+  ...(input.debugEntries ? [{ role: "forceReload" as const }] : []),
+  { type: "separator" },
+  { role: "resetZoom" },
+  { role: "zoomIn" },
+  { role: "zoomOut" },
+  { type: "separator" },
+  { role: "togglefullscreen" },
+  ...(input.debugEntries
+    ? [{ type: "separator" as const }, { role: "toggleDevTools" as const }]
+    : []),
+];
+
+/** The plain-data template; `Menu.buildFromTemplate` turns this into the menu. */
+export const buildAppMenuTemplate = (
+  input: AppMenuInput
+): MenuItemConstructorOptions[] => [
+  {
+    label: input.about.name,
+    submenu: [
+      {
+        label: t("menu.settings"),
+        accelerator: "CmdOrCtrl+,",
+        click: (): void => {
+          input.openSettings();
+        },
+      },
+      { type: "separator" },
+      {
+        id: "about",
+        label: t("menu.about", { name: input.about.name }),
+        click: (): void => {
+          input.showAbout();
+        },
+      },
+      { type: "separator" },
+      { role: "quit" },
+    ],
+  },
+  { role: "editMenu" },
+  {
+    label: t("menu.view"),
+    submenu: viewMenu(input),
+  },
+  { role: "windowMenu" },
+];

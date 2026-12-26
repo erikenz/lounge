@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+
+import plugin, {
+  DEFAULT_CONFIG,
+  renderDebloatScript,
+  renderDebloatTeardownScript,
+} from "./index";
+
+describe("debloat", () => {
+  it("declares a DOM-injecting plugin with the Shorts switch", () => {
+    expect(plugin.id).toBe("debloat");
+    expect(plugin.name).toBe("Debloat");
+    expect(plugin.capabilities).toEqual({ dom: true });
+    expect((plugin.settings?.fields ?? []).map((field) => field.key)).toEqual([
+      "hideShortsShelf",
+    ]);
+    expect(DEFAULT_CONFIG).toEqual({ hideShortsShelf: true });
+  });
+
+  it("serialises the shelf selector and configured action", () => {
+    const script = renderDebloatScript({ hideShortsShelf: false });
+
+    expect(script).toContain("__loungeDebloatTeardown");
+    expect(script).toContain("SHORTS_SHELF_SELECTOR");
+    expect(script).toContain('"hideShortsShelf":false');
+    expect(script).toContain("ytd-rich-shelf-renderer[is-shorts]");
+    expect(script).toContain("lounge-db-hidden");
+  });
+
+  it("teardown calls the registered disposer", () => {
+    expect(renderDebloatTeardownScript()).toContain(
+      "window.__loungeDebloatTeardown()"
+    );
+  });
+});

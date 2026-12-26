@@ -40,6 +40,7 @@ export default defineConfig({
         exclude: [
           "@lounge/core",
           "@lounge/ipc",
+          "@lounge/shell",
           "@lounge/store",
           "@lounge/plugin-kit",
           "@lounge/ui",
@@ -77,6 +78,7 @@ export default defineConfig({
         exclude: [
           "@lounge/core",
           "@lounge/ipc",
+          "@lounge/shell",
           "@lounge/store",
           "@lounge/plugin-kit",
           "@lounge/ui",

@@ -1,0 +1,30 @@
+{
+  "name": "@lounge/plugin-sponsorblock",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lounge plugin: SponsorBlock skipping via the official extension or built-in client",
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "echo '@lounge/plugin-sponsorblock is consumed as TypeScript source (Bundler resolution); no build output.'"
+  },
+  "dependencies": {
+    "@lounge/core": "workspace:*",
+    "@lounge/i18n": "workspace:*",
+    "@lounge/plugin-kit": "workspace:*",
+    "@lounge/store": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4"
+  }
+}

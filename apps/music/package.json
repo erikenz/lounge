@@ -36,6 +36,7 @@
     "@lounge/plugin-synced-lyrics": "workspace:*",
     "@lounge/plugin-vim-mode": "workspace:*",
     "@lounge/plugin-volume-step": "workspace:*",
+    "@lounge/shell": "workspace:*",
     "@lounge/store": "workspace:*",
     "@lounge/ui": "workspace:*",
     "dbus-next": "0.10.2",

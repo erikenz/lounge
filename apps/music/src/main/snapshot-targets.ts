@@ -1,3 +1,5 @@
+import { isAppDocumentUrl } from "@lounge/shell/app-document";
+
 /**
  * `state-snapshot` delivery: which windows receive the pushed state.
  *
@@ -13,7 +15,6 @@
  * which keeps the targeting rule unit-testable without a browser process.
  */
 import { isMusicUrl } from "../shared/music-origin";
-import { isAppDocumentUrl } from "./app-document";
 
 /** The slice of a `BrowserWindow` the targeting rule and the push helpers need. */
 export interface SnapshotWindowLike {

@@ -10,7 +10,13 @@
 // oxlint-disable max-classes-per-file -- the fake DOM models the element and document pair the factories touch, as the settings dialog's suite does.
 import { describe, expect, it, vi } from "vitest";
 
-import { createMultiSearchSelect, createSearchSelect } from "./index";
+import {
+  createButton,
+  createInput,
+  createMultiSearchSelect,
+  createSearchSelect,
+  createSelect,
+} from "./index";
 
 /** Minimal element stand-in: only the DOM surface the factories touch. */
 class FakeElement {
@@ -51,6 +57,15 @@ class FakeElement {
 
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+
+  replaceChildren(...nodes: FakeElement[]): void {
+    this.children.length = 0;
+    this.append(...nodes);
   }
 
   addEventListener(
@@ -204,5 +219,133 @@ describe("createMultiSearchSelect", () => {
     // Clearing is a choice, not a silence: the empty array is reported too.
     fake(select.root).dispatch("valuechange", { value: [] });
     expect(onValue).toHaveBeenLastCalledWith([]);
+  });
+});
+
+describe("createSelect", () => {
+  it("builds the select skeleton with trigger, value and content", () => {
+    const select = createSelect(documentOf, {
+      ariaLabel: "Filter Watch Later",
+      placeholder: "All",
+    });
+
+    expect(select.root.tagName).toBe("ui-select");
+    expect(select.root.getAttribute("placeholder")).toBe("All");
+    expect(select.trigger.getAttribute("aria-label")).toBe(
+      "Filter Watch Later"
+    );
+    const tags = fake(select.root).children.map((child) => child.tagName);
+    expect(tags).toEqual(["ui-select-trigger", "ui-select-content"]);
+  });
+
+  it("rebuilds option items and round-trips the selection", () => {
+    const select = createSelect(documentOf, { ariaLabel: "Filter" });
+    select.setOptions([
+      { label: "All (7)", value: "all" },
+      { label: "Watched (2)", value: "watched" },
+    ]);
+
+    const content = fake(select.root).children.find(
+      (child) => child.tagName === "ui-select-content"
+    );
+    expect(content?.children.map((item) => item.getAttribute("value"))).toEqual(
+      ["all", "watched"]
+    );
+    expect(content?.children[0]?.children[0]?.textContent).toBe("All (7)");
+
+    const onValue = vi.fn<(value: string | null) => void>();
+    const unsubscribe = select.onValue(onValue);
+    select.setValue("watched");
+    expect(onValue).not.toHaveBeenCalled();
+    expect(select.getValue()).toBe("watched");
+
+    fake(select.root).dispatch("valuechange", { value: "all" });
+    expect(onValue).toHaveBeenCalledWith("all");
+    unsubscribe();
+    fake(select.root).dispatch("valuechange", { value: "watched" });
+    expect(onValue).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables through the select element", () => {
+    const select = createSelect(documentOf, { ariaLabel: "Filter" });
+    select.setDisabled(true);
+    expect(fake(select.root).disabled).toBe(true);
+    select.setDisabled(false);
+    expect(fake(select.root).disabled).toBe(false);
+  });
+});
+
+describe("createInput", () => {
+  it("wraps the native input with the input group and clear button", () => {
+    const input = createInput(documentOf, {
+      ariaLabel: "Search Watch Later",
+      clearLabel: "Clear search",
+      placeholder: "Search…",
+      type: "search",
+    });
+
+    expect(input.root.tagName).toBe("ui-input-group");
+    expect(input.input.type).toBe("search");
+    expect(input.input.placeholder).toBe("Search…");
+    expect(input.input.getAttribute("aria-label")).toBe("Search Watch Later");
+    const tags = fake(input.root).children.map((child) => child.tagName);
+    expect(tags).toEqual(["ui-input", "ui-input-clear"]);
+  });
+
+  it("round-trips values and reports valuechange", () => {
+    const input = createInput(documentOf, { ariaLabel: "Search" });
+    const [field] = fake(input.root).children;
+    if (field === undefined) {
+      throw new Error("missing ui-input");
+    }
+    const onValue = vi.fn<(value: string) => void>();
+    const unsubscribe = input.onValue(onValue);
+
+    input.setValue("boss");
+    expect(input.getValue()).toBe("boss");
+    expect(onValue).not.toHaveBeenCalled();
+
+    field.dispatch("valuechange", { value: "bosses" });
+    expect(onValue).toHaveBeenCalledWith("bosses");
+    unsubscribe();
+    field.dispatch("valuechange", { value: "ignored" });
+    expect(onValue).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the field and its native input", () => {
+    const input = createInput(documentOf, { ariaLabel: "Search" });
+    input.setDisabled(true);
+    expect(input.input.disabled).toBe(true);
+    const [field] = fake(input.root).children;
+    expect(field?.getAttribute("disabled")).toBe("");
+
+    input.setDisabled(false);
+    expect(input.input.disabled).toBe(false);
+    expect(field?.getAttribute("disabled")).toBeNull();
+  });
+});
+
+describe("createButton", () => {
+  it("wraps a labeled button and listens for actions", () => {
+    const button = createButton(documentOf, { label: "Sync now" });
+
+    expect(button.root.tagName).toBe("ui-button");
+    expect(button.button.type).toBe("button");
+    expect(button.button.textContent).toBe("Sync now");
+
+    const onAction = vi.fn();
+    const unsubscribe = button.onAction(onAction);
+    fake(button.root).dispatch("action", {});
+    expect(onAction).toHaveBeenCalledOnce();
+    unsubscribe();
+    fake(button.root).dispatch("action", {});
+    expect(onAction).toHaveBeenCalledOnce();
+  });
+
+  it("sets an aria label for icon-only buttons and disables them", () => {
+    const button = createButton(documentOf, { ariaLabel: "Save" });
+    expect(button.button.getAttribute("aria-label")).toBe("Save");
+    button.setDisabled(true);
+    expect(fake(button.root).disabled).toBe(true);
   });
 });

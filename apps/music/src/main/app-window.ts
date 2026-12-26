@@ -1,3 +1,4 @@
+import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
 /**
  * One factory for every app-owned window: `createAppWindow(role, options)`
  * owns the preferences block, so the window creations cannot drift apart.
@@ -27,7 +28,6 @@
 import { BrowserWindow } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
-import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
 import { PRELOAD_PATH } from "./paths";
 
 /** Which window is being created; only `overlay` gets the extra argument. */

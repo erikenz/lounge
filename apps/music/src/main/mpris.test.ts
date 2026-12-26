@@ -1,12 +1,12 @@
 import type { LoungeStore, Track } from "@lounge/core";
 import { createLoungeStore } from "@lounge/core";
 import type { PlaybackCommand, TransportAction } from "@lounge/ipc";
+import { MPRIS_TRACK_PATH } from "@lounge/shell/mpris-mapping";
+import type { MprisPlayerInterface } from "@lounge/shell/mpris-player";
 import type { Mock } from "vitest";
 import { describe, expect, it, vi } from "vitest";
 
 import type { MprisDeps } from "./mpris";
-import { MPRIS_TRACK_PATH } from "./mpris-mapping";
-import type { MprisPlayerInterface } from "./mpris-player";
 import type { MprisRootInterface } from "./mpris-root";
 
 /**

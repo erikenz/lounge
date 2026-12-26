@@ -1,45 +1,106 @@
 # Lounge
 
-Lounge is an Electron desktop app for [YouTube Music](https://music.youtube.com). It runs the web player in a desktop window, tracks playback state from the page's own network traffic, and extends the app through a built-in plugin runtime.
+Lounge is a collection of desktop apps for YouTube, built as Electron shells
+around YouTube's web players. Both apps share the same plugin runtime, settings
+dialog, Linux desktop integration and UI library.
 
-## Features
+- **Lounge Music** — a desktop app for [YouTube Music](https://music.youtube.com).
+- **Lounge Watch** — a desktop app for [YouTube](https://www.youtube.com),
+  including the watch page, Watch Later and SponsorBlock.
 
-- **Desktop shell:** keyboard shortcuts, native menu and right-click context menu, in-page settings dialog, window geometry and volume persistence, and a debug state overlay.
-- **Wire-level playback state:** an in-process Chrome DevTools Protocol interceptor reads YouTube Music's InnerTube traffic instead of scraping the page's DOM.
-- **Plugin runtime:** first-party plugins can contribute settings, panel commands, overlays, global shortcuts, notifications and page integrations.
-- **Desktop integration:** Linux MPRIS media controls, global media keys, desktop notifications and picture-in-picture.
-- **Packaged updates:** AppImage builds check GitHub Releases and can download and install updates in the background.
+Plugins are off by default in both apps so you can opt into only the features
+you want. Lounge Watch is available in English and Spanish.
+
+## Lounge Music
+
+Lounge Music runs YouTube Music in a dedicated desktop window with native Linux
+media controls, playback state read from the page's own network traffic rather
+than screen scraping, and a plugin system for extending the player.
+
+Highlights:
+
+- **Desktop window** with its own menu bar, right-click context menu, window
+  geometry and volume memory.
+- **Linux integration** through MPRIS media controls, desktop media keys and
+  notifications.
+- **Browser-free playback state** using an in-process Chrome DevTools Protocol
+  interceptor for YouTube Music's network traffic.
+- **In-page settings** (`Ctrl+,`, or `Cmd+,` on macOS).
+- **Verified updates** in AppImage builds: check GitHub Releases and install an
+  update when you quit, or immediately via **Restart to update**.
+- **Plugin runtime** with twelve first-party plugins, listed below.
+
+## Lounge Watch
+
+Lounge Watch puts `www.youtube.com` in a desktop window with the same shell
+foundation as Lounge Music: media keys, transport controls, volume handling,
+MPRIS integration, an in-page settings dialog and plugin support.
+
+Highlights:
+
+- **Watch page support** with player transport, volume and media-session
+  integration.
+- **English and Spanish interface** for the app, menus, settings and plugins.
+- **Watch Later mirror** in a local SQLite database, with search, filters,
+  row progress, saved-card dimming, a thumbnail save button and the `w`
+  shortcut.
+- **SponsorBlock** support through either the official extension (downloaded
+  at runtime after you explicitly consent) or a built-in API client.
+- **YouTube cleanup and player shortcuts**, including hiding Shorts and other
+  clutter, disabling autoplay, dimming watched cards and mouse gestures on the
+  player.
 
 ## Install
 
-Prebuilt packages are published on [GitHub Releases](https://github.com/erikenz/lounge/releases) for Linux (`x86_64` / `amd64`).
+Linux packages are built for `x86_64` / `amd64`. Sign in to YouTube Music or
+YouTube through each app's own window; cookies stay in the app's profile.
 
-### AppImage
+### Prebuilt packages
+
+**Lounge Music** packages are published on the
+[GitHub Releases](https://github.com/erikenz/lounge/releases) page:
+
+- **AppImage** — download `lounge-music-x86_64.AppImage`, then:
+
+  ```sh
+  chmod +x lounge-music-x86_64.AppImage
+  ./lounge-music-x86_64.AppImage
+  ```
+
+- **Debian / Ubuntu** — install the `.deb` package with:
+
+  ```sh
+  sudo apt install ./lounge-music-<version>-amd64.deb
+  ```
+
+- **Arch Linux** — install the pacman package with:
+
+  ```sh
+  sudo pacman -U lounge-music-<version>-x64.pacman
+  ```
+
+The deb and pacman packages update through your system package manager. The
+AppImage checks GitHub Releases for updates on startup; update checks can be
+disabled in Settings.
+
+Lounge Watch currently builds from source as a Linux AppImage, deb or pacman
+package. See
+[Build from source](#build-from-source) below; when a published release is
+available it will appear on the same Releases page.
+
+If an AppImage does not launch because FUSE is unavailable on your system, run
+it with:
 
 ```sh
-chmod +x lounge-music-x86_64.AppImage
-./lounge-music-x86_64.AppImage
+./lounge-music-x86_64.AppImage --appimage-extract-and-run
 ```
-
-The AppImage checks for updates on startup and installs a verified update when you quit, or immediately when you choose **Restart to update** from the toast or menu. Update checks can be disabled in Settings.
-
-### Debian / Ubuntu
-
-```sh
-sudo apt install ./lounge-music-<version>-amd64.deb
-```
-
-### Arch Linux
-
-```sh
-sudo pacman -U ./lounge-music-<version>-x64.pacman
-```
-
-The deb and pacman packages update through the system package manager.
 
 ### Verify release downloads
 
-When a release is signed, its artifacts and `SHA256SUMS` include detached GPG signatures (`.sig`). The Lounge Releases key fingerprint is `D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68`.
+When a release is signed, its artifacts and `SHA256SUMS` include detached GPG
+signatures (`.sig`). The Lounge Releases key fingerprint is:
+
+`D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68`
 
 ```sh
 gpg --keyserver hkps://keyserver.ubuntu.com \
@@ -50,7 +111,12 @@ sha256sum -c SHA256SUMS
 
 ## Plugins
 
-Twelve first-party plugins ship with Lounge:
+Plugins are disabled on first launch. Open Settings with `Ctrl+,` (`Cmd+,` on
+macOS) to enable and configure them. Plugins that inject into the web page ask
+for confirmation before they are enabled, and plugins with their own panel can
+also be opened from the page's right-click menu.
+
+### Lounge Music plugins
 
 | Plugin               | What it does                                                                                          |
 | -------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -58,7 +124,7 @@ Twelve first-party plugins ship with Lounge:
 | `skip-clipboard`     | Copies `title — author` of the current track and keeps a small local skip list.                       |
 | `channel-defaults`   | Remembers a volume per channel and applies it when that channel comes up.                             |
 | `volume-step`        | Nudges the volume by a fixed step and shows the current level.                                        |
-| `shortcuts`          | Global media keys for play/pause, next and previous.                                                  |
+| `shortcuts`          | Global media keys for play/pause, next and previous (shared with Lounge Watch).                       |
 | `adblocker`          | Blocks a short, conservative list of ad and tracker request patterns — never media playback.          |
 | `picture-in-picture` | A panel button that puts the playing video into picture-in-picture.                                   |
 | `playback-speed`     | Five speed presets plus a default rate applied on every track start.                                  |
@@ -67,35 +133,86 @@ Twelve first-party plugins ship with Lounge:
 | `notifications`      | One desktop notification whenever a new track starts.                                                 |
 | `sleep-timer`        | A countdown that pauses playback when it reaches zero.                                                |
 
-Plugins are enabled and configured from the settings dialog (`Ctrl+,`, or `Cmd+,` on macOS). Running plugins that own a panel can also be opened from the page's right-click menu. Two plugins (`synced-lyrics` and `vim-mode`) inject into the YouTube Music page and declare `capabilities: { dom: true }`; enabling either shows a warning and asks for confirmation.
+### Lounge Watch plugins
 
-The menu bar is shown by default; **Settings → App** can auto-hide it until `Alt` is pressed.
+| Plugin             | What it does                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `watch-later`      | Mirrors YouTube's Watch Later list into local SQLite, syncs changes back, and enhances the Watch Later page with search, filters and progress. |
+| `sponsorblock`     | Skips sponsor segments using either the official SponsorBlock extension (downloaded after consent) or the built-in SponsorBlock API client.    |
+| `disable-autoplay` | Stops YouTube from automatically playing the next video.                                                                                       |
+| `gestures`         | Mouse gestures on the YouTube player.                                                                                                          |
+| `dim-viewed`       | Dims cards that YouTube marks as already watched.                                                                                              |
+| `debloat`          | Hides parts of YouTube's layout such as the Shorts shelf.                                                                                      |
+| `shortcuts`        | Global media keys for play/pause, next and previous (shared with Lounge Music).                                                                |
 
-## Data and network
+The menu bar is shown by default; **Settings → App** can auto-hide it until
+`Alt` is pressed.
 
-Lounge has no user accounts, backend service, analytics or telemetry. Settings, plugin configuration and plugin storage live under Electron's user data directory; deleting that directory resets the app and signs you out of YouTube Music.
+## Data, privacy and network
 
-The app observes YouTube Music's network traffic locally and does not forward it. The `synced-lyrics` plugin, once enabled, sends the current track's artist, title and duration to `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text to `translate.googleapis.com`. AppImage builds also query GitHub Releases for updates unless disabled in Settings.
+Lounge has no user accounts, backend service, analytics or telemetry. App
+settings, plugin configuration and plugin storage live in the Electron user
+data directory — typically `~/.config/lounge-music` and `~/.config/lounge-watch`
+on Linux. Deleting that directory resets the app and signs you out of YouTube.
 
-## Development
+Lounge Music observes YouTube Music's network traffic locally and does not
+forward it. When enabled:
 
-Requires **Node >= 22** (CI uses Node 22) and **pnpm 12.28** (pinned via `packageManager` in `package.json`). App scripts are cross-platform: cross-env strips `ELECTRON_RUN_AS_NODE` (exported by some agent terminals, which makes the Electron binary run as plain Node) on every OS.
+- `synced-lyrics` sends the current track's artist, title and duration to
+  `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text
+  to `translate.googleapis.com`.
+- `adblocker` filters matching requests locally.
+
+Music AppImage builds query GitHub Releases for updates unless update checks are
+disabled in Settings. Lounge Watch does not yet have an automatic update feed.
+
+Lounge Watch observes YouTube page traffic locally. When enabled:
+
+- `watch-later` stores the mirrored list in a local SQLite database under the
+  app's user data directory and uses your signed-in YouTube session cookies to
+  read and update your watch-later list.
+- `sponsorblock` either downloads the pinned official SponsorBlock extension
+  from its release host after you consent, or queries the SponsorBlock API
+  directly depending on the mode you choose.
+
+## Build from source
+
+Requires **Node.js >= 22** and **pnpm 12.28** (pinned in `package.json`).
 
 ```sh
+git clone https://github.com/erikenz/lounge.git
+cd lounge
+corepack enable
 pnpm install
-pnpm turbo lint typecheck test build   # the gate CI runs
-pnpm dev:music                         # run in development (watch; CDP debugging on 9222)
-pnpm start:music                       # run the built app (also with CDP on 9222)
-pnpm smoke                             # build, then verify the real app headlessly
-pnpm -F lounge-music dist              # build AppImage, deb and pacman into apps/music/release/
-pnpm -F lounge-music dist:dir          # unpacked directory, for smoke-testing
 ```
 
-If the app exits immediately because your shell exports `ELECTRON_RUN_AS_NODE`, the `dev` and `start` scripts unset it. For a packaged AppImage, launch it with:
+Build Linux packages into the app's `release/` directory:
 
 ```sh
-env -u ELECTRON_RUN_AS_NODE ./lounge-music-x86_64.AppImage
+pnpm -F lounge-music dist     # AppImage, deb and pacman
+pnpm -F lounge-watch dist     # AppImage, deb and pacman
 ```
+
+Or run either app in development mode, which picks up source changes:
+
+```sh
+pnpm dev:music
+pnpm dev:watch
+```
+
+To run the built app without packaging, use `pnpm start:music` or
+`pnpm start:watch`. Build an unpacked directory for smoke testing with
+`pnpm -F lounge-music dist:dir` or `pnpm -F lounge-watch dist:dir`.
+
+### Development checks
+
+```sh
+pnpm turbo lint typecheck test build   # full CI gate
+pnpm smoke                             # smoke-test the built Music app
+pnpm smoke:watch                       # smoke-test the built Watch app
+```
+
+Additional agent and testing notes live in [`docs/agents/`](docs/agents/).
 
 ## License
 
