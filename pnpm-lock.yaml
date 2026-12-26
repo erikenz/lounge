@@ -864,6 +864,12 @@ importers:
         specifier: 'catalog:'
         version: 24.19.5
 
+  tools/installer:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+
   tools/smoke:
     devDependencies:
       '@types/node':
