@@ -106,7 +106,8 @@
       "icon": "build/icon.png",
       "target": [
         "nsis"
-      ]
+      ],
+      "verifyUpdateCodeSignature": false
     },
     "nsis": {
       "allowToChangeInstallationDirectory": true,
