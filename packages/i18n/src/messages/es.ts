@@ -18,6 +18,7 @@ const es = {
 
   "menu.about": "Acerca de {name}",
   "menu.backToYouTube": "Volver a YouTube",
+  "menu.installUpdate": "Descargar e instalar la actualización {version}",
   "menu.settings": "Configuración…",
   "menu.view": "Ver",
 
@@ -221,6 +222,51 @@ const es = {
     "Restablecer la configuración de este complemento a sus valores predeterminados",
   "settings.searchPlaceholder": "Escribe para buscar…",
   "settings.title": "Configuración",
+
+  "update.available": "La versión {version} está disponible.",
+  "update.availableFallback": "Hay una actualización disponible.",
+  "update.check": "Buscar actualizaciones",
+  "update.checkOnStart": "Buscar actualizaciones al iniciar",
+  "update.checkTitle": "Buscar una versión más reciente en GitHub Releases",
+  "update.checking": "Comprobando…",
+  "update.checkUnavailableTitle":
+    "Las actualizaciones no están disponibles en esta compilación",
+  "update.description":
+    "Busca una versión nueva en GitHub Releases. No se descarga ni instala nada sin tu acción.",
+  "update.downloadAndInstall": "Descargar e instalar",
+  "update.downloading": "Descargando la versión {version}…",
+  "update.downloadingProgress":
+    "Descargando la versión {version}… ({percent}%)",
+  "update.error": "Error de actualización: {error}",
+  "update.idle": "Aún no se ha comprobado.",
+  "update.installedVersion": "Versión instalada {version}",
+  "update.installing": "Instalando la versión {version} y reiniciando…",
+  "update.releaseNotes": "Notas de la versión en GitHub",
+  "update.retry": "Reintentar descarga",
+  "update.title": "Actualizaciones",
+  "update.toast.availableBody":
+    "{app} {version} está disponible. Al descargarla se instala y se reinicia la aplicación.",
+  "update.toast.availableTitle": "Actualización disponible",
+  "update.toast.dismiss": "Descartar",
+  "update.toast.downloadAndInstall": "Descargar e instalar",
+  "update.toast.downloadingBody": "Descargando {app} {version}…",
+  "update.toast.downloadingBodyProgress":
+    "Descargando {app} {version}… {percent}%",
+  "update.toast.downloadingLabel": "Descargando…",
+  "update.toast.downloadingLabelProgress": "Descargando {percent}%",
+  "update.toast.downloadingTitle": "Descargando actualización",
+  "update.toast.errorBody": "{app} {version}: {error}",
+  "update.toast.errorFallback": "No se pudo instalar {app} {version}.",
+  "update.toast.errorTitle": "Error de actualización",
+  "update.toast.installingBody":
+    "{app} {version} se está instalando. La aplicación se reiniciará.",
+  "update.toast.installingLabel": "Reiniciando…",
+  "update.toast.installingTitle": "Instalando actualización",
+  "update.toast.releaseNotes": "Notas de la versión",
+  "update.toast.retry": "Reintentar",
+  "update.unavailable":
+    "Las actualizaciones en la aplicación son para compilaciones AppImage, macOS y Windows. Actualiza esta instalación desde tu gestor de paquetes o GitHub Releases.",
+  "update.upToDate": "La versión {version} está actualizada.",
 } as const;
 
 export default es;

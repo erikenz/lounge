@@ -46,13 +46,13 @@ export interface AppMenuInput {
   /** Opens the About dialog; the template stays free of Electron dialogs. */
   readonly showAbout: () => void;
   /**
-   * Version of a downloaded update waiting for a restart, if there is one.
+   * Version of the update the user can download, install and restart into.
    *
-   * `undefined` in the common case. The entry that installs the update exists
-   * exactly when this has a value, so a click can never install nothing.
+   * `undefined` in the common case. The entry that offers the update exists
+   * exactly when this has a value, so a click can never act on nothing.
    */
   readonly updateVersion: string | undefined;
-  /** Installs the downloaded update and relaunches the app. */
+  /** Downloads, installs and restarts into that update. */
   readonly installUpdate: () => void;
 }
 
@@ -86,11 +86,10 @@ const viewMenu = (input: AppMenuInput): MenuItemConstructorOptions[] => [
 ];
 
 /**
- * The "restart to update" entry, present only while an update is downloaded.
+ * The "install update" entry, present only while a checked update is available.
  *
- * The update also installs on quit (see `updater.ts`), so this is for a user who
- * wants the new version without waiting to close the app — the only place the
- * app is allowed to restart itself is a click that says so.
+ * It starts the same download, verification, install and restart flow the toast
+ * and settings card offer (see `updater.ts`); nothing installs without a click.
  */
 const updateMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] => {
   const version = input.updateVersion;
@@ -99,7 +98,7 @@ const updateMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] => {
     : [
         {
           id: "install-update",
-          label: `Restart to update to ${version}`,
+          label: `Download and install update ${version}`,
           click: (): void => {
             input.installUpdate();
           },

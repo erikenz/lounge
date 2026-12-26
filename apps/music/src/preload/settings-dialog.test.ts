@@ -282,6 +282,23 @@ const plugin = (
   ...overrides,
 });
 
+const updateState = (overrides: Partial<UpdateState> = {}): UpdateState => ({
+  canUpdate: true,
+  checkOnStart: true,
+  currentVersion: "0.10.1",
+  error: null,
+  progressPercent: null,
+  release: null,
+  releasesUrl: "https://github.com/erikenz/lounge/releases",
+  status: "idle",
+  ...overrides,
+});
+
+const updateRelease = {
+  changelogUrl: "https://github.com/erikenz/lounge/releases/tag/v0.11.0",
+  version: "0.11.0",
+};
+
 interface Handlers {
   readonly appCommands: AppCommand[];
   readonly appStates: ((state: AppState) => void)[];
@@ -1023,25 +1040,100 @@ describe("settings dialog", () => {
       expect(box.checked).toBe(false);
     });
 
-    it("shows the update state and a downloaded version line", () => {
+    it("shows the installed version, status and update actions", () => {
       const harness = createHarness();
-      harness.pushUpdateState({
-        checkOnStart: false,
-        ready: {
-          changelogUrl: "https://github.com/erikenz/lounge/releases/tag/v1.0.0",
-          version: "1.0.0",
-        },
-      });
+      harness.pushUpdateState(
+        updateState({ checkOnStart: false, currentVersion: "0.10.1" })
+      );
       harness.open();
 
       const box = fieldControl(harness.document, "lounge-check-on-start");
 
       expect(box.checked).toBe(false);
       expect(
+        findByText(harness.document, "p", "Installed version 0.10.1")
+      ).toBeDefined();
+      expect(
+        findByText(harness.document, "p", "Not checked yet.")
+      ).toBeDefined();
+      expect(button(harness.document, "Check for updates").disabled).toBe(
+        false
+      );
+      expect(button(harness.document, "Download & install").hidden).toBe(true);
+      expect(button(harness.document, "Release notes on GitHub")).toBeDefined();
+    });
+
+    it("sends the manual check, install and releases actions", () => {
+      const harness = createHarness();
+      harness.pushUpdateState(
+        updateState({ release: updateRelease, status: "available" })
+      );
+      harness.open();
+
+      button(harness.document, "Check for updates").dispatch("click");
+      button(harness.document, "Download & install").dispatch("click");
+      button(harness.document, "Release notes on GitHub").dispatch("click");
+
+      expect(harness.handlers.updates).toStrictEqual([
+        { action: "check" },
+        { action: "install" },
+        { action: "open-releases" },
+      ]);
+    });
+
+    it("renders checking, downloading, installing and error states", () => {
+      const harness = createHarness();
+      harness.pushUpdateState(updateState({ status: "checking" }));
+      harness.open();
+
+      const checking = button(harness.document, "Checking…");
+
+      expect(checking.disabled).toBe(true);
+
+      harness.pushUpdateState(
+        updateState({
+          progressPercent: 37,
+          release: updateRelease,
+          status: "downloading",
+        })
+      );
+
+      expect(
+        findByText(harness.document, "p", "Downloading version 0.11.0… (37%)")
+      ).toBeDefined();
+      expect(button(harness.document, "Download & install").hidden).toBe(true);
+
+      harness.pushUpdateState(
+        updateState({
+          error: "offline",
+          release: updateRelease,
+          status: "error",
+        })
+      );
+
+      const failed = findByText(
+        harness.document,
+        "p",
+        "Update failed: offline"
+      );
+
+      expect(failed?.className).toBe("update-status error");
+      expect(button(harness.document, "Retry download").hidden).toBe(false);
+    });
+
+    it("disables the check button when this build cannot update itself", () => {
+      const harness = createHarness();
+      harness.pushUpdateState(updateState({ canUpdate: false }));
+      harness.open();
+
+      const check = button(harness.document, "Check for updates");
+
+      expect(check.disabled).toBe(true);
+      expect(
         findByText(
           harness.document,
           "p",
-          "Version 1.0.0 is downloaded and installs when the app quits."
+          "In-app updates are for AppImage, macOS and Windows builds. Please update this install through your package manager or GitHub Releases."
         )
       ).toBeDefined();
     });
@@ -1117,7 +1209,7 @@ describe("settings dialog", () => {
     it("keeps the updates checkbox unchanged while it holds focus", () => {
       const harness = createHarness();
       harness.open();
-      harness.pushUpdateState({ checkOnStart: true, ready: null });
+      harness.pushUpdateState(updateState({ checkOnStart: true }));
 
       const box = fieldControl(harness.document, "lounge-check-on-start");
 
@@ -1128,7 +1220,7 @@ describe("settings dialog", () => {
 
       // The user's click sent false and main pushes the true value it still held:
       // the focused control is not rewritten mid-interaction.
-      harness.pushUpdateState({ checkOnStart: true, ready: null });
+      harness.pushUpdateState(updateState({ checkOnStart: true }));
 
       expect(box.checked).toBe(false);
 
@@ -1137,7 +1229,7 @@ describe("settings dialog", () => {
       // Detaching the focused box already cleared the shadow's focus track.
       expect(harness.shadowRoot().activeElement).toBeNull();
 
-      harness.pushUpdateState({ checkOnStart: false, ready: null });
+      harness.pushUpdateState(updateState({ checkOnStart: false }));
 
       expect(box.checked).toBe(false);
     });

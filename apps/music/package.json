@@ -1,6 +1,6 @@
 {
   "name": "lounge-music",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "private": true,
   "description": "Lounge Music — a YouTube Music desktop shell",
   "homepage": "https://github.com/erikenz/lounge",
@@ -17,8 +17,11 @@
     "e2e:lyrics": "pnpm run build && playwright test",
     "dev": "cross-env ELECTRON_RUN_AS_NODE= electron-vite dev",
     "start": "cross-env ELECTRON_RUN_AS_NODE= electron-vite preview",
-    "dist": "electron-vite build && electron-builder --linux --publish never",
-    "dist:dir": "electron-vite build && electron-builder --linux --dir"
+    "dist": "pnpm run build && electron-builder --publish never",
+    "dist:linux": "pnpm run build && electron-builder --linux --publish never",
+    "dist:mac": "pnpm run build && electron-builder --mac --universal --publish never",
+    "dist:win": "pnpm run build && electron-builder --win --publish never",
+    "dist:dir": "pnpm run build && electron-builder --dir"
   },
   "dependencies": {
     "@lounge/core": "workspace:*",
@@ -40,14 +43,14 @@
     "@lounge/store": "workspace:*",
     "@lounge/ui": "workspace:*",
     "dbus-next": "catalog:",
-    "electron-updater": "6.8.11"
+    "electron-updater": "7.0.0-alpha.17"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "catalog:",
     "cross-env": "catalog:",
     "electron": "catalog:",
-    "electron-builder": "26.18.0",
+    "electron-builder": "27.0.0-alpha.18",
     "electron-vite": "6.0.0",
     "vite": "catalog:",
     "vitest": "catalog:"
@@ -59,10 +62,19 @@
       "buildResources": "build",
       "output": "release"
     },
-    "files": [
-      "out/**/*",
-      "package.json"
-    ],
+    "fileOptions": {
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!**/node_modules/usocket/**"
+      ]
+    },
+    "nativeModules": {
+      "npmRebuild": false
+    },
+    "updateManifest": {
+      "publicKey": "MCowBQYDK2VwAyEAImt3fJ44gDxZIJvsBHgeeaaydEiENWipScnM3ovtfOU="
+    },
     "appImage": {
       "artifactName": "lounge-music-${arch}.${ext}"
     },
@@ -78,12 +90,35 @@
       },
       "executableName": "lounge-music",
       "icon": "build/icon.png",
-      "syncDesktopName": true,
       "target": [
         "AppImage",
         "deb",
         "pacman"
       ]
+    },
+    "mac": {
+      "artifactName": "lounge-music-${arch}.${ext}",
+      "category": "public.app-category.music",
+      "icon": "build/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "artifactName": "lounge-music-${version}-${arch}-setup.${ext}",
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "oneClick": false,
+      "perMachine": false,
+      "shortcutName": "Lounge Music",
+      "uninstallDisplayName": "Lounge Music"
     },
     "publish": {
       "provider": "github",

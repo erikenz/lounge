@@ -1,6 +1,8 @@
 import { createPreloadApi, loungeChannels } from "@lounge/ipc";
 import type { UpdateToastCommand } from "@lounge/ipc";
 import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
+import { updateToastView } from "@lounge/shell/update-model";
+import { startUpdateToast } from "@lounge/shell/update-toast";
 // Registers the design system's `ui-*` custom elements before any component is
 // created: the settings dialog builds its searchable selects from them.
 import "@lounge/ui/elements";
@@ -10,7 +12,6 @@ import type { LoungeMusicApi } from "../shared/api";
 import { MUSIC_ORIGIN } from "../shared/music-origin";
 import { installPageTransport, requestTransportAction } from "./media-session";
 import { startSettingsDialog } from "./settings-dialog";
-import { startUpdateToast } from "./update-toast";
 import { startVideoHook } from "./video-hook";
 
 /**
@@ -117,6 +118,10 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
   try {
     startUpdateToast({
       document,
+      labels: {
+        close: () => "Dismiss",
+        releaseNotes: () => "Release notes",
+      },
       send: (command) => {
         void sendUpdateToastCommand(command);
       },
@@ -128,6 +133,7 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
             failure.message
           );
         }),
+      view: (state) => updateToastView(state, "Lounge Music"),
       warn: (message) => {
         console.warn(`[lounge-music] ${message}`);
       },

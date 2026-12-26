@@ -31,6 +31,8 @@ import {
 } from "@lounge/shell/smoke";
 import type { SmokeRun } from "@lounge/shell/smoke";
 import { toStateSnapshot } from "@lounge/shell/state-snapshot";
+import { createUpdateController } from "@lounge/shell/updater";
+import type { UpdateController } from "@lounge/shell/updater";
 import { createVideoEventBus } from "@lounge/shell/video-event-bus";
 import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
 import {
@@ -75,8 +77,6 @@ import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
 import { isMusicWindowTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { startMusicSession } from "./startup-sequence";
 import { isTransportTarget, sendTransportCommand } from "./transport";
-import { createUpdateController } from "./updater";
-import type { UpdateController } from "./updater";
 
 // NOTE on window positioning: on native Wayland, Electron cannot position,
 // move or resize windows (xdg-shell has no global coordinates), and running
@@ -159,8 +159,8 @@ const LOAD_EXTENSIONS_ENV = "LOUNGE_LOAD_EXTENSIONS";
  *
  * A preview switch, never set in normal use: with it set the updater checks
  * nothing, downloads nothing and installs nothing — the app simply renders the
- * state a finished download would produce, so the toast, the menu entry and the
- * settings line can be seen without waiting for a release.
+ * state a found update would produce, so the toast, the menu entry and the
+ * settings card can be seen without waiting for a release.
  */
 const FAKE_UPDATE_ENV = "LOUNGE_FAKE_UPDATE";
 /**
@@ -630,12 +630,12 @@ const createDebugOverlay = async (): Promise<BrowserWindow> => {
 
 /**
  * Everything that reacts to a changed update picture: the menu grows or loses
- * its restart entry, and both surfaces re-render the state.
+ * its install entry, and both surfaces re-render the state.
  *
  * Whether the toast is on screen is the page's own business — it renders when a
- * ready version arrives and removes itself when dismissed — so main keeps no
- * "already announced" bookkeeping, and a dismissed toast is not resurrected by an
- * unrelated push (the page compares versions).
+ * found update arrives and removes itself when dismissed — so main keeps no
+ * "already announced" bookkeeping, and a dismissed toast is not resurrected by
+ * an unrelated push (the page compares versions).
  */
 const onUpdateStateChange = (): void => {
   refreshAppMenu();
@@ -643,10 +643,15 @@ const onUpdateStateChange = (): void => {
 };
 
 /** Builds the update controller over the config store the app loaded. */
-const createUpdates = (store: ConfigStore): UpdateController =>
-  createUpdateController({
-    // Empty string counts as unset: `env FOO= cmd` is a plausible reflex.
-    fakeUpdateVersion: process.env[FAKE_UPDATE_ENV] ?? undefined,
+const createUpdates = (store: ConfigStore): UpdateController => {
+  // Empty string counts as unset: `env FOO= cmd` is a plausible reflex.
+  const fakeUpdateVersion = process.env[FAKE_UPDATE_ENV];
+  return createUpdateController({
+    currentVersion: app.getVersion(),
+    fakeUpdateVersion:
+      fakeUpdateVersion === undefined || fakeUpdateVersion === ""
+        ? undefined
+        : fakeUpdateVersion,
     isCheckOnStart: () =>
       store.get("updates.checkOnStart") ?? DEFAULT_CHECK_ON_START,
     onChange: onUpdateStateChange,
@@ -663,21 +668,45 @@ const createUpdates = (store: ConfigStore): UpdateController =>
         );
       }
     },
+    logTag: "lounge-music",
     repositoryUrl: REPOSITORY_URL,
   });
+};
 
 /**
- * The settings dialog's update action: persist the toggle.
+ * The settings dialog's update actions: persist the toggle, check manually,
+ * start the download-and-install flow, or open the releases page.
  *
  * The sender policy has already established that this came from the music page,
- * and the toggle is the only thing this channel can change.
+ * and every action is bounded to what the update controller owns; no field can
+ * carry a URL or a command.
  */
 const handleUpdateCommand = (payload: UpdateCommand): void => {
   const controller = updates;
   if (controller === undefined) {
     throw new Error("the update controller is not running");
   }
-  controller.setCheckOnStart(payload.value);
+  switch (payload.action) {
+    case "check": {
+      controller.check();
+      return;
+    }
+    case "install": {
+      controller.downloadAndInstall();
+      return;
+    }
+    case "open-releases": {
+      controller.openReleases();
+      return;
+    }
+    case "set-check-on-start": {
+      controller.setCheckOnStart(payload.value);
+      return;
+    }
+    default: {
+      payload satisfies never;
+    }
+  }
 };
 
 /**
@@ -721,7 +750,7 @@ const handleUpdateToastCommand = (payload: UpdateToastCommand): void => {
 
   switch (payload.action) {
     case "install": {
-      controller.install();
+      controller.downloadAndInstall();
       break;
     }
     case "changelog": {
@@ -765,6 +794,16 @@ const showAboutDialog = async (): Promise<void> => {
  * settings dialog and the page's context menu.
  */
 const refreshAppMenu = (): void => {
+  const updateState = updates?.state();
+  let updateVersion: string | undefined;
+  if (
+    updateState !== undefined &&
+    updateState.release !== null &&
+    (updateState.status === "available" || updateState.status === "error")
+  ) {
+    updateVersion = updateState.release.version;
+  }
+
   const menu = Menu.buildFromTemplate(
     buildAppMenuTemplate({
       about: aboutInfo(),
@@ -778,11 +817,11 @@ const refreshAppMenu = (): void => {
       showAbout: () => {
         void showAboutDialog();
       },
-      updateVersion: updates?.state().ready?.version,
+      updateVersion,
       installUpdate: () => {
-        // The menu is a trusted main-process surface, not the page's toast;
-        // it must work long after the toast's install window has closed.
-        updates?.installNow();
+        // The menu is a trusted main-process surface, so it can start the same
+        // user-driven download-and-install flow as the toast and settings card.
+        updates?.downloadAndInstall();
       },
     })
   );

@@ -2,7 +2,7 @@
 
 Lounge is a collection of desktop apps for YouTube, built as Electron shells
 around YouTube's web players. Both apps share the same plugin runtime, settings
-dialog, Linux desktop integration and UI library.
+dialog, desktop integration and UI library.
 
 - **Lounge Music** — a desktop app for [YouTube Music](https://music.youtube.com).
 - **Lounge Watch** — a desktop app for [YouTube](https://www.youtube.com),
@@ -13,21 +13,25 @@ you want. Lounge Watch is available in English and Spanish.
 
 ## Lounge Music
 
-Lounge Music runs YouTube Music in a dedicated desktop window with native Linux
-media controls, playback state read from the page's own network traffic rather
-than screen scraping, and a plugin system for extending the player.
+Lounge Music runs YouTube Music in a dedicated desktop window with MPRIS media
+controls on Linux, playback state read from the page's own network traffic
+rather than screen scraping, and a plugin system for extending the player.
 
 Highlights:
 
 - **Desktop window** with its own menu bar, right-click context menu, window
   geometry and volume memory.
+- **Cross-platform desktop packages** for Linux (AppImage, deb, pacman), macOS
+  (universal dmg and zip) and Windows (NSIS installer).
 - **Linux integration** through MPRIS media controls, desktop media keys and
   notifications.
 - **Browser-free playback state** using an in-process Chrome DevTools Protocol
   interceptor for YouTube Music's network traffic.
 - **In-page settings** (`Ctrl+,`, or `Cmd+,` on macOS).
-- **Verified updates** in AppImage builds: check GitHub Releases and install an
-  update when you quit, or immediately via **Restart to update**.
+- **User-driven verified updates**: a startup check notifies you with a toast
+  when a newer release exists; **Download & install** downloads it, verifies the
+  signed manifest, installs it and restarts. Settings shows the installed
+  version, a manual check button and a Releases link.
 - **Plugin runtime** with twelve first-party plugins, listed below.
 
 ## Lounge Watch
@@ -52,15 +56,16 @@ Highlights:
 
 ## Install
 
-Linux packages are built for `x86_64` / `amd64`. Sign in to YouTube Music or
-YouTube through each app's own window; cookies stay in the app's profile.
+Packaged Lounge Music builds are published for Linux, macOS and Windows. Sign
+in to YouTube Music or YouTube through each app's own window; cookies stay in
+the app's profile.
 
 ### Prebuilt packages
 
-**Lounge Music** packages are published on the
+**Lounge Music** and **Lounge Watch** packages are published on the
 [GitHub Releases](https://github.com/erikenz/lounge/releases) page:
 
-- **AppImage** — download `lounge-music-x86_64.AppImage`, then:
+- **Linux AppImage** — download `lounge-music-x86_64.AppImage`, then:
 
   ```sh
   chmod +x lounge-music-x86_64.AppImage
@@ -79,14 +84,41 @@ YouTube through each app's own window; cookies stay in the app's profile.
   sudo pacman -U lounge-music-<version>-x64.pacman
   ```
 
-The deb and pacman packages update through your system package manager. The
-AppImage checks GitHub Releases for updates on startup; update checks can be
-disabled in Settings.
+- **macOS** — download `lounge-music-universal.dmg`, open it and drag
+  **Lounge Music** into Applications.
 
-Lounge Watch currently builds from source as a Linux AppImage, deb or pacman
-package. See
-[Build from source](#build-from-source) below; when a published release is
-available it will appear on the same Releases page.
+- **Windows** — run `lounge-music-<version>-x64-setup.exe` and follow the
+  installer.
+
+Packaged Lounge Music builds installed outside a system package manager
+(AppImage on Linux, macOS builds, Windows installer) check GitHub Releases on
+startup unless update checks are disabled in **Settings → App**. Nothing
+downloads or installs on its own: when a newer version is found, a toast offers
+**Download & install**, which downloads it, verifies the signed release
+manifest, installs it and restarts the app. The settings card always shows the
+installed version, a **Check for updates** button for trying again after an
+offline start or failed check, and a link to the Releases page for changelogs.
+Linux deb and pacman packages are updated by your system package manager, not
+by the in-app updater.
+
+**Lounge Watch** packages are published on the same Releases page for Linux
+(AppImage, deb and pacman), macOS (universal dmg and zip) and Windows (NSIS
+installer).
+
+### Homebrew (macOS)
+
+The repository also serves as a Homebrew tap:
+
+```sh
+brew tap erikenz/lounge https://github.com/erikenz/lounge
+brew install --cask erikenz/lounge/lounge-music
+brew install --cask erikenz/lounge/lounge-watch
+```
+
+The casks download the latest release's universal dmg. Upgrade them with
+`brew upgrade --cask erikenz/lounge/lounge-music` (or `brew upgrade --cask`
+for both). Because macOS builds are unsigned, right-click the app in
+Applications and choose Open on first launch.
 
 If an AppImage does not launch because FUSE is unavailable on your system, run
 it with:
@@ -97,8 +129,11 @@ it with:
 
 ### Verify release downloads
 
-When a release is signed, its artifacts and `SHA256SUMS` include detached GPG
-signatures (`.sig`). The Lounge Releases key fingerprint is:
+Update manifests (`latest.yml`, `latest-mac.yml`, `latest-linux*.yml`) carry
+Ed25519 signatures verified by the app against the public key pinned in
+`apps/music/package.json`. When GPG signing is configured, artifacts and
+`SHA256SUMS` also include detached GPG signatures (`.sig`). The Lounge Releases
+key fingerprint is:
 
 `D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68`
 
@@ -152,8 +187,10 @@ The menu bar is shown by default; **Settings → App** can auto-hide it until
 
 Lounge has no user accounts, backend service, analytics or telemetry. App
 settings, plugin configuration and plugin storage live in the Electron user
-data directory — typically `~/.config/lounge-music` and `~/.config/lounge-watch`
-on Linux. Deleting that directory resets the app and signs you out of YouTube.
+data directory — typically `~/.config/lounge-music` on Linux,
+`~/Library/Application Support/lounge-music` on macOS and
+`%APPDATA%\lounge-music` on Windows (same for `lounge-watch`). Deleting that
+directory resets the app and signs you out of YouTube.
 
 Lounge Music observes YouTube Music's network traffic locally and does not
 forward it. When enabled:
@@ -163,8 +200,9 @@ forward it. When enabled:
   to `translate.googleapis.com`.
 - `adblocker` filters matching requests locally.
 
-Music AppImage builds query GitHub Releases for updates unless update checks are
-disabled in Settings. Lounge Watch does not yet have an automatic update feed.
+Packaged Lounge Music builds installed outside a system package manager query
+GitHub Releases for updates unless update checks are disabled in Settings.
+Packaged Lounge Watch builds use the same update flow and setting.
 
 Lounge Watch observes YouTube page traffic locally. When enabled:
 
@@ -177,7 +215,7 @@ Lounge Watch observes YouTube page traffic locally. When enabled:
 
 ## Build from source
 
-Requires **Node.js >= 22** and **pnpm 12.30** (pinned in `package.json`).
+Requires **Node.js >= 22.12** and **pnpm 12.30** (pinned in `package.json`).
 
 ```sh
 git clone https://github.com/erikenz/lounge.git
@@ -186,11 +224,17 @@ corepack enable
 pnpm install
 ```
 
-Build Linux packages into the app's `release/` directory:
+Build packages for the current platform into the app's `release/` directory:
 
 ```sh
-pnpm -F lounge-music dist     # AppImage, deb and pacman
-pnpm -F lounge-watch dist     # AppImage, deb and pacman
+pnpm -F lounge-music dist        # current platform
+pnpm -F lounge-music dist:linux  # Linux: AppImage, deb and pacman
+pnpm -F lounge-music dist:mac    # macOS: universal dmg and zip
+pnpm -F lounge-music dist:win    # Windows: NSIS installer
+pnpm -F lounge-watch dist        # current platform
+pnpm -F lounge-watch dist:linux  # Linux: AppImage, deb and pacman
+pnpm -F lounge-watch dist:mac    # macOS: universal dmg and zip
+pnpm -F lounge-watch dist:win    # Windows: NSIS installer
 ```
 
 Or run either app in development mode, which picks up source changes:
@@ -203,6 +247,13 @@ pnpm dev:watch
 To run the built app without packaging, use `pnpm start:music` or
 `pnpm start:watch`. Build an unpacked directory for smoke testing with
 `pnpm -F lounge-music dist:dir` or `pnpm -F lounge-watch dist:dir`.
+
+Packaging skips electron-builder's native module rebuild
+(`nativeModules.npmRebuild: false` in both app manifests): the repo patch for
+`dbus-next` replaces its optional `usocket` native addon with Node's built-in
+sockets, and Lounge Watch's `node:sqlite` is built into Electron's Node runtime.
+This keeps cross-platform packages free of a host-built binary and avoids
+compiling a POSIX-only addon on Windows.
 
 ### Development checks
 

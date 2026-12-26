@@ -16,8 +16,11 @@
     "build": "electron-vite build && vite build --config vite.page.config.mts && vite build --config vite.settings.config.mts",
     "dev": "vite build --config vite.page.config.mts && vite build --config vite.settings.config.mts && cross-env ELECTRON_RUN_AS_NODE= electron-vite dev",
     "start": "cross-env ELECTRON_RUN_AS_NODE= electron-vite preview",
-    "dist": "pnpm run build && electron-builder --linux --publish never",
-    "dist:dir": "pnpm run build && electron-builder --linux --dir"
+    "dist": "pnpm run build && electron-builder --publish never",
+    "dist:linux": "pnpm run build && electron-builder --linux --publish never",
+    "dist:mac": "pnpm run build && electron-builder --mac --universal --publish never",
+    "dist:win": "pnpm run build && electron-builder --win --publish never",
+    "dist:dir": "pnpm run build && electron-builder --dir"
   },
   "dependencies": {
     "@lounge/core": "workspace:*",
@@ -35,6 +38,7 @@
     "@lounge/store": "workspace:*",
     "@lounge/ui": "workspace:*",
     "dbus-next": "catalog:",
+    "electron-updater": "7.0.0-alpha.17",
     "youtubei.js": "catalog:",
     "zod": "catalog:"
   },
@@ -42,7 +46,7 @@
     "@types/node": "catalog:",
     "cross-env": "catalog:",
     "electron": "catalog:",
-    "electron-builder": "26.18.0",
+    "electron-builder": "27.0.0-alpha.18",
     "electron-vite": "6.0.0",
     "vite": "catalog:",
     "vitest": "catalog:"
@@ -54,10 +58,19 @@
       "buildResources": "build",
       "output": "release"
     },
-    "files": [
-      "out/**/*",
-      "package.json"
-    ],
+    "fileOptions": {
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!**/node_modules/usocket/**"
+      ]
+    },
+    "nativeModules": {
+      "npmRebuild": false
+    },
+    "updateManifest": {
+      "publicKey": "MCowBQYDK2VwAyEAImt3fJ44gDxZIJvsBHgeeaaydEiENWipScnM3ovtfOU="
+    },
     "appImage": {
       "artifactName": "lounge-watch-${arch}.${ext}"
     },
@@ -73,12 +86,41 @@
       },
       "executableName": "lounge-watch",
       "icon": "build/icon.png",
-      "syncDesktopName": true,
       "target": [
         "AppImage",
         "deb",
         "pacman"
       ]
+    },
+    "mac": {
+      "artifactName": "lounge-watch-${arch}.${ext}",
+      "category": "public.app-category.entertainment",
+      "icon": "build/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "artifactName": "lounge-watch-${version}-${arch}-setup.${ext}",
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "oneClick": false,
+      "perMachine": false,
+      "shortcutName": "Lounge Watch",
+      "uninstallDisplayName": "Lounge Watch"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "erikenz",
+      "repo": "lounge",
+      "channel": "watch"
     }
   },
   "desktopName": "com.loungewatch.app"

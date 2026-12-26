@@ -39,6 +39,8 @@ const MUSIC_CHANNELS = [
   "app-command",
   "plugin-page-request",
   "settings-command",
+  "update-command",
+  "update-toast-command",
   "video-event",
   "video-health",
 ];

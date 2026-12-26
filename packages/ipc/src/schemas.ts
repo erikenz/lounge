@@ -415,30 +415,50 @@ export const settingsDialogCommandSchema = z.strictObject({
 
 export type SettingsDialogCommand = z.infer<typeof settingsDialogCommandSchema>;
 
+/** Where the update flow currently is, as the settings card and toast see it. */
+export const updateStatusSchema = z.enum([
+  "idle",
+  "checking",
+  "up-to-date",
+  "available",
+  "downloading",
+  "installing",
+  "error",
+]);
+
+export type UpdateStatus = z.infer<typeof updateStatusSchema>;
+
 /**
- * A downloaded update the user can install by restarting.
+ * The release the updater found or is installing.
  *
  * `changelogUrl` is composed in main, never in a renderer: the window that shows
- * the button receives the exact URL it is allowed to ask the OS to open, so a
- * bug there cannot turn into an arbitrary link.
+ * the link receives the exact URL it is allowed to ask the OS to open, so a bug
+ * there cannot turn into an arbitrary link.
  */
-export const updateReadySchema = z.strictObject({
+export const updateReleaseSchema = z.strictObject({
   changelogUrl: z.url(),
   version: z.string().min(1),
 });
 
-export type UpdateReady = z.infer<typeof updateReadySchema>;
+export type UpdateRelease = z.infer<typeof updateReleaseSchema>;
 
 /**
  * The update picture the in-page settings dialog and update toast render.
  *
- * One channel for both: the dialog reads `checkOnStart` (the toggle it owns)
- * and the toast reads `ready` (what it announces). `ready` is null until a
- * download finishes, and stays null on a build that does not update itself.
+ * One channel for both: the settings card shows the installed version, the
+ * manual check action and the releases link, while the toast announces a found
+ * update and carries the download-and-install action. `release` is null until a
+ * check finds a newer version, and `error` is only set for the last failure.
  */
 export const updateStateSchema = z.strictObject({
+  canUpdate: z.boolean(),
   checkOnStart: z.boolean(),
-  ready: updateReadySchema.nullable(),
+  currentVersion: z.string().min(1),
+  error: z.string().min(1).nullable(),
+  progressPercent: z.number().min(0).max(100).nullable(),
+  release: updateReleaseSchema.nullable(),
+  releasesUrl: z.url(),
+  status: updateStatusSchema,
 });
 
 export type UpdateState = z.infer<typeof updateStateSchema>;
@@ -446,24 +466,29 @@ export type UpdateState = z.infer<typeof updateStateSchema>;
 /**
  * One action the in-page settings dialog sends about updates.
  *
- * Only the persisted toggle travels on this channel, because only the dialog's
- * App section may send it. The actions the update toast offers live on their own
- * channel ({@link updateToastCommandSchema}); both are trusted to the music
+ * The dialog owns the persisted toggle, the manual check, the download-and-
+ * install action and the releases link; the toast's two actions live on their
+ * own channel ({@link updateToastCommandSchema}). Both are trusted to the music
  * origin now that the dialog and toast both render in the music page.
  */
-export const updateCommandSchema = z.strictObject({
-  action: z.literal("set-check-on-start"),
-  value: z.boolean(),
-});
+export const updateCommandSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("set-check-on-start"),
+    value: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal("check") }),
+  z.strictObject({ action: z.literal("install") }),
+  z.strictObject({ action: z.literal("open-releases") }),
+]);
 
 export type UpdateCommand = z.infer<typeof updateCommandSchema>;
 
 /**
  * One action the in-page update toast sends.
  *
- * `install` and `changelog` act on the downloaded update and are the only two
- * things the toast can do; dismissing it is pure page state and never reaches
- * main. No field carries a URL: the changelog link is main's to compose
+ * `install` starts the download, install and restart flow and `changelog` opens
+ * the found release's notes; dismissing the toast is pure page state and never
+ * reaches main. No field carries a URL: the links are main's to compose
  * (`release-links.ts`), so a page cannot ask the OS to open an arbitrary one.
  */
 export const updateToastCommandSchema = z.discriminatedUnion("action", [

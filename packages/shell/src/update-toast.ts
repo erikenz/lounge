@@ -1,11 +1,13 @@
 /**
- * The update toast, as a DOM component inside the music page.
+ * The update toast, as a DOM component inside the host page.
  *
- * `main` pushes `update-state`; when it carries a downloaded update this renders
- * one small card in the page's bottom-right corner. Nothing about it is a window:
- * placement is one `position: fixed` rule, so it lands where it says on every
- * compositor — including native Wayland, where a client cannot place a window at
- * all. Dismissing it removes the element.
+ * `main` pushes `update-state`; when a check finds a newer release this renders
+ * one small card in the page's bottom-right corner with the user's
+ * download-and-install action, and follows it through download progress into
+ * the install. Nothing about it is a window: placement is one `position: fixed`
+ * rule, so it lands where it says on every compositor — including native
+ * Wayland, where a client cannot place a window at all. Dismissing it removes
+ * the element.
  *
  * ## Why injection is acceptable here and nowhere else
  *
@@ -28,11 +30,13 @@
  * ## Failure is not fatal
  *
  * Every DOM operation is wrapped by the caller, and this module never throws on a
- * state it did not expect (`ready` null, a page that navigated mid-render): a
+ * state it did not expect (no release, a page that navigated mid-render): a
  * toast is the least important thing in the app and must never be the reason the
  * music page breaks.
  */
 import type { UpdateState, UpdateToastCommand } from "@lounge/ipc";
+
+import type { UpdateToastView } from "./update-model";
 
 /** Host element id, prefixed so it cannot collide with anything the page ships. */
 const HOST_ID = "lounge-update-toast";
@@ -99,11 +103,6 @@ const STYLES = `
     color: #8b8b95;
   }
 
-  .version {
-    color: #e7e7ea;
-    font-weight: 600;
-  }
-
   .actions {
     display: flex;
     gap: 8px;
@@ -123,6 +122,11 @@ const STYLES = `
   button:focus-visible {
     border-color: #7ad3c3;
     outline: none;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.55;
   }
 
   .primary {
@@ -147,20 +151,34 @@ const STYLES = `
 `;
 
 interface ToastParts {
+  readonly body: HTMLElement;
+  readonly changelog: HTMLButtonElement;
+  readonly close: HTMLButtonElement;
   readonly host: HTMLElement;
-  readonly version: HTMLElement;
+  readonly install: HTMLButtonElement;
+  readonly title: HTMLElement;
+}
+
+export interface UpdateToastLabels {
+  readonly close: () => string;
+  readonly releaseNotes: () => string;
 }
 
 export interface UpdateToastOptions {
   readonly document: Document;
+  readonly labels: UpdateToastLabels;
   /** Sends one action to main; the caller logs a rejection. */
   readonly send: (command: UpdateToastCommand) => void;
   /** Subscribes to the pushed update state; returns a disposer. */
   readonly subscribe: (handler: (state: UpdateState) => void) => () => void;
+  /** Builds the copy the toast shows for one state. */
+  readonly view: (state: UpdateState) => UpdateToastView | undefined;
   readonly warn: (message: string) => void;
 }
 
 export interface UpdateToast {
+  /** Re-renders the last state, e.g. after a language change. */
+  readonly refresh: () => void;
   /** Removes the element and unsubscribes. Safe to call more than once. */
   readonly stop: () => void;
 }
@@ -196,23 +214,17 @@ const build = (
 
   const title = document.createElement("p");
   title.className = "title";
-  title.textContent = "Update ready";
 
   const close = document.createElement("button");
   close.className = "close";
   close.type = "button";
   close.textContent = "×";
-  close.title = "Dismiss";
   close.addEventListener("click", actions.dismiss);
 
   head.append(title, close);
 
   const body = document.createElement("p");
   body.className = "body";
-  body.append("Lounge Music ");
-  const version = document.createElement("span");
-  version.className = "version";
-  body.append(version, " is downloaded. It installs when you quit.");
 
   const buttons = document.createElement("div");
   buttons.className = "actions";
@@ -220,14 +232,12 @@ const build = (
   const install = document.createElement("button");
   install.className = "primary";
   install.type = "button";
-  install.textContent = "Restart to update";
   install.addEventListener("click", () => {
     actions.send({ action: "install" });
   });
 
   const changelog = document.createElement("button");
   changelog.type = "button";
-  changelog.textContent = "Changelog";
   changelog.addEventListener("click", () => {
     actions.send({ action: "changelog" });
   });
@@ -236,7 +246,7 @@ const build = (
   card.append(head, body, buttons);
   root.append(style, card);
 
-  return { host, version };
+  return { body, changelog, close, host, install, title };
 };
 
 /**
@@ -249,8 +259,9 @@ export const startUpdateToast = (options: UpdateToastOptions): UpdateToast => {
   const { document } = options;
 
   let parts: ToastParts | undefined;
-  let ready: { readonly version: string } | undefined;
+  let shownVersion: string | undefined;
   let dismissed = false;
+  let lastState: UpdateState | undefined;
 
   const remove = (): void => {
     parts?.host.remove();
@@ -262,7 +273,7 @@ export const startUpdateToast = (options: UpdateToastOptions): UpdateToast => {
     remove();
   };
 
-  const show = (version: string): void => {
+  const show = (view: UpdateToastView): void => {
     if (parts === undefined) {
       parts = build(document, {
         dismiss,
@@ -272,30 +283,45 @@ export const startUpdateToast = (options: UpdateToastOptions): UpdateToast => {
       // finished parsing; the document element is then the only host there is.
       (document.body ?? document.documentElement).append(parts.host);
     }
-    parts.version.textContent = version;
+    const closeLabel = options.labels.close();
+    parts.close.title = closeLabel;
+    parts.close.setAttribute("aria-label", closeLabel);
+    parts.changelog.textContent = options.labels.releaseNotes();
+    parts.title.textContent = view.title;
+    parts.body.textContent = view.body;
+    parts.install.textContent = view.primaryLabel;
+    parts.install.disabled = view.primaryDisabled;
+    parts.changelog.hidden = !view.showChangelog;
   };
 
   const render = (state: UpdateState): void => {
-    const next = state.ready;
+    lastState = state;
+    const { release } = state;
 
-    if (next === null) {
-      ready = undefined;
+    if (release === null) {
+      shownVersion = undefined;
       remove();
       return;
     }
 
     // A dismissal is final for that version: main keeps pushing the same state
-    // (a settings toggle, a reload) and none of those may resurrect the card.
-    if (dismissed && next.version === ready?.version) {
+    // (download progress, a settings toggle, a reload) and none of those may
+    // resurrect the card.
+    if (release.version !== shownVersion) {
+      shownVersion = release.version;
+      dismissed = false;
+    }
+
+    const view = options.view(state);
+    if (view === undefined) {
+      remove();
+      return;
+    }
+    if (dismissed) {
       return;
     }
 
-    if (next.version !== ready?.version) {
-      dismissed = false;
-      ready = { version: next.version };
-    }
-
-    show(next.version);
+    show(view);
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -313,6 +339,11 @@ export const startUpdateToast = (options: UpdateToastOptions): UpdateToast => {
   }
 
   return {
+    refresh: () => {
+      if (lastState !== undefined) {
+        render(lastState);
+      }
+    },
     stop: () => {
       unsubscribe?.();
       unsubscribe = null;

@@ -1,9 +1,21 @@
 diff --git a/lib/connection.js b/lib/connection.js
-index 780dc041c58e83ebfcd84434e500ec471020813a..9bbf570eb51bb47cb4be2382c870b36942e6a476 100644
+index 780dc041c58e83ebfcd84434e500ec471020813a..037f1cbd1fee06e6a99adf06989807581b2f6161 100644
 --- a/lib/connection.js
 +++ b/lib/connection.js
-@@ -51,15 +51,12 @@ function createStream (opts) {
-             return sock;
+@@ -45,21 +45,16 @@ function createStream (opts) {
+             return net.createConnection(params.socket);
+           }
+           if (params.abstract) {
+-            const usocket = require('usocket');
+-            const sock = new usocket.USocket({ path: '\u0000' + params.abstract });
+-            sock.supportsUnixFd = negotiateUnixFd;
+-            return sock;
++            // Patched: usocket's native addon (NAN, last released 2020) traps
++            // the process under Electron 45 / Node 24 — the read loop dies in
++            // SIGTRAP after the first D-Bus reply. Nothing here needs
++            // descriptor passing, and Node's net path handles the abstract
++            // namespace (leading NUL) without it.
++            return net.createConnection('\u0000' + params.abstract);
            }
            if (params.path) {
 -            try {
@@ -15,11 +27,7 @@ index 780dc041c58e83ebfcd84434e500ec471020813a..9bbf570eb51bb47cb4be2382c870b369
 -              // TODO: maybe emit warning?
 -              return net.createConnection(params.path);
 -            }
-+            // Patched: usocket's native addon (NAN, last released 2020) traps
-+            // the process under Electron 45 / Node 24 — the read loop dies in
-+            // SIGTRAP after the first D-Bus reply. Nothing here needs
-+            // descriptor passing, and the net path below is dbus-next's own
-+            // documented fallback, so always take it.
++            // Patched: same as the abstract branch above; usocket is not shipped.
 +            return net.createConnection(params.path);
            }
            throw new Error(
