@@ -12,11 +12,6 @@ const options: OverlayOptions = { height: 120, width: 280 };
 
 const stores: TempConfigStore[] = [];
 
-afterEach(async () => {
-  await Promise.all(stores.map((temp) => temp.cleanup()));
-  stores.length = 0;
-});
-
 const setup = async () => {
   const temp = await createTempConfigStore();
   stores.push(temp);
@@ -32,48 +27,55 @@ const setup = async () => {
   return { ctx, fake, temp };
 };
 
-describe("openOrFocus", () => {
-  it("opens the overlay and hands back its handle", async () => {
-    const { ctx, fake } = await setup();
-
-    const handle = openOrFocus(ctx, "panel", options);
-
-    expect(handle?.name).toBe("panel");
-    expect(fake.windows()).toHaveLength(1);
+describe("open or focus", () => {
+  afterEach(async () => {
+    await Promise.all(stores.map((temp) => temp.cleanup()));
+    stores.length = 0;
   });
 
-  it("swallows a second request instead of throwing out of the panel", async () => {
-    const { ctx, fake } = await setup();
-    openOrFocus(ctx, "panel", options);
+  describe(openOrFocus, () => {
+    it("opens the overlay and hands back its handle", async () => {
+      const { ctx, fake } = await setup();
 
-    expect(openOrFocus(ctx, "panel", options)).toBeUndefined();
-    expect(fake.windows()).toHaveLength(1);
-  });
+      const handle = openOrFocus(ctx, "panel", options);
 
-  it("opens again once the window is gone", async () => {
-    const { ctx, fake } = await setup();
-    openOrFocus(ctx, "panel", options)?.close();
+      expect(handle?.name).toBe("panel");
+      expect(fake.windows()).toHaveLength(1);
+    });
 
-    expect(openOrFocus(ctx, "panel", options)).toBeDefined();
-    expect(fake.windows()).toHaveLength(2);
-  });
+    it("swallows a second request instead of throwing out of the panel", async () => {
+      const { ctx, fake } = await setup();
+      openOrFocus(ctx, "panel", options);
 
-  it("lets every other overlay failure through", async () => {
-    const temp = await createTempConfigStore();
-    stores.push(temp);
-    const ctx = createPluginContext(
-      { id: "panel-plugin", name: "Panel plugin" },
-      {
-        configStore: temp.store,
-        overlays: createOverlayService(() => {
-          throw new Error("no window for you");
-        }),
-        stateStore: createLoungeStore(),
-      }
-    );
+      expect(openOrFocus(ctx, "panel", options)).toBeUndefined();
+      expect(fake.windows()).toHaveLength(1);
+    });
 
-    expect(() => openOrFocus(ctx, "panel", options)).toThrow(
-      "no window for you"
-    );
+    it("opens again once the window is gone", async () => {
+      const { ctx, fake } = await setup();
+      openOrFocus(ctx, "panel", options)?.close();
+
+      expect(openOrFocus(ctx, "panel", options)).toBeDefined();
+      expect(fake.windows()).toHaveLength(2);
+    });
+
+    it("lets every other overlay failure through", async () => {
+      const temp = await createTempConfigStore();
+      stores.push(temp);
+      const ctx = createPluginContext(
+        { id: "panel-plugin", name: "Panel plugin" },
+        {
+          configStore: temp.store,
+          overlays: createOverlayService(() => {
+            throw new Error("no window for you");
+          }),
+          stateStore: createLoungeStore(),
+        }
+      );
+
+      expect(() => openOrFocus(ctx, "panel", options)).toThrow(
+        "no window for you"
+      );
+    });
   });
 });

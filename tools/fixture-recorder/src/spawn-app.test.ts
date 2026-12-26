@@ -41,12 +41,13 @@ const makeFakeSpawn =
     return child;
   };
 
-describe("buildChildEnv", () => {
+describe(buildChildEnv, () => {
   it("drops ELECTRON_RUN_AS_NODE so Electron starts as a GUI app", () => {
     const env = buildChildEnv(
       { ELECTRON_RUN_AS_NODE: "1", HOME: "/home/me", PATH: "/usr/bin" },
       "/tmp/fixtures"
     );
+
     expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
     expect(env.HOME).toBe("/home/me");
     expect(env.PATH).toBe("/usr/bin");
@@ -54,6 +55,7 @@ describe("buildChildEnv", () => {
 
   it("points LOUNGE_RECORD_FIXTURES at the absolute output dir", () => {
     const env = buildChildEnv({}, "fixtures/recorded");
+
     expect(env.LOUNGE_RECORD_FIXTURES).toBe(
       `${process.cwd()}/fixtures/recorded`
     );
@@ -61,6 +63,7 @@ describe("buildChildEnv", () => {
 
   it("adds only the fixture flag and the debug-port opt-out to a bare env", () => {
     const env = buildChildEnv({}, "/tmp/fixtures");
+
     expect(Object.keys(env)).toStrictEqual([
       "LOUNGE_RECORD_FIXTURES",
       "LOUNGE_REMOTE_DEBUGGING",
@@ -71,7 +74,7 @@ describe("buildChildEnv", () => {
   });
 });
 
-describe("resolveElectronBinary", () => {
+describe(resolveElectronBinary, () => {
   it("prefers the app-local Electron binary", () => {
     expect(
       resolveElectronBinary({
@@ -84,6 +87,7 @@ describe("resolveElectronBinary", () => {
 
   it("falls back to the root store binary", () => {
     const rootBinary = "/work/lounge/node_modules/electron/dist/electron";
+
     expect(
       resolveElectronBinary({
         appPath: APP_PATH,
@@ -104,7 +108,7 @@ describe("resolveElectronBinary", () => {
   });
 });
 
-describe("planLaunch", () => {
+describe(planLaunch, () => {
   it("launches the electron binary with the app directory as its argument", () => {
     const plan = planLaunch({
       appPath: APP_PATH,
@@ -112,6 +116,7 @@ describe("planLaunch", () => {
         candidate === ELECTRON || candidate === `${APP_PATH}/package.json`,
       repoRoot: REPO_ROOT,
     });
+
     expect(plan).toStrictEqual({ appPath: APP_PATH, command: ELECTRON });
   });
 
@@ -126,7 +131,7 @@ describe("planLaunch", () => {
   });
 });
 
-describe("startApp", () => {
+describe(startApp, () => {
   it("spawns the planned command with the fixture env and piped output", () => {
     const calls: SpawnCall[] = [];
     const fake = makeFakeSpawn(calls);
@@ -143,7 +148,9 @@ describe("startApp", () => {
 
     expect(child.pid).toBe(4321);
     expect(calls).toHaveLength(1);
+
     const [call] = calls;
+
     expect(call?.command).toBe(ELECTRON);
     expect(call?.args).toStrictEqual([APP_PATH]);
     expect(call?.options.cwd).toBe(APP_PATH);

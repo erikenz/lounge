@@ -34,12 +34,14 @@ const createTarget = (options: {
   readonly urlAfterRead?: string;
 }) => {
   let url = options.url ?? "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-  const executeJavaScript = vi.fn((_script: string): Promise<unknown> => {
-    if (options.urlAfterRead !== undefined) {
-      url = options.urlAfterRead;
+  const executeJavaScript = vi.fn<(_script: string) => Promise<unknown>>(
+    (_script: string): Promise<unknown> => {
+      if (options.urlAfterRead !== undefined) {
+        url = options.urlAfterRead;
+      }
+      return Promise.resolve(options.scriptResult ?? null);
     }
-    return Promise.resolve(options.scriptResult ?? null);
-  });
+  );
   return {
     executeJavaScript,
     getURL: () => url,
@@ -47,7 +49,7 @@ const createTarget = (options: {
   };
 };
 
-describe("videoIdFromWatchUrl", () => {
+describe(videoIdFromWatchUrl, () => {
   it("reads watch and shorts URLs and rejects other pages", () => {
     expect(
       videoIdFromWatchUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
@@ -65,7 +67,7 @@ describe("videoIdFromWatchUrl", () => {
   });
 });
 
-describe("ingestInitialPlayer", () => {
+describe(ingestInitialPlayer, () => {
   it("reads the embedded player response and forwards it with the page video id", async () => {
     const target = createTarget({ scriptResult: responseJson });
     const ingest = vi.fn<(payload: unknown, expected?: string) => void>();
@@ -74,8 +76,7 @@ describe("ingestInitialPlayer", () => {
     expect(target.executeJavaScript).toHaveBeenCalledWith(
       READ_INITIAL_PLAYER_SCRIPT
     );
-    expect(ingest).toHaveBeenCalledOnce();
-    expect(ingest).toHaveBeenCalledWith(
+    expect(ingest).toHaveBeenCalledExactlyOnceWith(
       {
         playabilityStatus: basicPlayer.playabilityStatus,
         videoDetails: basicPlayer.playerResponse.videoDetails,
@@ -91,10 +92,12 @@ describe("ingestInitialPlayer", () => {
       url: "https://www.youtube.com/",
     });
     await ingestInitialPlayer(home, { ingestInitialPlayer: ingest });
+
     expect(home.executeJavaScript).not.toHaveBeenCalled();
 
     const empty = createTarget({ scriptResult: null });
     await ingestInitialPlayer(empty, { ingestInitialPlayer: ingest });
+
     expect(ingest).not.toHaveBeenCalled();
   });
 
@@ -105,6 +108,7 @@ describe("ingestInitialPlayer", () => {
       urlAfterRead: "https://www.youtube.com/watch?v=kXYiU_JCYtU",
     });
     await ingestInitialPlayer(target, { ingestInitialPlayer: ingest });
+
     expect(ingest).not.toHaveBeenCalled();
   });
 });

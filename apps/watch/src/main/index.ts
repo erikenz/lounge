@@ -100,7 +100,7 @@ import { buildAppMenuTemplate } from "./shell/menu";
 // App identity on Linux: the XDG app_id (Wayland) / WM_CLASS (X11) desktop
 // window rules key on. Must run before `app` is ready and match the installed
 // .desktop file.
-if (!app) {
+if (app === undefined) {
   console.error(
     "Lounge Watch must start under Electron, but ELECTRON_RUN_AS_NODE is set in this shell.\n" +
       "Unset it and retry: env -u ELECTRON_RUN_AS_NODE pnpm -F lounge-watch dev"

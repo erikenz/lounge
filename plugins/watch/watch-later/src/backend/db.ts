@@ -1,4 +1,3 @@
-// oxlint-disable typescript/method-signature-style -- the DbAdapter seam documents the sqlite-shaped methods without depending on node:sqlite types.
 // oxlint-disable typescript/no-unnecessary-type-parameters -- callers name the sqlite row shape at the adapter boundary.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -43,8 +42,12 @@ export const openNodeSqlite = (file: string): DbAdapter => {
   return {
     all: <T>(sql: string, ...params: unknown[]) =>
       db.prepare(sql).all(...(params as never[])) as T[],
-    close: () => db.close(),
-    exec: (sql: string) => db.exec(sql),
+    close: () => {
+      db.close();
+    },
+    exec: (sql: string) => {
+      db.exec(sql);
+    },
     get: <T>(sql: string, ...params: unknown[]) =>
       db.prepare(sql).get(...(params as never[])) as T | undefined,
     run: (sql: string, ...params: unknown[]) => {
@@ -211,9 +214,10 @@ export const classifyEntry = (
 
   // The site's own badge is the one signal that needs no threshold: YouTube only draws it on a
   // video it counts as watched.
-  const bucket = entry.ytWatchedBadge
-    ? "watched"
-    : classifyProgress({ durationSeconds: duration, ratio }, thresholds);
+  const bucket =
+    entry.ytWatchedBadge === true
+      ? "watched"
+      : classifyProgress({ durationSeconds: duration, ratio }, thresholds);
 
   return { bucket, ratio, watchedSeconds };
 };
@@ -442,7 +446,7 @@ export class WatchLaterStore {
       video.channelTitle ?? null,
       video.durationSeconds ?? null,
       video.thumbnailUrl ?? null,
-      video.isLive ? 1 : 0
+      video.isLive === true ? 1 : 0
     );
   }
 
@@ -472,7 +476,7 @@ export class WatchLaterStore {
       details.channelId ?? null,
       details.isLive === undefined ? null : Number(details.isLive),
       details.availability ?? null,
-      details.raw ? JSON.stringify(details.raw) : null,
+      details.raw === undefined ? null : JSON.stringify(details.raw),
       new Date().toISOString(),
       videoId
     );
@@ -550,7 +554,7 @@ export class WatchLaterStore {
       accountId,
       videoId,
       progress.percent,
-      progress.watchedBadge ? 1 : 0,
+      progress.watchedBadge === true ? 1 : 0,
       seenAt
     );
   }
@@ -565,9 +569,8 @@ export class WatchLaterStore {
     }
   ): void {
     const now = new Date().toISOString();
-    const position = report.ended
-      ? report.durationSeconds
-      : report.positionSeconds;
+    const position =
+      report.ended === true ? report.durationSeconds : report.positionSeconds;
     this.#db.run(
       `INSERT INTO progress (account_id, video_id, max_position_seconds, duration_seconds,
                              total_watched_seconds, last_position_seconds, last_watched_at,
@@ -676,7 +679,7 @@ export class WatchLaterStore {
     const params: unknown[] = [accountId];
 
     let join = "";
-    if (search) {
+    if (search !== undefined && search.length > 0) {
       if (this.#ftsAvailable) {
         join = "JOIN video_fts f ON f.rowid = v.rowid";
         where.push("video_fts MATCH ?");

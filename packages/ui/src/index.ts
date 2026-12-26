@@ -256,7 +256,9 @@ export const asListData = (
   options: readonly LoungeOption[]
 ): { keywords?: string[]; label: string; value: string }[] =>
   options.map((option) => ({
-    keywords: option.keywords === undefined ? undefined : [...option.keywords],
+    ...(option.keywords === undefined
+      ? {}
+      : { keywords: [...option.keywords] }),
     label: option.label,
     value: option.value,
   }));

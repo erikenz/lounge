@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ALLOWED_PERMISSIONS, isPermissionGranted } from "./permissions";
 
-describe("isPermissionGranted", () => {
+describe(isPermissionGranted, () => {
   it("denies every permission by default", () => {
     for (const permission of [
       "notifications",
@@ -22,6 +22,6 @@ describe("isPermissionGranted", () => {
 
   it("ships exactly the documented allowlist", () => {
     // Write only: the page must never read the clipboard.
-    expect(ALLOWED_PERMISSIONS).toEqual(["clipboard-sanitized-write"]);
+    expect(ALLOWED_PERMISSIONS).toStrictEqual(["clipboard-sanitized-write"]);
   });
 });

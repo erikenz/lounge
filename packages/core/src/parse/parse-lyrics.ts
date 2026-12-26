@@ -32,7 +32,7 @@ const toTimedLine = (value: unknown): TimedLyric | null => {
   if (!isRecord(value)) {
     return null;
   }
-  const text = readString(value, "text") ?? readText(value["text"]);
+  const text = readString(value, "text") ?? readText(value.text);
   const rawStartMs = readNumber(value, "startTimeMs");
   // The wire contract (see @lounge/ipc lyricsSchema) requires non-negative
   // integer start times; junk timestamps never make a lyric line.
@@ -88,10 +88,10 @@ const collectStaticLyrics = (responseJson: JsonValue): StaticLyrics | null => {
     responseJson,
     "musicDescriptionShelfRenderer"
   )) {
-    if (!isRecord(shelf) || readText(shelf["footer"]).length === 0) {
+    if (!isRecord(shelf) || readText(shelf.footer).length === 0) {
       continue;
     }
-    const text = readText(shelf["description"]);
+    const text = readText(shelf.description);
     if (text.length > 0) {
       return { kind: "static", text };
     }

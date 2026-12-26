@@ -67,24 +67,28 @@ export const dispatchPanelCommand = (
   const definition = targets.definition(pluginId);
 
   if (definition === undefined) {
-    return rejectCommand(`plugin "${pluginId}" is not registered`);
+    rejectCommand(`plugin "${pluginId}" is not registered`);
+    return;
   }
 
   if (!targets.isEnabled(pluginId)) {
-    return rejectCommand(`plugin "${pluginId}" is not enabled`);
+    rejectCommand(`plugin "${pluginId}" is not enabled`);
+    return;
   }
 
   const ctx = targets.context(pluginId);
 
   if (ctx === undefined) {
-    return rejectCommand(`plugin "${pluginId}" has no active context`);
+    rejectCommand(`plugin "${pluginId}" has no active context`);
+    return;
   }
 
   if (action === SET_CONFIG_ACTION) {
     const write = pluginConfigWriteSchema.safeParse(value);
 
     if (!write.success) {
-      return rejectCommand(`action "${action}" needs { path, value }`);
+      rejectCommand(`action "${action}" needs { path, value }`);
+      return;
     }
 
     // `ctx.set` re-validates the merged config against the plugin's schema.
@@ -95,9 +99,8 @@ export const dispatchPanelCommand = (
   const handler = definition.handlePanelCommand;
 
   if (handler === undefined) {
-    return rejectCommand(
-      `plugin "${pluginId}" accepts no panel action "${action}"`
-    );
+    rejectCommand(`plugin "${pluginId}" accepts no panel action "${action}"`);
+    return;
   }
 
   handler(ctx, action, value);

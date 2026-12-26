@@ -14,7 +14,7 @@ import { createTestContext } from "./test-support";
 
 describe("skip-clipboard settings", () => {
   it("describes the skip list size limit and the auto-open switch to the settings UI", () => {
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
           key: "cap",
@@ -34,7 +34,7 @@ describe("skip-clipboard settings", () => {
   });
 
   it("defaults the cap to the historical 200 and the panel to closed", () => {
-    expect(plugin.config?.schema?.safeParse({})).toEqual({
+    expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
       data: { autoOpenPanel: false, cap: SKIP_LIST_CAPACITY, skipped: [] },
       success: true,
     });
@@ -60,7 +60,7 @@ describe("skip list capacity", () => {
       recordSkip(ctx, `id${index}`);
     }
 
-    expect(readSkipList(ctx)).toEqual(["id3", "id4", "id5"]);
+    expect(readSkipList(ctx)).toStrictEqual(["id3", "id4", "id5"]);
 
     await cleanup();
   });
@@ -72,9 +72,11 @@ describe("skip list capacity", () => {
 
     // A hand-edited config file bypasses the plugin schema entirely.
     ctx.configStore.setPluginConfig(plugin.id, { cap: "many", skipped: [] });
+
     expect(readCapacity(ctx)).toBe(SKIP_LIST_CAPACITY);
 
     ctx.configStore.setPluginConfig(plugin.id, { cap: 0, skipped: [] });
+
     expect(readCapacity(ctx)).toBe(MIN_CAPACITY);
 
     await cleanup();
@@ -87,6 +89,7 @@ describe("skip list capacity", () => {
       cap: MAX_CAPACITY + 500,
       skipped: [],
     });
+
     expect(readCapacity(ctx)).toBe(MAX_CAPACITY);
 
     await cleanup();

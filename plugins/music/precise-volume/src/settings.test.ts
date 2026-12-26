@@ -7,7 +7,7 @@ import { MAX_STEP, MIN_STEP } from "./volume";
 
 describe("precise-volume settings", () => {
   it("describes the slider step and the auto-open switch to the settings UI", () => {
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
           key: "step",

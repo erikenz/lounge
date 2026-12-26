@@ -73,7 +73,7 @@ describe("toMicros / fromMicros", () => {
   });
 });
 
-describe("clampLevel", () => {
+describe(clampLevel, () => {
   it("keeps a level inside the element's 0..1 range", () => {
     expect(clampLevel(0.35)).toBe(0.35);
     expect(clampLevel(1.5)).toBe(1);
@@ -82,7 +82,7 @@ describe("clampLevel", () => {
   });
 });
 
-describe("largestThumbnailUrl", () => {
+describe(largestThumbnailUrl, () => {
   it("takes the biggest frame and makes it absolute", () => {
     expect(largestThumbnailUrl(track)).toBe("https://lh3.example.test/large");
   });
@@ -95,6 +95,7 @@ describe("largestThumbnailUrl", () => {
         { height: 999, url: "data:image/png;base64,AAAA", width: 999 },
       ],
     };
+
     expect(largestThumbnailUrl(odd)).toBe("https://lh3.example.test/kept");
   });
 
@@ -104,7 +105,7 @@ describe("largestThumbnailUrl", () => {
   });
 });
 
-describe("toMprisProperties", () => {
+describe(toMprisProperties, () => {
   it("reports the paused flag as the MPRIS playback status", () => {
     expect(
       toMprisProperties(buildState({ paused: true }), true).playbackStatus
@@ -117,7 +118,7 @@ describe("toMprisProperties", () => {
   it("maps a track to xesam/mpris metadata with microsecond length", () => {
     const { metadata } = toMprisProperties(buildState({ track }), true);
 
-    expect(metadata).toEqual({
+    expect(metadata).toStrictEqual({
       artUrl: "https://lh3.example.test/large",
       artists: ["Some Artist"],
       lengthMicros: 213_500_000,
@@ -129,7 +130,7 @@ describe("toMprisProperties", () => {
   it("sends empty metadata when no track is loaded", () => {
     const { metadata } = toMprisProperties(buildState({ track: null }), true);
 
-    expect(metadata).toEqual({
+    expect(metadata).toStrictEqual({
       artUrl: null,
       artists: [],
       lengthMicros: 0,
@@ -140,9 +141,10 @@ describe("toMprisProperties", () => {
 
   it("omits an artist the page reported as blank", () => {
     const anonymous: Track = { ...track, author: "   " };
+
     expect(
       toMprisProperties(buildState({ track: anonymous }), true).metadata.artists
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("converts the position to microseconds", () => {
@@ -169,7 +171,7 @@ describe("toMprisProperties", () => {
       false
     );
 
-    expect(capabilities).toEqual({
+    expect(capabilities).toStrictEqual({
       canGoNext: false,
       canGoPrevious: false,
       canPause: false,
@@ -181,7 +183,7 @@ describe("toMprisProperties", () => {
   it("claims seek only when there is something to seek in", () => {
     expect(
       toMprisProperties(buildState({ duration: 200, track }), true).capabilities
-    ).toEqual({
+    ).toStrictEqual({
       canGoNext: true,
       canGoPrevious: true,
       canPause: true,

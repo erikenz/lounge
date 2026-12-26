@@ -15,11 +15,12 @@ const reader = (values: Readonly<UntrustedRecord>) => ({
   get: (path: string): unknown => values[path],
 });
 
+// oxlint-disable-next-line vitest/prefer-describe-function-title -- `configSchema` is not a function; the rule's fix would pass a non-function as the description title.
 describe("configSchema", () => {
   it("fills every action with its default when nothing is stored", () => {
     const parsed = configSchema.parse({ keymap: {} });
 
-    expect(parsed.keymap).toEqual(DEFAULT_KEYMAP);
+    expect(parsed.keymap).toStrictEqual(DEFAULT_KEYMAP);
   });
 
   it("defaults the hint action to focus, which asks nothing of the page", () => {
@@ -52,7 +53,7 @@ describe("configSchema", () => {
   });
 });
 
-describe("keymapPath", () => {
+describe(keymapPath, () => {
   it("names every action under keymap", () => {
     for (const action of VIM_ACTIONS) {
       expect(keymapPath(action)).toBe(`keymap.${action}`);
@@ -64,11 +65,11 @@ describe("keymapPath", () => {
   });
 });
 
-describe("readConfig", () => {
+describe(readConfig, () => {
   it("returns the defaults for an empty config", () => {
     const config = readConfig(reader({}));
 
-    expect(config.keymap).toEqual(DEFAULT_KEYMAP);
+    expect(config.keymap).toStrictEqual(DEFAULT_KEYMAP);
     expect(config.hintAction).toBe(DEFAULT_HINT_ACTION);
   });
 

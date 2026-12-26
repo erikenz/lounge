@@ -270,7 +270,9 @@ export const fetchTimedLyrics = async (
 ): Promise<TimedAnswer | null> => {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
 
   try {
     let firstFailure: unknown;

@@ -49,7 +49,7 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
 
   if (playback === undefined) {
     console.warn("[playback-speed] host has no playback seam; no rate applied");
-    return;
+    return undefined;
   }
 
   /**

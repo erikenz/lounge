@@ -108,13 +108,13 @@ export const toFixtureRecord = (
 ): Record<string, FixtureValue> => {
   const record: Record<string, FixtureValue> = { url: event.url };
   if (event.requestJson !== undefined) {
-    record["requestJson"] = event.requestJson;
+    record.requestJson = event.requestJson;
   }
   if (event.responseJson !== undefined) {
-    record["responseJson"] = event.responseJson;
+    record.responseJson = event.responseJson;
   }
   if (event.headers !== undefined) {
-    record["headers"] = { ...event.headers };
+    record.headers = { ...event.headers };
   }
   return record;
 };

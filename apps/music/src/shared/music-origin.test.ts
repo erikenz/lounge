@@ -6,7 +6,7 @@ import { isMusicUrl, MUSIC_ORIGIN } from "./music-origin";
  * The rule every navigation, targeting and sender decision keys on. It is tested
  * on its own because a lookalike host passing here would pass everywhere.
  */
-describe("isMusicUrl", () => {
+describe(isMusicUrl, () => {
   it("accepts any URL on the music origin", () => {
     for (const url of [
       MUSIC_ORIGIN,

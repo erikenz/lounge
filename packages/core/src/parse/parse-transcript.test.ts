@@ -5,11 +5,11 @@ import junkFixture from "../../fixtures/transcript-junk.json";
 import { MAX_LYRIC_LINES, NO_LYRICS } from "./parse-lyrics";
 import { parseTranscript } from "./parse-transcript";
 
-describe("parseTranscript", () => {
+describe(parseTranscript, () => {
   it("reads cues, sorts them by start time and drops duplicates", () => {
     const parsed = parseTranscript(cuesFixture);
 
-    expect(parsed).toEqual({
+    expect(parsed).toStrictEqual({
       kind: "timed",
       lines: [
         { startTimeMs: 0, text: "Line one arrives last" },
@@ -23,7 +23,7 @@ describe("parseTranscript", () => {
     const parsed = parseTranscript(junkFixture);
 
     // The offset may also arrive as `startTimeMs`; runs are joined.
-    expect(parsed).toEqual({
+    expect(parsed).toStrictEqual({
       kind: "timed",
       lines: [{ startTimeMs: 501, text: "Split across runs" }],
     });
@@ -59,15 +59,15 @@ describe("parseTranscript", () => {
       ],
     });
 
-    expect(parsed).toEqual({
+    expect(parsed).toStrictEqual({
       kind: "timed",
       lines: [{ startTimeMs: 1500, text: "Searchable line" }],
     });
   });
 
   it("returns none when the response carries no cue at all", () => {
-    expect(parseTranscript({ actions: [] })).toEqual(NO_LYRICS);
-    expect(parseTranscript(null)).toEqual(NO_LYRICS);
+    expect(parseTranscript({ actions: [] })).toStrictEqual(NO_LYRICS);
+    expect(parseTranscript(null)).toStrictEqual(NO_LYRICS);
   });
 
   it("caps a huge transcript at the line limit, keeping the chronological head", () => {
@@ -81,12 +81,16 @@ describe("parseTranscript", () => {
     const parsed = parseTranscript({ actions: [{ cues }] });
 
     expect(parsed.kind).toBe("timed");
+
     if (parsed.kind !== "timed") {
       return;
     }
+
     expect(parsed.lines).toHaveLength(MAX_LYRIC_LINES);
-    expect(parsed.lines[0]).toEqual({ startTimeMs: 0, text: "Line 0" });
+    expect(parsed.lines[0]).toStrictEqual({ startTimeMs: 0, text: "Line 0" });
+
     const starts = parsed.lines.map((line) => line.startTimeMs);
-    expect(starts).toEqual([...starts].toSorted((a, b) => a - b));
+
+    expect(starts).toStrictEqual([...starts].toSorted((a, b) => a - b));
   });
 });

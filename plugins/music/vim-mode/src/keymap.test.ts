@@ -8,7 +8,7 @@ import {
   validateKeySequence,
 } from "./keymap";
 
-describe("validateKeySequence", () => {
+describe(validateKeySequence, () => {
   it("accepts one and two character bindings", () => {
     for (const value of ["j", "G", "gg", "/", "zx"]) {
       expect(validateKeySequence(value), value).toBeUndefined();
@@ -32,9 +32,9 @@ describe("validateKeySequence", () => {
   });
 });
 
-describe("resolveKeymap", () => {
+describe(resolveKeymap, () => {
   it("returns the vim defaults with no overrides", () => {
-    expect(resolveKeymap({})).toEqual(DEFAULT_KEYMAP);
+    expect(resolveKeymap({})).toStrictEqual(DEFAULT_KEYMAP);
   });
 
   it("applies a valid override without touching the other actions", () => {
@@ -53,39 +53,46 @@ describe("resolveKeymap", () => {
   });
 });
 
-describe("matchKeySequence", () => {
+describe(matchKeySequence, () => {
   it("resolves a complete sequence to its action", () => {
-    expect(matchKeySequence(DEFAULT_KEYMAP, "j")).toEqual({
+    expect(matchKeySequence(DEFAULT_KEYMAP, "j")).toStrictEqual({
       action: "scrollDown",
       kind: "action",
     });
-    expect(matchKeySequence(DEFAULT_KEYMAP, "gg")).toEqual({
+    expect(matchKeySequence(DEFAULT_KEYMAP, "gg")).toStrictEqual({
       action: "top",
       kind: "action",
     });
   });
 
   it("reports a strict prefix while a longer sequence can still complete", () => {
-    expect(matchKeySequence(DEFAULT_KEYMAP, "g")).toEqual({ kind: "prefix" });
+    expect(matchKeySequence(DEFAULT_KEYMAP, "g")).toStrictEqual({
+      kind: "prefix",
+    });
   });
 
   it("reports none for a buffer no sequence can complete", () => {
-    expect(matchKeySequence(DEFAULT_KEYMAP, "x")).toEqual({ kind: "none" });
-    expect(matchKeySequence(DEFAULT_KEYMAP, "gx")).toEqual({ kind: "none" });
+    expect(matchKeySequence(DEFAULT_KEYMAP, "x")).toStrictEqual({
+      kind: "none",
+    });
+    expect(matchKeySequence(DEFAULT_KEYMAP, "gx")).toStrictEqual({
+      kind: "none",
+    });
   });
 });
 
-describe("hintLabels", () => {
+describe(hintLabels, () => {
   it("uses one keystroke per label while the alphabet lasts", () => {
     const labels = hintLabels(3);
 
-    expect(labels).toEqual(["a", "s", "d"]);
+    expect(labels).toStrictEqual(["a", "s", "d"]);
   });
 
   it("switches to two characters once there are more targets than letters", () => {
     const labels = hintLabels(60);
 
     expect(labels).toHaveLength(60);
+
     for (const label of labels) {
       expect(label).toMatch(/^[a-z]{2}$/u);
     }
@@ -103,6 +110,7 @@ describe("hintLabels", () => {
     const labels = hintLabels(60);
 
     expect(new Set(labels).size).toBe(60);
+
     for (const label of labels) {
       expect(label[0]).not.toBe(label[1]);
     }
@@ -117,6 +125,6 @@ describe("hintLabels", () => {
   });
 
   it("returns nothing for no targets", () => {
-    expect(hintLabels(0)).toEqual([]);
+    expect(hintLabels(0)).toStrictEqual([]);
   });
 });

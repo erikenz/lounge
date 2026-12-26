@@ -24,11 +24,11 @@ const withContext = async (
 describe("notifications definition", () => {
   it("publishes the contract id, defaults and settings", () => {
     expect(plugin.id).toBe("notifications");
-    expect(plugin.config?.schema?.safeParse({})).toEqual({
+    expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
       success: true,
       data: { enabled: true, showAuthor: true },
     });
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
           key: "enabled",
@@ -56,7 +56,7 @@ describe("notifications component", () => {
 
       startTrack(stateStore, track("one", "Quiet"));
 
-      expect(toasts).toEqual([{ body: "Quiet", title: "Track one" }]);
+      expect(toasts).toStrictEqual([{ body: "Quiet", title: "Track one" }]);
     });
   });
 
@@ -67,7 +67,7 @@ describe("notifications component", () => {
 
       startTrack(stateStore, track("one"));
 
-      expect(toasts).toEqual([]);
+      expect(toasts).toStrictEqual([]);
     });
   });
 
@@ -78,7 +78,7 @@ describe("notifications component", () => {
       // Nothing is playing yet: the anchor is a queue position, not a start.
       seedQueueAnchor(stateStore, track("anchor"));
 
-      expect(toasts).toEqual([]);
+      expect(toasts).toStrictEqual([]);
     });
   });
 
@@ -89,7 +89,9 @@ describe("notifications component", () => {
 
       startTrack(stateStore, track("anchor"));
 
-      expect(toasts).toEqual([{ body: "Channel", title: "Track anchor" }]);
+      expect(toasts).toStrictEqual([
+        { body: "Channel", title: "Track anchor" },
+      ]);
     });
   });
 
@@ -127,12 +129,12 @@ describe("notifications component", () => {
 
       startTrack(stateStore, track("one"));
 
-      expect(toasts).toEqual([]);
+      expect(toasts).toStrictEqual([]);
 
       ctx.set("enabled", true);
       startTrack(stateStore, track("two"));
 
-      expect(toasts).toEqual([{ body: "Channel", title: "Track two" }]);
+      expect(toasts).toStrictEqual([{ body: "Channel", title: "Track two" }]);
     });
   });
 
@@ -143,7 +145,7 @@ describe("notifications component", () => {
 
       startTrack(stateStore, track("one", "Quiet"));
 
-      expect(toasts).toEqual([{ body: "", title: "Track one" }]);
+      expect(toasts).toStrictEqual([{ body: "", title: "Track one" }]);
     });
   });
 
@@ -154,7 +156,7 @@ describe("notifications component", () => {
 
         startTrack(stateStore, track("one"));
 
-        expect(toasts).toEqual([]);
+        expect(toasts).toStrictEqual([]);
         expect(disposer).toBeUndefined();
       },
       { withSeam: false }
@@ -168,7 +170,7 @@ describe("notifications component", () => {
 
       startTrack(stateStore, track("one"));
 
-      expect(toasts).toEqual([]);
+      expect(toasts).toStrictEqual([]);
     });
   });
 });

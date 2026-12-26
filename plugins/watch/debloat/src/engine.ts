@@ -1,4 +1,3 @@
-// oxlint-disable consistent-function-scoping -- every helper below must stay
 // nested inside `installDebloat`: the function is serialised with
 // `Function.prototype.toString` and run in the page, where a module-scope helper
 // would not exist.

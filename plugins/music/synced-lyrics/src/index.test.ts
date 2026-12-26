@@ -50,7 +50,7 @@ describe("synced-lyrics definition", () => {
   });
 
   it("has a component that fetches lyrics, and no dependencies", () => {
-    expect(typeof plugin.component).toBe("function");
+    expect(plugin.component).toBeTypeOf("function");
     expect(plugin.dependencies).toBeUndefined();
   });
 
@@ -60,7 +60,7 @@ describe("synced-lyrics definition", () => {
     // The two language fields are selects, not free text: a typo there is
     // rejected only as a status line, so the control must offer real values
     // instead (see the options test below).
-    expect(descriptor?.fields).toEqual([
+    expect(descriptor?.fields).toStrictEqual([
       {
         key: "display",
         label: "Lyrics display",
@@ -192,7 +192,9 @@ describe("synced-lyrics overlay", () => {
 
     expect(overlays).toHaveLength(1);
     expect(overlays[0]?.options.html).toContain('"display":"window"');
+
     const [overlay] = overlays;
+
     expect(overlay?.name).toBe("panel");
     expect(overlay?.options.width).toBe(PANEL_WIDTH);
     expect(overlay?.options.height).toBe(PANEL_HEIGHT);
@@ -389,6 +391,7 @@ describe("synced-lyrics display changes while it runs", () => {
     expect(harness.injections).toHaveLength(1);
     expect(harness.injections[0]).toContain('"mode":"tab"');
     expect(harness.overlays).toHaveLength(0);
+
     dispose?.();
   });
 
@@ -402,9 +405,12 @@ describe("synced-lyrics display changes while it runs", () => {
 
     expect(harness.overlays).toHaveLength(1);
     expect(harness.overlays[0]?.name).toBe("panel");
+
     // The layer is torn down, and the seam is left holding the uninstaller.
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain("__loungeLyricsTeardown");
+
     dispose?.();
   });
 
@@ -419,6 +425,7 @@ describe("synced-lyrics display changes while it runs", () => {
     // install, teardown, install again: the layer is rebuilt, not resurrected.
     expect(harness.injections).toHaveLength(3);
     expect(harness.injections[2]).toContain('"mode":"tab"');
+
     dispose?.();
   });
 
@@ -431,6 +438,7 @@ describe("synced-lyrics display changes while it runs", () => {
     // One window, opened once: the component does not race the startup path.
     expect(harness.overlays).toHaveLength(1);
     expect(harness.injections).toHaveLength(0);
+
     dispose?.();
   });
 
@@ -438,6 +446,7 @@ describe("synced-lyrics display changes while it runs", () => {
     const harness = createComponentContext({ display: "tab" });
     const dispose = plugin.component?.(harness.ctx);
     popOut(harness);
+
     expect(harness.overlays).toHaveLength(1);
 
     // The window's own close button — not a config write.
@@ -447,8 +456,11 @@ describe("synced-lyrics display changes while it runs", () => {
     // the next ⧉ click can be made from the layer that is back on screen.
     expect(harness.config.display).toBe("tab");
     expect(harness.injections).toHaveLength(3);
+
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain('"mode":"tab"');
+
     dispose?.();
   });
 
@@ -462,6 +474,7 @@ describe("synced-lyrics display changes while it runs", () => {
 
     expect(harness.overlays).toHaveLength(2);
     expect(harness.overlays[1]?.name).toBe("panel");
+
     dispose?.();
   });
 
@@ -476,6 +489,7 @@ describe("synced-lyrics display changes while it runs", () => {
 
     expect(harness.overlays).toHaveLength(1);
     expect(harness.focuses()).toBe(1);
+
     dispose?.();
   });
 
@@ -485,13 +499,18 @@ describe("synced-lyrics display changes while it runs", () => {
     popOut(harness);
 
     harness.setConfig("display", "page");
+
     expect(harness.closed()).toBe(1);
 
     // A window that is already gone cannot drag the setting back to `tab`.
     harness.closeWindow();
+
     expect(harness.config.display).toBe("page");
+
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain('"mode":"page"');
+
     dispose?.();
   });
 
@@ -504,7 +523,9 @@ describe("synced-lyrics display changes while it runs", () => {
     harness.closeWindow();
 
     expect(harness.config.display).toBe("window");
+
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain("__loungeLyricsTeardown");
   });
 

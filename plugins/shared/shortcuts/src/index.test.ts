@@ -38,7 +38,7 @@ const transportSeam = (
 describe("shortcuts component", () => {
   it("registers the three defaults and sends the matching transport actions", async () => {
     const registry = createKeyRegistry();
-    const send = vi.fn();
+    const send = vi.fn<(...args: unknown[]) => unknown>();
     const { cleanup, ctx } = await createTestContext(plugin, {
       keys: keysSeam(registry),
       transport: transportSeam(send),
@@ -46,7 +46,7 @@ describe("shortcuts component", () => {
 
     const dispose = plugin.component?.(ctx);
 
-    expect(registry.registered()).toEqual([
+    expect(registry.registered()).toStrictEqual([
       "MediaPlayPause",
       "MediaNextTrack",
       "MediaPreviousTrack",
@@ -54,17 +54,20 @@ describe("shortcuts component", () => {
 
     registry.handlers.get("MediaNextTrack")?.();
     registry.handlers.get("MediaPreviousTrack")?.();
+
     expect(send).toHaveBeenNthCalledWith(1, "next");
     expect(send).toHaveBeenNthCalledWith(2, "previous");
 
     // Paused by default -> the key plays.
     registry.handlers.get("MediaPlayPause")?.();
+
     expect(send).toHaveBeenLastCalledWith("play");
 
     // Playing -> the same key pauses.
     const { playback } = ctx.stateStore.get();
     ctx.stateStore.update({ playback: { ...playback, paused: false } });
     registry.handlers.get("MediaPlayPause")?.();
+
     expect(send).toHaveBeenLastCalledWith("pause");
 
     if (typeof dispose === "function") {
@@ -77,7 +80,7 @@ describe("shortcuts component", () => {
     const registry = createKeyRegistry();
     const { cleanup, ctx } = await createTestContext(plugin, {
       keys: keysSeam(registry),
-      transport: transportSeam(vi.fn()),
+      transport: transportSeam(vi.fn<(...args: unknown[]) => unknown>()),
     });
 
     ctx.set("next", "CommandOrControl+Alt+N");
@@ -93,7 +96,7 @@ describe("shortcuts component", () => {
     const registry = createKeyRegistry();
     const { cleanup, ctx } = await createTestContext(plugin, {
       keys: keysSeam(registry),
-      transport: transportSeam(vi.fn()),
+      transport: transportSeam(vi.fn<(...args: unknown[]) => unknown>()),
     });
 
     const dispose = plugin.component?.(ctx);
@@ -101,14 +104,14 @@ describe("shortcuts component", () => {
       dispose();
     }
 
-    expect(registry.registered()).toEqual([]);
+    expect(registry.registered()).toStrictEqual([]);
 
     await cleanup();
   });
 
   it("binds one handler per accelerator when two kinds share a key", async () => {
     const registry = createKeyRegistry();
-    const send = vi.fn();
+    const send = vi.fn<(...args: unknown[]) => unknown>();
     const { cleanup, ctx } = await createTestContext(plugin, {
       keys: keysSeam(registry),
       transport: transportSeam(send),
@@ -118,17 +121,18 @@ describe("shortcuts component", () => {
     ctx.set("previous", "MediaPlayPause");
     plugin.component?.(ctx);
 
-    expect(registry.registered()).toEqual(["MediaPlayPause"]);
+    expect(registry.registered()).toStrictEqual(["MediaPlayPause"]);
 
     // The first binding wins: play/pause (paused by default, so "play"), not next.
     registry.handlers.get("MediaPlayPause")?.();
+
     expect(send).toHaveBeenLastCalledWith("play");
 
     await cleanup();
   });
 
   it("binds nothing when the host has no shortcut registry", async () => {
-    const send = vi.fn();
+    const send = vi.fn<(...args: unknown[]) => unknown>();
     const { cleanup, ctx } = await createTestContext(plugin, {
       transport: transportSeam(send),
     });
@@ -145,7 +149,7 @@ describe("shortcuts component", () => {
     });
 
     expect(plugin.component?.(ctx)).toBeUndefined();
-    expect(registry.registered()).toEqual([]);
+    expect(registry.registered()).toStrictEqual([]);
 
     await cleanup();
   });
@@ -155,7 +159,7 @@ describe("shortcuts panel", () => {
   it("stays closed at startup by default", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
       keys: keysSeam(createKeyRegistry()),
-      transport: transportSeam(vi.fn()),
+      transport: transportSeam(vi.fn<(...args: unknown[]) => unknown>()),
     });
 
     await plugin.overlay?.(ctx);
@@ -168,13 +172,14 @@ describe("shortcuts panel", () => {
   it("lists the bindings and says the seams are present when armed", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
       keys: keysSeam(createKeyRegistry()),
-      transport: transportSeam(vi.fn()),
+      transport: transportSeam(vi.fn<(...args: unknown[]) => unknown>()),
     });
 
     ctx.set("autoOpenPanel", true);
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
+
     expect(html).toContain("MediaPlayPause");
     expect(html).toContain("MediaNextTrack");
     expect(html).toContain("MediaPreviousTrack");
@@ -198,7 +203,7 @@ describe("shortcuts panel", () => {
 
   it("opens on demand and ignores a second request", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
-      transport: transportSeam(vi.fn()),
+      transport: transportSeam(vi.fn<(...args: unknown[]) => unknown>()),
     });
 
     expect(() => {

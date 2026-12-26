@@ -26,7 +26,7 @@ const RECORDED_RESPONSE: unknown = [
   0.98,
 ];
 
-describe("translateUrl", () => {
+describe(translateUrl, () => {
   it("encodes the target language and the joined text", () => {
     const url = new URL(translateUrl("pt-BR", "a & b\nc/d"));
 
@@ -39,7 +39,7 @@ describe("translateUrl", () => {
   });
 });
 
-describe("collectTranslatedText", () => {
+describe(collectTranslatedText, () => {
   it("joins the translated chunks of a recorded response", () => {
     expect(collectTranslatedText(RECORDED_RESPONSE)).toBe("Hola, mundo\nAdiós");
   });
@@ -60,7 +60,7 @@ describe("collectTranslatedText", () => {
   });
 });
 
-describe("collectDetectedLanguage", () => {
+describe(collectDetectedLanguage, () => {
   it("reads the detected source language of a recorded answer", () => {
     expect(collectDetectedLanguage(RECORDED_RESPONSE)).toBe("en");
   });
@@ -85,11 +85,14 @@ describe("collectDetectedLanguage", () => {
   });
 });
 
-describe("splitTranslatedLines", () => {
+describe(splitTranslatedLines, () => {
   it("splits a joined translation back into one line per source line", () => {
     const joined = "Hola, mundo\nAdiós\n";
 
-    expect(splitTranslatedLines(joined, 2)).toEqual(["Hola, mundo", "Adiós"]);
+    expect(splitTranslatedLines(joined, 2)).toStrictEqual([
+      "Hola, mundo",
+      "Adiós",
+    ]);
   });
 
   it("refuses a mapping that is not one to one", () => {
@@ -105,7 +108,7 @@ describe("splitTranslatedLines", () => {
   });
 
   it("keeps empty lines that were in the source", () => {
-    expect(splitTranslatedLines("uno\n\ntres\n", 3)).toEqual([
+    expect(splitTranslatedLines("uno\n\ntres\n", 3)).toStrictEqual([
       "uno",
       "",
       "tres",
@@ -113,7 +116,7 @@ describe("splitTranslatedLines", () => {
   });
 });
 
-describe("translationCacheKey", () => {
+describe(translationCacheKey, () => {
   it("is stable for the same lines and language", () => {
     const lines = ["one", "two"];
 
@@ -139,7 +142,7 @@ describe("translationCacheKey", () => {
   });
 });
 
-describe("isLanguageCode", () => {
+describe(isLanguageCode, () => {
   it("accepts the tags the endpoint can target", () => {
     for (const value of ["en", "pt", "pt-BR", "zh-hans", "fil"]) {
       expect(isLanguageCode(value)).toBe(true);

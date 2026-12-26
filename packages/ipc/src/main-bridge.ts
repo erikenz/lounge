@@ -1,7 +1,6 @@
 import type { z } from "zod";
 
 import type {
-  ChannelDefinition,
   ChannelRegistry,
   InvocableChannelKeys,
   PayloadOf,
@@ -135,7 +134,10 @@ export const createMainBridge = <TRegistry extends ChannelRegistry>(
   // Widened once here so the runtime lookups below stay plain string lookups
   // while the public surface stays keyed by the registry.
   const handlerTable = handlers as Readonly<
-    Record<string, InvokeHandler<ChannelDefinition> | undefined>
+    Record<
+      string,
+      ((payload: unknown, event?: IpcInvokeEvent) => unknown) | undefined
+    >
   >;
 
   const dispatch = async (

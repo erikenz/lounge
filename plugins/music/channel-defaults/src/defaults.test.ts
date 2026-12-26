@@ -20,7 +20,7 @@ describe("channel defaults store", () => {
     setChannelDefault(ctx, "Nils Frahm", 0.4);
     setChannelDefault(ctx, "Loud", 1.7);
 
-    expect(readDefaults(ctx)).toEqual({ Loud: 1, "Nils Frahm": 0.4 });
+    expect(readDefaults(ctx)).toStrictEqual({ Loud: 1, "Nils Frahm": 0.4 });
 
     await cleanup();
   });
@@ -34,7 +34,7 @@ describe("channel defaults store", () => {
     });
     const defaults = readDefaults(ctx);
 
-    expect(defaults).toEqual({ Good: 0.3 });
+    expect(defaults).toStrictEqual({ Good: 0.3 });
     expect(defaultFor(defaults, "Good")).toBe(0.3);
     expect(defaultFor(defaults, "constructor")).toBeUndefined();
 
@@ -50,7 +50,7 @@ describe("played channels", () => {
     rememberChannel(ctx, "B");
     rememberChannel(ctx, "A");
 
-    expect(readChannels(ctx)).toEqual(["A", "B"]);
+    expect(readChannels(ctx)).toStrictEqual(["A", "B"]);
 
     await cleanup();
   });
@@ -63,6 +63,7 @@ describe("played channels", () => {
     }
 
     const channels = readChannels(ctx);
+
     expect(channels).toHaveLength(MAX_CHANNELS);
     expect(channels.at(-1)).toBe(`channel-${MAX_CHANNELS + 2}`);
 
@@ -70,7 +71,7 @@ describe("played channels", () => {
   });
 });
 
-describe("applyChannelDefault", () => {
+describe(applyChannelDefault, () => {
   it("writes the default through the store when the level differs", async () => {
     const { cleanup, ctx, stateStore } = await createTestContext(plugin);
     setChannelDefault(ctx, "Quiet", 0.2);

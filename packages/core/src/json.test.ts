@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { normalizeUrl, parseClockDuration, readNumber } from "./json";
 
-describe("readNumber", () => {
+describe(readNumber, () => {
   it("reads numbers and numeric strings", () => {
     expect(readNumber({ value: 12 }, "value")).toBe(12);
     expect(readNumber({ value: "12.5" }, "value")).toBe(12.5);
@@ -25,7 +25,7 @@ describe("readNumber", () => {
   });
 });
 
-describe("parseClockDuration", () => {
+describe(parseClockDuration, () => {
   it("parses minutes and hours", () => {
     expect(parseClockDuration("3:21")).toBe(201);
     expect(parseClockDuration("1:02:03")).toBe(3723);
@@ -57,7 +57,7 @@ describe("parseClockDuration", () => {
   });
 });
 
-describe("normalizeUrl", () => {
+describe(normalizeUrl, () => {
   it("resolves protocol-relative URLs to https", () => {
     expect(normalizeUrl("//i.ytimg.com/vi/abc/default.jpg")).toBe(
       "https://i.ytimg.com/vi/abc/default.jpg"

@@ -4,8 +4,8 @@ import { loadExtensions, parseExtensionPaths } from "./extensions";
 import type { ExtensionLoader } from "./extensions";
 
 const silentConsole = (): void => {
-  vi.spyOn(console, "info").mockImplementation(() => null);
-  vi.spyOn(console, "error").mockImplementation(() => null);
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
 };
 
 /** A loader that answers with a fixed id, or rejects for a named path. */
@@ -18,7 +18,7 @@ const loaderFor = (failing: readonly string[] = []): ExtensionLoader => ({
   },
 });
 
-describe("parseExtensionPaths", () => {
+describe(parseExtensionPaths, () => {
   it("splits, trims and drops empty entries", () => {
     expect(parseExtensionPaths(" /a , /b ,, ")).toStrictEqual(["/a", "/b"]);
   });
@@ -34,7 +34,7 @@ describe("parseExtensionPaths", () => {
   });
 });
 
-describe("loadExtensions", () => {
+describe(loadExtensions, () => {
   it("loads every path and reports it", async () => {
     silentConsole();
     const result = await loadExtensions(loaderFor(), ["/a", "/b"]);

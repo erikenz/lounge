@@ -19,7 +19,7 @@ const entry = (
   ...overrides,
 });
 
-describe("effectiveFieldValue", () => {
+describe(effectiveFieldValue, () => {
   it("prefers the stored value over the schema default", () => {
     expect(
       effectiveFieldValue(
@@ -84,7 +84,7 @@ describe("effectiveFieldValue", () => {
   });
 });
 
-describe("failedToStartLabel", () => {
+describe(failedToStartLabel, () => {
   it("returns a failed-to-start badge naming the reason", () => {
     expect(failedToStartLabel("setup threw")).toBe(
       "Failed to start: setup threw"
@@ -97,7 +97,7 @@ describe("failedToStartLabel", () => {
   });
 });
 
-describe("toggleOutcome", () => {
+describe(toggleOutcome, () => {
   it("arms the first click on a plugin that injects into the page", () => {
     expect(
       toggleOutcome(entry({ enabled: false, warning: "injects" }), false)
@@ -146,7 +146,7 @@ describe("toggle labels and classes", () => {
   });
 });
 
-describe("formatNumber", () => {
+describe(formatNumber, () => {
   it("rounds to the precision of a fractional step", () => {
     expect(formatNumber(0.1 + 0.2, 0.001)).toBe("0.3");
     expect(formatNumber(1.2345, 0.01)).toBe("1.23");

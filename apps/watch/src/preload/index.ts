@@ -32,7 +32,9 @@ if (!isOverlayWindow && window.location.origin === YOUTUBE_ORIGIN) {
   try {
     installPageTransport({
       execute: (source) => webFrame.executeJavaScript(source),
-      warn: (message) => console.warn(`[lounge-watch] ${message}`),
+      warn: (message) => {
+        console.warn(`[lounge-watch] ${message}`);
+      },
     });
   } catch {
     // A page we cannot reach has no transport; the hook reports that per call.

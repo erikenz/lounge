@@ -7,7 +7,7 @@ import { createTestContext } from "./test-support";
 
 describe("volume-step settings", () => {
   it("describes the button step and the auto-open switch to the settings UI", () => {
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
           key: "step",
@@ -50,6 +50,7 @@ describe("volume-step settings", () => {
 
     ctx.set("step", 0.2);
     writeVolume(ctx, 0.4);
+
     expect(stepVolume(ctx, 1)).toBeCloseTo(0.6, 5);
 
     await cleanup();

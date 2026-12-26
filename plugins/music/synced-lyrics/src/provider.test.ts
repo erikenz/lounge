@@ -70,7 +70,7 @@ const rejectingWith =
     // oxlint-disable-next-line prefer-promise-reject-errors -- a non-Error rejection is exactly the case under test.
     Promise.reject(value);
 
-describe("fetchTimedLyrics", () => {
+describe(fetchTimedLyrics, () => {
   it("answers from the exact lookup and stops there", async () => {
     const lrclib = createLrclib({
       "/api/get": { body: record("[00:18.83]We're no strangers to love") },
@@ -78,7 +78,7 @@ describe("fetchTimedLyrics", () => {
 
     const answer = await fetchTimedLyrics(query, { fetch: lrclib.fetch });
 
-    expect(answer).toEqual({
+    expect(answer).toStrictEqual({
       provider: "lrclib",
       lines: [{ startTimeMs: 18_830, text: "We're no strangers to love" }],
     });
@@ -95,8 +95,9 @@ describe("fetchTimedLyrics", () => {
     await fetchTimedLyrics(query, { fetch: lrclib.fetch });
 
     const headers = lrclib.calls[0]?.headers ?? {};
+
     expect(headers["User-Agent"]).toContain("Lounge");
-    expect(headers["Accept"]).toBe("application/json");
+    expect(headers.Accept).toBe("application/json");
   });
 
   it("falls back to the structured search when there is no exact record", async () => {
@@ -107,14 +108,13 @@ describe("fetchTimedLyrics", () => {
 
     const answer = await fetchTimedLyrics(query, { fetch: lrclib.fetch });
 
-    expect(answer).toEqual({
+    expect(answer).toStrictEqual({
       provider: "lrclib",
       lines: [{ startTimeMs: 5000, text: "found" }],
     });
-    expect(lrclib.calls.map((call) => new URL(call.url).pathname)).toEqual([
-      "/api/get",
-      "/api/search",
-    ]);
+    expect(
+      lrclib.calls.map((call) => new URL(call.url).pathname)
+    ).toStrictEqual(["/api/get", "/api/search"]);
     // The first search is the structured one, not the free-text query.
     expect(lrclib.calls[1]?.url).toContain("artist_name=Rick+Astley");
   });
@@ -137,7 +137,7 @@ describe("fetchTimedLyrics", () => {
       { fetch: lrclib.fetch }
     );
 
-    expect(answer).toEqual({
+    expect(answer).toStrictEqual({
       provider: "lrclib",
       lines: [{ startTimeMs: 2000, text: "studio" }],
     });
@@ -156,7 +156,7 @@ describe("fetchTimedLyrics", () => {
       { fetch: lrclib.fetch }
     );
 
-    expect(answer).toEqual({
+    expect(answer).toStrictEqual({
       provider: "lrclib",
       lines: [{ startTimeMs: 1000, text: "live" }],
     });
@@ -185,7 +185,7 @@ describe("fetchTimedLyrics", () => {
 
     const answer = await fetchTimedLyrics(query, { fetch });
 
-    expect(answer).toEqual({
+    expect(answer).toStrictEqual({
       provider: "lrclib",
       lines: [{ startTimeMs: 9500, text: "loose" }],
     });
@@ -203,7 +203,7 @@ describe("fetchTimedLyrics", () => {
 
     await expect(
       fetchTimedLyrics(query, { fetch: lrclib.fetch })
-    ).resolves.toEqual({
+    ).resolves.toStrictEqual({
       provider: "lrclib",
       lines: [{ startTimeMs: 1000, text: "after a 500" }],
     });
@@ -224,7 +224,9 @@ describe("fetchTimedLyrics", () => {
     await expect(
       fetchTimedLyrics(query, { fetch: lrclib.fetch })
     ).resolves.toBeNull();
+
     const { calls } = lrclib;
+
     expect(calls).toHaveLength(4);
     expect(
       calls.filter((call) => new URL(call.url).host === "lrclib.net")
@@ -246,7 +248,9 @@ describe("fetchTimedLyrics", () => {
     await expect(
       fetchTimedLyrics(query, { fetch: lrclib.fetch, fallback: false })
     ).resolves.toBeNull();
+
     const { calls } = lrclib;
+
     expect(calls).toHaveLength(3);
     expect(
       calls.filter((call) => new URL(call.url).host === "lrclib.net")

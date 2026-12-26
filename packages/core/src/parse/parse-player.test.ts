@@ -6,7 +6,7 @@ import frameworkUpdatesFixture from "../../fixtures/player-framework-updates.jso
 import missingFirstFixture from "../../fixtures/player-missing-first.json";
 import { parsePlayer } from "./parse-player";
 
-describe("parsePlayer", () => {
+describe(parsePlayer, () => {
   it("reads videoDetails from the canonical nested response", () => {
     const info = parsePlayer(basicFixture);
 
@@ -15,9 +15,12 @@ describe("parsePlayer", () => {
     expect(info?.title).toBe("Sample Song 1");
     expect(info?.author).toBe("Example Artist 1");
     expect(info?.lengthSeconds).toBe(213);
-    expect(info?.playabilityStatus).toEqual({ status: "OK", reason: null });
+    expect(info?.playabilityStatus).toStrictEqual({
+      status: "OK",
+      reason: null,
+    });
     expect(info?.thumbnails).toHaveLength(2);
-    expect(info?.thumbnails[1]).toEqual({
+    expect(info?.thumbnails[1]).toStrictEqual({
       url: "https://lh3.example/song-1-large.jpg",
       width: 720,
       height: 720,
@@ -30,7 +33,7 @@ describe("parsePlayer", () => {
 
     expect(info?.videoId).toBe("kXYiU_JCYtU");
     expect(info?.lengthSeconds).toBe(185);
-    expect(info?.playabilityStatus).toEqual({
+    expect(info?.playabilityStatus).toStrictEqual({
       status: "UNPLAYABLE",
       reason: "This video is not available",
     });
@@ -58,7 +61,7 @@ describe("parsePlayer", () => {
       videoDetails: { videoId: "abc", title: "T", thumbnail: "changed" },
     });
 
-    expect(info?.thumbnails).toEqual([]);
+    expect(info?.thumbnails).toStrictEqual([]);
     expect(info?.lengthSeconds).toBe(0);
     expect(info?.playabilityStatus).toBeNull();
   });
@@ -80,7 +83,7 @@ describe("parsePlayer", () => {
       },
     });
 
-    expect(info?.thumbnails).toEqual([
+    expect(info?.thumbnails).toStrictEqual([
       {
         url: "https://i.ytimg.com/vi/abc/default.jpg",
         width: 120,

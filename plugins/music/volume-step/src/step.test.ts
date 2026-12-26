@@ -35,6 +35,7 @@ describe("step helpers", () => {
     expect(readStep(ctx)).toBe(DEFAULT_STEP);
 
     ctx.set("step", 0.2);
+
     expect(readStep(ctx)).toBe(0.2);
 
     await cleanup();
@@ -51,7 +52,7 @@ describe("step helpers", () => {
   });
 });
 
-describe("stepVolume", () => {
+describe(stepVolume, () => {
   it("moves by the configured step", async () => {
     const { cleanup, ctx, stateStore } = await createTestContext(plugin);
     ctx.set("step", 0.1);
@@ -71,6 +72,7 @@ describe("stepVolume", () => {
     expect(stepVolume(ctx, 1)).toBe(1);
 
     writeVolume(ctx, 0.02);
+
     expect(stepVolume(ctx, -1)).toBe(0);
 
     await cleanup();
@@ -80,7 +82,7 @@ describe("stepVolume", () => {
 describe("volume-step plugin", () => {
   it("publishes the contract id and a valid schema", () => {
     expect(plugin.id).toBe("volume-step");
-    expect(plugin.config?.schema?.safeParse({}).data).toEqual({
+    expect(plugin.config?.schema?.safeParse({}).data).toStrictEqual({
       autoOpenPanel: false,
       step: 0.05,
     });
@@ -91,14 +93,17 @@ describe("volume-step plugin", () => {
     const { cleanup, ctx, dispose, stateStore } = await setup();
 
     writeVolume(ctx, 0.62);
+
     expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     const { playback } = stateStore.get();
     stateStore.update({ playback: { ...playback, volume: 0.6204 } });
+
     expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     dispose?.();
     writeVolume(ctx, 0.1);
+
     expect(ctx.get("volume")).toBeCloseTo(0.62, 5);
 
     await cleanup();

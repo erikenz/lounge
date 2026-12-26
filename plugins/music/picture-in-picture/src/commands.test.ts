@@ -8,8 +8,8 @@ import { createTestContext } from "./test-support";
 const playbackSeam = (
   overrides: Partial<NonNullable<PluginContextDeps["playback"]>> = {}
 ): NonNullable<PluginContextDeps["playback"]> => ({
-  enterPip: vi.fn(),
-  setSpeed: vi.fn(),
+  enterPip: vi.fn<(...args: unknown[]) => unknown>(),
+  setSpeed: vi.fn<(...args: unknown[]) => unknown>(),
   ...overrides,
 });
 
@@ -18,10 +18,10 @@ describe("picture-in-picture definition", () => {
     expect(plugin.id).toBe("picture-in-picture");
     expect(plugin.name.length).toBeGreaterThan(0);
     expect(plugin.component).toBeUndefined();
-    expect(plugin.settings?.fields.map((field) => field.key)).toEqual([
+    expect(plugin.settings?.fields.map((field) => field.key)).toStrictEqual([
       "autoOpenPanel",
     ]);
-    expect(plugin.config?.schema?.safeParse({}).data).toEqual({
+    expect(plugin.config?.schema?.safeParse({}).data).toStrictEqual({
       autoOpenPanel: false,
     });
   });
@@ -29,27 +29,27 @@ describe("picture-in-picture definition", () => {
 
 describe("picture-in-picture panel commands", () => {
   it("asks the playback seam for picture-in-picture", async () => {
-    const enterPip = vi.fn();
+    const enterPip = vi.fn<(...args: unknown[]) => unknown>();
     const { cleanup, ctx } = await createTestContext(plugin, {
       playback: playbackSeam({ enterPip }),
     });
 
     handlePanelCommand(ctx, ENTER_PIP_ACTION, undefined);
 
-    expect(enterPip).toHaveBeenCalledTimes(1);
+    expect(enterPip).toHaveBeenCalledOnce();
 
     await cleanup();
   });
 
   it("rejects an action it does not implement", async () => {
-    const enterPip = vi.fn();
+    const enterPip = vi.fn<(...args: unknown[]) => unknown>();
     const { cleanup, ctx } = await createTestContext(plugin, {
       playback: playbackSeam({ enterPip }),
     });
 
-    expect(() => handlePanelCommand(ctx, "exit-pip", undefined)).toThrow(
-      /unknown action/u
-    );
+    expect(() => {
+      handlePanelCommand(ctx, "exit-pip", undefined);
+    }).toThrow(/unknown action/u);
     expect(enterPip).not.toHaveBeenCalled();
 
     await cleanup();
@@ -58,9 +58,9 @@ describe("picture-in-picture panel commands", () => {
   it("rejects the command when the host has no playback seam", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
 
-    expect(() => handlePanelCommand(ctx, ENTER_PIP_ACTION, undefined)).toThrow(
-      /no playback seam/u
-    );
+    expect(() => {
+      handlePanelCommand(ctx, ENTER_PIP_ACTION, undefined);
+    }).toThrow(/no playback seam/u);
 
     await cleanup();
   });
@@ -88,6 +88,7 @@ describe("picture-in-picture panel", () => {
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
+
     expect(html).toContain("Picture in picture");
     expect(html).toContain('action:"enter-pip"');
     expect(html).not.toContain('button id="pip" disabled');
@@ -102,6 +103,7 @@ describe("picture-in-picture panel", () => {
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
+
     expect(html).toContain("disabled");
     expect(html).toContain("no playback seam");
 

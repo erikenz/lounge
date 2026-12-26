@@ -38,7 +38,7 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
     console.warn(
       "[adblocker] host has no request-blocking seam; nothing blocked"
     );
-    return;
+    return undefined;
   }
 
   const telemetry = readTelemetry(ctx);

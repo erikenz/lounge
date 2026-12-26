@@ -14,7 +14,13 @@
  */
 import { generateKeyPairSync, sign } from "node:crypto";
 
+import type { AppUpdater, UpdateDownloadedEvent } from "electron-updater";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+type FeedVerifier = (
+  updater: AppUpdater,
+  info: UpdateDownloadedEvent
+) => Promise<boolean>;
 
 const mocks = vi.hoisted(() => {
   const listeners = new Map<string, (...args: unknown[]) => void>();
@@ -24,17 +30,21 @@ const mocks = vi.hoisted(() => {
     autoUpdater: {
       autoDownload: false,
       autoInstallOnAppQuit: true,
-      checkForUpdates: vi.fn(async () => {}),
-      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      checkForUpdates: vi.fn<(...args: unknown[]) => unknown>(async () => {}),
+      on: vi.fn<
+        (event: string, listener: (...args: unknown[]) => void) => void
+      >((event: string, listener: (...args: unknown[]) => void) => {
         listeners.set(event, listener);
       }),
-      quitAndInstall: vi.fn(),
+      quitAndInstall: vi.fn<(...args: unknown[]) => unknown>(),
     },
     listeners,
   };
 });
 
+// oxlint-disable-next-line vitest/prefer-import-in-mock -- partial module double: the `import()` form types the factory against the full module and rejects these intentional partial mocks.
 vi.mock("electron", () => ({ app: mocks.app }));
+// oxlint-disable-next-line vitest/prefer-import-in-mock -- partial module double: the `import()` form types the factory against the full module and rejects these intentional partial mocks.
 vi.mock("electron-updater", () => ({ autoUpdater: mocks.autoUpdater }));
 
 const {
@@ -71,7 +81,7 @@ const signedFeed = (feed: Buffer = FEED): Buffer =>
  * `AppUpdater` surface is the real module's concern, and the tests below assert
  * identity (the same object comes back out), not its shape.
  */
-// oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: see above.
+// oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above.
 const facade = mocks.autoUpdater as unknown as import("./updater").AutoUpdater;
 
 describe("resolveAutoUpdater", () => {
@@ -160,12 +170,14 @@ const fakeController = (
   // The loader is the production dynamic import, intercepted by the
   // `electron-updater` mock above: fully typed, and the assertions below read
   // the same facade object the controller receives.
-  const loadUpdater = vi.fn(async () => await import("electron-updater"));
+  const loadUpdater = vi.fn<() => Promise<typeof import("electron-updater")>>(
+    async () => await import("electron-updater")
+  );
   const controller = createUpdateController({
     isCheckOnStart: () => true,
-    onChange: vi.fn(),
-    openExternal: vi.fn(async () => {}),
-    persistCheckOnStart: vi.fn(),
+    onChange: vi.fn<(...args: unknown[]) => unknown>(),
+    openExternal: vi.fn<(url: string) => Promise<void>>(async () => {}),
+    persistCheckOnStart: vi.fn<(...args: unknown[]) => unknown>(),
     repositoryUrl: "https://github.com/erikenz/lounge",
     loadUpdater,
     ...overrides,
@@ -294,6 +306,7 @@ describe("createUpdateController", () => {
       // All four handlers registered: the activation has fully run.
       expect(mocks.autoUpdater.on).toHaveBeenCalledTimes(4);
     });
+
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
 
     // Flipping the toggle on is what triggers an immediate check.
@@ -304,7 +317,7 @@ describe("createUpdateController", () => {
 
   it("keeps install-on-quit off while feed verification is in flight", async () => {
     let settle: ((trusted: boolean) => void) | undefined;
-    const verifier = vi.fn(
+    const verifier = vi.fn<FeedVerifier>(
       () =>
         // oxlint-disable-next-line promise/avoid-new -- SAFETY: a deferred lets the test observe the controller while verification is still pending.
         new Promise<boolean>((resolve) => {
@@ -313,12 +326,14 @@ describe("createUpdateController", () => {
     );
 
     await startArmed({ isFeedTrusted: verifier });
+
     expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
 
     emitDownloaded();
     await vi.waitFor(() => {
       expect(verifier).toHaveBeenCalledOnce();
     });
+
     expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
 
     settle?.(true);
@@ -329,7 +344,7 @@ describe("createUpdateController", () => {
 
   it("enables install-on-quit when the downloaded feed verifies", async () => {
     const { controller } = await startArmed({
-      isFeedTrusted: vi.fn(() => Promise.resolve(true)),
+      isFeedTrusted: vi.fn<FeedVerifier>(() => Promise.resolve(true)),
     });
 
     emitDownloaded("9.9.9");
@@ -337,14 +352,15 @@ describe("createUpdateController", () => {
     await vi.waitFor(() => {
       expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
     });
+
     expect(controller.state().ready?.version).toBe("9.9.9");
   });
 
   it("keeps install-on-quit off when the feed is refused", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     await startArmed({
-      isFeedTrusted: vi.fn(() => Promise.resolve(false)),
+      isFeedTrusted: vi.fn<FeedVerifier>(() => Promise.resolve(false)),
     });
     emitDownloaded();
     await vi.waitFor(() => {
@@ -352,13 +368,14 @@ describe("createUpdateController", () => {
     });
 
     expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+
     warn.mockRestore();
   });
 
   it("re-enables install-on-quit when a later feed verifies", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const verifier = vi
-      .fn(() => Promise.resolve(false))
+      .fn<FeedVerifier>(() => Promise.resolve(false))
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
 
@@ -368,25 +385,28 @@ describe("createUpdateController", () => {
     await vi.waitFor(() => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("refused"));
     });
+
     expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
 
     emitDownloaded("2.0.0");
     await vi.waitFor(() => {
       expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
     });
+
     expect(controller.state().ready?.version).toBe("2.0.0");
+
     warn.mockRestore();
   });
 
   it("degrades to no updates when the loader fails", async () => {
     mocks.app.isPackaged = true;
     vi.stubEnv("APPIMAGE", "/tmp/lounge-music.AppImage");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const controller = createUpdateController({
       isCheckOnStart: () => true,
-      onChange: vi.fn(),
-      openExternal: vi.fn(async () => {}),
-      persistCheckOnStart: vi.fn(),
+      onChange: vi.fn<(...args: unknown[]) => unknown>(),
+      openExternal: vi.fn<(url: string) => Promise<void>>(async () => {}),
+      persistCheckOnStart: vi.fn<(...args: unknown[]) => unknown>(),
       repositoryUrl: "https://github.com/erikenz/lounge",
       loadUpdater: () =>
         Promise.reject(new Error("bundle missing electron-updater")),
@@ -406,24 +426,24 @@ describe("createUpdateController", () => {
       controller.setCheckOnStart(true);
     }).not.toThrow();
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+
     warn.mockRestore();
   });
 
   it("degrades to no updates when the namespace hides autoUpdater in both shapes", async () => {
     mocks.app.isPackaged = true;
     vi.stubEnv("APPIMAGE", "/tmp/lounge-music.AppImage");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const controller = createUpdateController({
       isCheckOnStart: () => true,
-      onChange: vi.fn(),
-      openExternal: vi.fn(async () => {}),
-      persistCheckOnStart: vi.fn(),
+      onChange: vi.fn<(...args: unknown[]) => unknown>(),
+      openExternal: vi.fn<(url: string) => Promise<void>>(async () => {}),
+      persistCheckOnStart: vi.fn<(...args: unknown[]) => unknown>(),
       repositoryUrl: "https://github.com/erikenz/lounge",
       // SAFETY: the production bug — a namespace that carries no autoUpdater
       // in either interop shape — is not expressible in the module's types;
       // this injection is the regression test for it.
-      // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: see above.
-      loadUpdater: vi.fn(() =>
+      loadUpdater: vi.fn<() => Promise<typeof import("electron-updater")>>(() =>
         Promise.resolve({} as typeof import("electron-updater"))
       ),
     });
@@ -435,7 +455,9 @@ describe("createUpdateController", () => {
         expect.anything()
       );
     });
+
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+
     warn.mockRestore();
   });
 });

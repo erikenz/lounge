@@ -343,6 +343,7 @@ describe("toStateSnapshot wire edge rules", () => {
     // The other half of the contract: a healthy row must not be rewritten, and a
     // hostile row must genuinely have needed the adapter.
     expect(stateSnapshotSchema.safeParse(state).success).toBe(!adapterRequired);
+
     check(snapshot);
   });
 });
@@ -366,10 +367,12 @@ describe("toStateSnapshot pass-through shapes", () => {
         { startTimeMs: 4200, text: "Second" },
       ],
     });
+
     // The wire type is a mutable array while core's is `readonly`: the adapter
     // copies rather than leaking core's array across the process boundary.
     const lines =
       snapshot.lyrics?.kind === "timed" ? snapshot.lyrics.lines : [];
+
     expect(lines).not.toBe(lyrics.lines);
   });
 
@@ -475,7 +478,7 @@ describe("toStateSnapshot pass-through shapes", () => {
   });
 });
 
-describe("toAbsoluteUrl", () => {
+describe(toAbsoluteUrl, () => {
   it("answers the shared 'will this URL load' question for both adapters", () => {
     expect(toAbsoluteUrl("//i.ytimg.com/vi/abc123/hq.jpg")).toBe(
       "https://i.ytimg.com/vi/abc123/hq.jpg"

@@ -18,17 +18,17 @@ const queueEntry = (videoId: string) => ({
   },
 });
 
-describe("parseNext", () => {
+describe(parseNext, () => {
   it("reads queue items from playlistPanelVideoRenderer entries", () => {
     const parsed = parseNext(initialFixture, INITIAL_URL);
 
     expect(parsed.isContinuation).toBe(false);
-    expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+    expect(parsed.queueItems.map((item) => item.videoId)).toStrictEqual([
       "dQw4w9WgXcQ",
       "kXYiU_JCYtU",
       "kJQP7kiw5Fk",
     ]);
-    expect(parsed.queueItems[0]).toEqual({
+    expect(parsed.queueItems[0]).toStrictEqual({
       videoId: "dQw4w9WgXcQ",
       title: "Sample Song 1",
       author: "Example Artist 1",
@@ -51,7 +51,7 @@ describe("parseNext", () => {
     expect(parsed.isContinuation).toBe(true);
     // The repeated id is kept verbatim: deduplication is the continuation
     // merge's job, so a queue that intentionally holds a song twice survives.
-    expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+    expect(parsed.queueItems.map((item) => item.videoId)).toStrictEqual([
       "fJ9rUzIMcZQ",
       "9bZkp7q19f0",
       "fJ9rUzIMcZQ",
@@ -68,7 +68,7 @@ describe("parseNext", () => {
     const parsed = parseNext(deepShapeFixture, INITIAL_URL);
 
     expect(parsed.queueItems).toHaveLength(1);
-    expect(parsed.queueItems[0]).toEqual({
+    expect(parsed.queueItems[0]).toStrictEqual({
       videoId: "y6120QOlsfU",
       title: "Sample Song 5",
       author: "Example Artist 5",
@@ -78,14 +78,14 @@ describe("parseNext", () => {
   });
 
   it("returns empty results for shape changes instead of throwing", () => {
-    expect(parseNext({}, INITIAL_URL)).toEqual({
+    expect(parseNext({}, INITIAL_URL)).toStrictEqual({
       queueItems: [],
       isContinuation: false,
     });
-    expect(parseNext(null, CONTINUATION_URL).queueItems).toEqual([]);
+    expect(parseNext(null, CONTINUATION_URL).queueItems).toStrictEqual([]);
     expect(
       parseNext({ contents: "not a renderer" }, INITIAL_URL).queueItems
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("keeps the same song twice when the queue really holds it twice", () => {
@@ -95,7 +95,7 @@ describe("parseNext", () => {
     );
 
     // Deduplication belongs to the continuation merge, not to a replacement.
-    expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+    expect(parsed.queueItems.map((item) => item.videoId)).toStrictEqual([
       "repeatMe",
       "repeatMe",
     ]);
@@ -147,7 +147,7 @@ describe("parseNext", () => {
       INITIAL_URL
     );
 
-    expect(parsed.queueItems[0]?.thumbnails).toEqual([
+    expect(parsed.queueItems[0]?.thumbnails).toStrictEqual([
       {
         url: "https://i.ytimg.com/vi/protocolRelative/default.jpg",
         width: 120,

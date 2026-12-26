@@ -30,7 +30,7 @@ const definition = (
 const ids = (state: ReturnType<typeof buildPluginState>): readonly string[] =>
   state.plugins.map((entry) => entry.id);
 
-describe("buildPluginState", () => {
+describe(buildPluginState, () => {
   it("lists every registered plugin in registration order, enabled or not", () => {
     const definitions = [
       definition({ id: "a", name: "Alpha" }),
@@ -250,7 +250,7 @@ describe("buildPluginState", () => {
   });
 
   it("drops a field the settings dialog cannot render instead of failing", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const state = buildPluginState({
       configStore: emptyStore,
@@ -274,6 +274,7 @@ describe("buildPluginState", () => {
       state.plugins[0]?.settings?.fields.map((field) => field.key)
     ).toStrictEqual(["size"]);
     expect(warn).toHaveBeenCalledOnce();
+
     warn.mockRestore();
   });
 
@@ -333,6 +334,7 @@ describe("buildPluginState", () => {
     });
 
     const defaults = state.plugins[0]?.defaults;
+
     expect(defaults?.hintAction).toBe("focus");
     expect(definitionsDefaultFor(state, "keymap.scrollDown")).toBe("j");
   });

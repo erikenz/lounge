@@ -20,9 +20,10 @@ const mocks = vi.hoisted(() => ({
   // Typed so assertions can read the changed-property dict back without
   // casting: the interface under test emits (player, changed, unknowns).
   emitPropertiesChanged: vi.fn<(iface: object, changed: object) => void>(),
-  sessionBus: vi.fn(),
+  sessionBus: vi.fn<(...args: unknown[]) => unknown>(),
 }));
 
+// oxlint-disable-next-line vitest/prefer-import-in-mock -- partial module double: the `import()` form types the factory against the full module and rejects these intentional partial mocks.
 vi.mock("dbus-next", () => {
   class Interface {
     readonly $name: string;
@@ -92,15 +93,15 @@ const fakeBus = (options: {
 }): FakeBus => {
   const exported: ExportedInterface[] = [];
   return {
-    disconnect: vi.fn(),
+    disconnect: vi.fn<(...args: unknown[]) => unknown>(),
     exported,
-    on: vi.fn(),
-    requestName: vi.fn(async () =>
+    on: vi.fn<(...args: unknown[]) => unknown>(),
+    requestName: vi.fn<(...args: unknown[]) => unknown>(async () =>
       options.fail === undefined
         ? await Promise.resolve(options.reply ?? 1)
         : await Promise.reject(options.fail)
     ),
-    unexport: vi.fn(),
+    unexport: vi.fn<(...args: unknown[]) => unknown>(),
   };
 };
 
@@ -122,14 +123,16 @@ const fakeDeps = (paused = true): FakeDeps => {
   });
   return {
     hasTransportTarget: () => true,
-    quit: vi.fn(),
-    raise: vi.fn(),
-    sendPlayback: vi.fn(),
-    sendTransport: vi.fn(),
+    quit: vi.fn<(...args: unknown[]) => unknown>(),
+    raise: vi.fn<(...args: unknown[]) => unknown>(),
+    sendPlayback: vi.fn<(...args: unknown[]) => unknown>(),
+    sendTransport: vi.fn<(...args: unknown[]) => unknown>(),
     stateStore,
     // The production loader, intercepted by the `dbus-next` mock above:
     // injected so "never loads" is an assertion about a spy.
-    loadDbus: vi.fn(async () => await import("dbus-next")),
+    loadDbus: vi.fn<() => Promise<typeof import("dbus-next")>>(
+      async () => await import("dbus-next")
+    ),
   };
 };
 
@@ -180,7 +183,7 @@ const withPlatform = async (
 
 describe("startMpris", () => {
   it("continues without MPRIS when there is no session bus", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const bus = fakeBus({});
 
     const { service } = await start(new Error("no DBUS_SESSION_BUS_ADDRESS"));
@@ -191,35 +194,38 @@ describe("startMpris", () => {
       expect.stringContaining("continuing without MPRIS"),
       expect.anything()
     );
+
     warn.mockRestore();
   });
 
   it("continues without MPRIS when the bus refuses the name", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     // 2 = in queue: another client owns it and nothing here would be reachable.
     const bus = fakeBus({ reply: 2 });
 
     const { service } = await start(bus);
 
     expect(service).toBeUndefined();
-    expect(bus.disconnect).toHaveBeenCalled();
+    expect(bus.disconnect).toHaveBeenCalledWith();
+
     warn.mockRestore();
   });
 
   it("continues without MPRIS when the name request fails", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const bus = fakeBus({ fail: new Error("connection refused") });
 
     const { service } = await start(bus);
 
     expect(service).toBeUndefined();
-    expect(bus.disconnect).toHaveBeenCalled();
+    expect(bus.disconnect).toHaveBeenCalledWith();
+
     warn.mockRestore();
   });
 
   it("returns without loading dbus-next on a non-Linux platform", async () => {
     await withPlatform("darwin", async () => {
-      const info = vi.spyOn(console, "info").mockImplementation(() => null);
+      const info = vi.spyOn(console, "info").mockImplementation(() => {});
       const deps = fakeDeps();
 
       const service = await startMpris(deps);
@@ -229,15 +235,16 @@ describe("startMpris", () => {
       // interface modules — a Windows or macOS launch never pays for D-Bus.
       expect(deps.loadDbus).not.toHaveBeenCalled();
       expect(mocks.sessionBus).not.toHaveBeenCalled();
+
       info.mockRestore();
     });
   });
 
   it("continues without MPRIS when the bus library cannot load", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const deps = {
       ...fakeDeps(),
-      loadDbus: vi.fn(() =>
+      loadDbus: vi.fn<() => Promise<typeof import("dbus-next")>>(() =>
         Promise.reject(new Error("dbus-next missing from the bundle"))
       ),
     };
@@ -250,6 +257,7 @@ describe("startMpris", () => {
       expect.stringContaining("dbus-next could not be loaded"),
       expect.anything()
     );
+
     warn.mockRestore();
   });
 
@@ -265,6 +273,7 @@ describe("startMpris", () => {
     expect(playerOf(bus).CanSeek).toBe(true);
     expect(playerOf(bus).CanSetLoopStatus).toBe(false);
     expect(playerOf(bus).CanSetShuffle).toBe(false);
+
     service?.dispose();
   });
 
@@ -282,16 +291,17 @@ describe("startMpris", () => {
     player.Volume = 0.5;
     rootOf(bus).Quit();
 
-    expect(deps.sendTransport.mock.calls).toEqual([
+    expect(deps.sendTransport.mock.calls).toStrictEqual([
       ["next"],
       ["previous"],
       ["play"],
     ]);
-    expect(deps.sendPlayback.mock.calls).toEqual([
+    expect(deps.sendPlayback.mock.calls).toStrictEqual([
       [{ seconds: 2, type: "seek" }],
       [{ type: "volume", value: 0.5 }],
     ]);
     expect(deps.quit).toHaveBeenCalledOnce();
+
     service?.dispose();
   });
 
@@ -303,6 +313,7 @@ describe("startMpris", () => {
     playerOf(bus).PlayPause();
 
     expect(deps.sendTransport).toHaveBeenCalledWith("pause");
+
     service?.dispose();
   });
 
@@ -314,6 +325,7 @@ describe("startMpris", () => {
     playerOf(bus).SetPosition(MPRIS_TRACK_PATH, 5_000_000);
 
     expect(deps.sendPlayback).not.toHaveBeenCalled();
+
     service?.dispose();
   });
 
@@ -329,6 +341,7 @@ describe("startMpris", () => {
       seconds: 5,
       type: "seek",
     });
+
     service?.dispose();
   });
 
@@ -346,6 +359,7 @@ describe("startMpris", () => {
       { PlaybackStatus: "Playing" },
       []
     );
+
     service?.dispose();
   });
 
@@ -361,6 +375,7 @@ describe("startMpris", () => {
     });
 
     expect(mocks.emitPropertiesChanged).not.toHaveBeenCalled();
+
     service?.dispose();
   });
 
@@ -371,10 +386,13 @@ describe("startMpris", () => {
 
     deps.stateStore.update({ track });
 
-    expect(mocks.emitPropertiesChanged).toHaveBeenCalledTimes(1);
+    expect(mocks.emitPropertiesChanged).toHaveBeenCalledOnce();
+
     // The changed subset carries the Metadata dict alone.
     const [[, changed]] = mocks.emitPropertiesChanged.mock.calls;
-    expect(Object.keys(changed)).toEqual(["Metadata"]);
+
+    expect(Object.keys(changed)).toStrictEqual(["Metadata"]);
+
     service?.dispose();
   });
 
@@ -395,6 +413,7 @@ describe("startMpris", () => {
       { CanSeek: false },
       []
     );
+
     service?.dispose();
   });
 
@@ -408,6 +427,7 @@ describe("startMpris", () => {
     });
 
     expect(seeked).toHaveBeenCalledWith(30_000_000);
+
     service?.dispose();
   });
 

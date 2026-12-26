@@ -35,7 +35,7 @@ const createSeams = (options?: {
   };
 };
 
-describe("startMusicSession", () => {
+describe(startMusicSession, () => {
   it("starts plugins — and the request blocking they install — before the first music navigation", async () => {
     const { calls, seams } = createSeams();
 
@@ -43,7 +43,7 @@ describe("startMusicSession", () => {
 
     // The persisted request-blocking rules must be registered on the session
     // before the load that could send a matching request.
-    expect(calls).toEqual([
+    expect(calls).toStrictEqual([
       "startPlugins:begin",
       "startPlugins:end",
       "loadMusicPage",
@@ -58,6 +58,6 @@ describe("startMusicSession", () => {
     );
 
     // No navigation on a broken startup: `bootstrap`'s catch-all quits instead.
-    expect(calls).toEqual(["startPlugins:begin"]);
+    expect(calls).toStrictEqual(["startPlugins:begin"]);
   });
 });

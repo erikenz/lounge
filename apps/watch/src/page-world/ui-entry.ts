@@ -10,5 +10,5 @@ import { installLoungeUi } from "@lounge/ui/page-runtime";
 import type { LoungeUiScope } from "@lounge/ui/page-runtime";
 
 // SAFETY: the page runtime installs on the main world's window.
-// oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: window is intentionally treated as the page scope the runtime writes to.
+// oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: window is intentionally treated as the page scope the runtime writes to.
 installLoungeUi(window as unknown as LoungeUiScope);

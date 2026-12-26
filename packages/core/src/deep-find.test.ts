@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { deepFind, deepFindAll, deepFindRecord } from "./deep-find";
 import type { JsonValue } from "./json";
 
-describe("deepFindAll", () => {
+describe(deepFindAll, () => {
   it("finds a key nested in objects and arrays at any depth", () => {
     const payload = {
       a: { target: "first" },
       b: [{ c: { target: "second" } }, { d: [{ target: "third" }] }],
     };
 
-    expect(deepFindAll(payload, "target")).toEqual([
+    expect(deepFindAll(payload, "target")).toStrictEqual([
       "first",
       "second",
       "third",
@@ -24,7 +24,7 @@ describe("deepFindAll", () => {
       sibling: { other: [{ target: "sibling" }] },
     };
 
-    expect(deepFindAll(payload, "target")).toEqual([
+    expect(deepFindAll(payload, "target")).toStrictEqual([
       "top",
       "middle",
       "bottom",
@@ -33,13 +33,13 @@ describe("deepFindAll", () => {
   });
 
   it("returns an empty array when the key is absent", () => {
-    expect(deepFindAll({ a: 1, b: [{ c: 2 }] }, "nope")).toEqual([]);
+    expect(deepFindAll({ a: 1, b: [{ c: 2 }] }, "nope")).toStrictEqual([]);
   });
 
   it("never matches substrings of keys or string values", () => {
     const payload = { targetKey: 1, value: "target" };
 
-    expect(deepFindAll(payload, "target")).toEqual([]);
+    expect(deepFindAll(payload, "target")).toStrictEqual([]);
   });
 
   it("supports a predicate matcher", () => {
@@ -50,14 +50,14 @@ describe("deepFindAll", () => {
 
     expect(
       deepFindAll(payload, (key) => key.startsWith("playlistPanel"))
-    ).toEqual([1, 2]);
+    ).toStrictEqual([1, 2]);
   });
 
   it("tolerates primitives, null and empty containers", () => {
-    expect(deepFindAll(null, "target")).toEqual([]);
-    expect(deepFindAll("target", "target")).toEqual([]);
-    expect(deepFindAll([], "target")).toEqual([]);
-    expect(deepFindAll({}, "target")).toEqual([]);
+    expect(deepFindAll(null, "target")).toStrictEqual([]);
+    expect(deepFindAll("target", "target")).toStrictEqual([]);
+    expect(deepFindAll([], "target")).toStrictEqual([]);
+    expect(deepFindAll({}, "target")).toStrictEqual([]);
   });
 
   it("ignores matches deeper than the recursion guard", () => {
@@ -66,11 +66,11 @@ describe("deepFindAll", () => {
       payload = { nested: payload };
     }
 
-    expect(deepFindAll(payload, "target")).toEqual([]);
+    expect(deepFindAll(payload, "target")).toStrictEqual([]);
   });
 });
 
-describe("deepFind", () => {
+describe(deepFind, () => {
   it("returns only the first match", () => {
     expect(deepFind({ a: { target: 1 }, b: { target: 2 } }, "target")).toBe(1);
   });
@@ -80,14 +80,14 @@ describe("deepFind", () => {
   });
 });
 
-describe("deepFindRecord", () => {
+describe(deepFindRecord, () => {
   it("skips non-object matches and returns the first object", () => {
     const payload = {
       a: { target: "string" },
       b: { target: { videoId: "x" } },
     };
 
-    expect(deepFindRecord(payload, "target")).toEqual({ videoId: "x" });
+    expect(deepFindRecord(payload, "target")).toStrictEqual({ videoId: "x" });
   });
 
   it("returns null when only non-object matches exist", () => {

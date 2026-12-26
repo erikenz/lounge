@@ -20,7 +20,7 @@ const REDACTED = "[redacted]";
 
 const record = (value: UntrustedRecord): FixtureValue => value as FixtureValue;
 
-describe("redactFixture", () => {
+describe(redactFixture, () => {
   it("strips Authorization and Cookie header values", () => {
     const input = record({
       headers: {
@@ -33,10 +33,10 @@ describe("redactFixture", () => {
     });
 
     const output = redactFixture(input) as Record<string, FixtureValue>;
-    const headers = output["headers"] as Record<string, FixtureValue>;
+    const headers = output.headers as Record<string, FixtureValue>;
 
-    expect(headers["Authorization"]).toBe(REDACTED);
-    expect(headers["Cookie"]).toBe(REDACTED);
+    expect(headers.Authorization).toBe(REDACTED);
+    expect(headers.Cookie).toBe(REDACTED);
     expect(headers["Set-Cookie"]).toBe(REDACTED);
     expect(headers["X-Goog-Api-Key"]).toBe(REDACTED);
     expect(headers["Content-Type"]).toBe("application/json");
@@ -54,12 +54,12 @@ describe("redactFixture", () => {
     });
 
     const output = redactFixture(input) as Record<string, FixtureValue>;
-    const request = output["requestJson"] as Record<string, FixtureValue>;
-    const context = request["context"] as Record<string, FixtureValue>;
-    const client = context["client"] as Record<string, FixtureValue>;
-    const [header] = client["headers"] as Record<string, FixtureValue>[];
+    const request = output.requestJson as Record<string, FixtureValue>;
+    const context = request.context as Record<string, FixtureValue>;
+    const client = context.client as Record<string, FixtureValue>;
+    const [header] = client.headers as Record<string, FixtureValue>[];
 
-    expect(header?.["authorization"]).toBe(REDACTED);
+    expect(header?.authorization).toBe(REDACTED);
   });
 
   it("strips InnerTube visitor ids from headers, bodies and URLs", () => {
@@ -72,16 +72,16 @@ describe("redactFixture", () => {
     });
 
     const output = redactFixture(input) as Record<string, FixtureValue>;
-    const headers = output["headers"] as Record<string, FixtureValue>;
-    const response = output["responseJson"] as Record<string, FixtureValue>;
-    const responseContext = response["responseContext"] as Record<
+    const headers = output.headers as Record<string, FixtureValue>;
+    const response = output.responseJson as Record<string, FixtureValue>;
+    const responseContext = response.responseContext as Record<
       string,
       FixtureValue
     >;
 
     expect(headers["X-Goog-Visitor-Id"]).toBe(REDACTED);
-    expect(responseContext["visitorData"]).toBe(REDACTED);
-    expect(output["url"]).toBe(
+    expect(responseContext.visitorData).toBe(REDACTED);
+    expect(output.url).toBe(
       "https://music.youtube.com/youtubei/v1/player?key=[redacted]&v=abcdefghijk&prettyPrint=false"
     );
   });
@@ -93,7 +93,7 @@ describe("redactFixture", () => {
       videoId: "abcdefghijk",
     });
 
-    expect(redactFixture(input)).toEqual(input);
+    expect(redactFixture(input)).toStrictEqual(input);
   });
 
   it("leaves non-object values alone", () => {
@@ -103,7 +103,7 @@ describe("redactFixture", () => {
   });
 });
 
-describe("toFixtureRecord", () => {
+describe(toFixtureRecord, () => {
   it("keeps the url and only the payloads that were captured", () => {
     expect(
       toFixtureRecord({
@@ -111,7 +111,7 @@ describe("toFixtureRecord", () => {
         requestJson: { playback: true },
         url: "https://music.youtube.com/youtubei/v1/player",
       })
-    ).toEqual({
+    ).toStrictEqual({
       requestJson: { playback: true },
       url: "https://music.youtube.com/youtubei/v1/player",
     });
@@ -125,11 +125,11 @@ describe("toFixtureRecord", () => {
     });
 
     // `toFixtureRecord` copies; redaction is applied by the sink, not here.
-    expect(wireRecord["headers"]).toEqual({ Cookie: "SID=abc123" });
+    expect(wireRecord.headers).toStrictEqual({ Cookie: "SID=abc123" });
   });
 });
 
-describe("createFixtureSink", () => {
+describe(createFixtureSink, () => {
   it("writes a redacted document under the injected clock", async () => {
     const writes: { contents: string; filePath: string }[] = [];
     const sink = createFixtureSink({
@@ -155,7 +155,9 @@ describe("createFixtureSink", () => {
   });
 
   it("never throws on malformed input", async () => {
-    const write = vi.fn(() => Promise.resolve());
+    const write = vi.fn<(filePath: string, contents: string) => Promise<void>>(
+      () => Promise.resolve()
+    );
     const sink = createFixtureSink({ directory: "/fixtures", write });
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => {
       // Silence the expected report.
@@ -167,17 +169,19 @@ describe("createFixtureSink", () => {
       },
     };
 
-    expect(() =>
+    expect(() => {
       sink.record({
         endpoint: "player",
         // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the `unknown` hop is the point — the object is deliberately NOT JSON, and the sink must reject it rather than receive a truthful `JsonValue`.
         requestJson: poison as unknown as JsonValue,
         url: "https://music.youtube.com/youtubei/v1/player",
-      })
-    ).not.toThrow();
+      });
+    }).not.toThrow();
 
     await Promise.resolve();
+
     expect(write).not.toHaveBeenCalled();
+
     errorLog.mockRestore();
   });
 
@@ -190,12 +194,12 @@ describe("createFixtureSink", () => {
       // Silence the expected report.
     });
 
-    expect(() =>
+    expect(() => {
       sink.record({
         endpoint: "next",
         url: "https://music.youtube.com/youtubei/v1/next",
-      })
-    ).not.toThrow();
+      });
+    }).not.toThrow();
 
     await Promise.resolve();
     await Promise.resolve();

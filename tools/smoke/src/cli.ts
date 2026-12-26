@@ -82,7 +82,6 @@ interface RunOutcome {
  * and never parsed. The returned promise always settles: a child that never
  * reports and never exits is the timeout's problem, handled by the caller.
  */
-// oxlint-disable-next-line promise-function-async -- child_process reports exit through callbacks; the executor shape is the bridge (same trade as the recorder's runApp).
 const watchApp = (child: ChildProcessLike): Promise<RunOutcome> =>
   // oxlint-disable-next-line promise/avoid-new -- child_process reports exit through callbacks; a promise is the bridge to await.
   new Promise<RunOutcome>((resolve) => {

@@ -27,7 +27,7 @@ const panelDefinition = (id: string, name: string): PluginDefinition => ({
 const input = (
   overrides: Partial<ContextMenuInput> = {}
 ): ContextMenuInput => ({
-  backToWatch: vi.fn(),
+  backToWatch: vi.fn<(...args: unknown[]) => unknown>(),
   definitions: [definition("plain", "Plain")],
   editFlags: {
     canCopy: true,
@@ -37,8 +37,8 @@ const input = (
   },
   enabledIds: () => [],
   isEditable: false,
-  openPanel: vi.fn(),
-  openSettings: vi.fn(),
+  openPanel: vi.fn<(...args: unknown[]) => unknown>(),
+  openSettings: vi.fn<(...args: unknown[]) => unknown>(),
   ...overrides,
 });
 
@@ -53,9 +53,9 @@ const itemWithLabel = (
   label: string
 ): MenuLike | undefined => items.find((item) => item.label === label);
 
-describe("buildContextMenuTemplate", () => {
+describe(buildContextMenuTemplate, () => {
   it("offers back, reload, zoom and Settings with no edit or panel entries", () => {
-    expect(labelsAndRoles(template())).toEqual([
+    expect(labelsAndRoles(template())).toStrictEqual([
       "Back to YouTube",
       "reload",
       "(separator)",
@@ -70,8 +70,8 @@ describe("buildContextMenuTemplate", () => {
   });
 
   it("runs the back and settings callbacks on click", () => {
-    const backToWatch = vi.fn();
-    const openSettings = vi.fn();
+    const backToWatch = vi.fn<(...args: unknown[]) => unknown>();
+    const openSettings = vi.fn<(...args: unknown[]) => unknown>();
     const items = template({ backToWatch, openSettings });
 
     itemWithLabel(items, "Back to YouTube")?.click?.();
@@ -84,7 +84,7 @@ describe("buildContextMenuTemplate", () => {
   it("adds the standard edit roles only for an editable field", () => {
     const items = template({ isEditable: true });
 
-    expect(labelsAndRoles(items.slice(0, 5))).toEqual([
+    expect(labelsAndRoles(items.slice(0, 5))).toStrictEqual([
       "cut",
       "copy",
       "paste",
@@ -118,7 +118,7 @@ describe("buildContextMenuTemplate", () => {
       items
         .filter((item) => item.role !== undefined)
         .map((item) => [item.role, item.enabled])
-    ).toEqual([
+    ).toStrictEqual([
       ["cut", false],
       ["copy", true],
       ["paste", false],
@@ -152,7 +152,7 @@ describe("buildContextMenuTemplate", () => {
   });
 
   it("opens the panel whose entry was clicked", () => {
-    const openPanel = vi.fn();
+    const openPanel = vi.fn<(...args: unknown[]) => unknown>();
     const items = template({
       definitions: [panelDefinition("p", "Precise")],
       enabledIds: () => ["p"],

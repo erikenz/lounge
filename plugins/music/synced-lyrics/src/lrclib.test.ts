@@ -11,11 +11,11 @@ import {
   titleFor,
 } from "./lrclib";
 
-describe("parseLrc", () => {
+describe(parseLrc, () => {
   it("converts centisecond timestamps to milliseconds", () => {
     const lines = parseLrc("[00:18.83]first\n[01:00.90]second");
 
-    expect(lines).toEqual([
+    expect(lines).toStrictEqual([
       { startTimeMs: 18_830, text: "first" },
       { startTimeMs: 60_900, text: "second" },
     ]);
@@ -26,7 +26,7 @@ describe("parseLrc", () => {
       "[00:05]none\n[00:06.8]tenths\n[00:07.83]centis\n[00:08.834]millis"
     );
 
-    expect(lines.map((line) => line.startTimeMs)).toEqual([
+    expect(lines.map((line) => line.startTimeMs)).toStrictEqual([
       5000,
       6000 + 800,
       7000 + 830,
@@ -35,7 +35,7 @@ describe("parseLrc", () => {
   });
 
   it("accepts the colon fraction variant some writers emit", () => {
-    expect(parseLrc("[00:05:50]text")).toEqual([
+    expect(parseLrc("[00:05:50]text")).toStrictEqual([
       { startTimeMs: 5500, text: "text" },
     ]);
   });
@@ -43,7 +43,7 @@ describe("parseLrc", () => {
   it("turns one line with several timestamps into one line per timestamp", () => {
     const lines = parseLrc("[00:10.00][01:20.00]Chorus");
 
-    expect(lines).toEqual([
+    expect(lines).toStrictEqual([
       { startTimeMs: 10_000, text: "Chorus" },
       { startTimeMs: 80_000, text: "Chorus" },
     ]);
@@ -61,7 +61,7 @@ describe("parseLrc", () => {
       ].join("\n")
     );
 
-    expect(lines).toEqual([{ startTimeMs: 22_820, text: "second" }]);
+    expect(lines).toStrictEqual([{ startTimeMs: 22_820, text: "second" }]);
   });
 
   it("skips malformed timestamps instead of inventing a time", () => {
@@ -69,7 +69,7 @@ describe("parseLrc", () => {
       "[00:75.00]out of range\n[xx:yy]worse\n[00:01.00]fine"
     );
 
-    expect(lines).toEqual([{ startTimeMs: 1000, text: "fine" }]);
+    expect(lines).toStrictEqual([{ startTimeMs: 1000, text: "fine" }]);
   });
 
   it("sorts by start time and drops exact duplicates", () => {
@@ -77,7 +77,7 @@ describe("parseLrc", () => {
       ["[00:30.00]b", "[00:10.00]a", "[00:30.00]b", "[00:20.00]c"].join("\n")
     );
 
-    expect(lines).toEqual([
+    expect(lines).toStrictEqual([
       { startTimeMs: 10_000, text: "a" },
       { startTimeMs: 20_000, text: "c" },
       { startTimeMs: 30_000, text: "b" },
@@ -85,12 +85,12 @@ describe("parseLrc", () => {
   });
 
   it("returns nothing for text with no timestamps at all", () => {
-    expect(parseLrc("just plain lyrics")).toEqual([]);
-    expect(parseLrc("")).toEqual([]);
+    expect(parseLrc("just plain lyrics")).toStrictEqual([]);
+    expect(parseLrc("")).toStrictEqual([]);
   });
 });
 
-describe("artistFor", () => {
+describe(artistFor, () => {
   it("strips YouTube Music's auto-generated channel suffix", () => {
     expect(artistFor("Rick Astley - Topic")).toBe("Rick Astley");
     expect(artistFor("Some Band - topic")).toBe("Some Band");
@@ -103,7 +103,7 @@ describe("artistFor", () => {
   });
 });
 
-describe("titleFor", () => {
+describe(titleFor, () => {
   it("drops the bracket noise a video title carries", () => {
     expect(titleFor("Never Gonna Give You Up (Official Video)")).toBe(
       "Never Gonna Give You Up"
@@ -162,7 +162,7 @@ describe("request URLs", () => {
   });
 });
 
-describe("pickFromGet", () => {
+describe(pickFromGet, () => {
   it("returns the LRC text of a record", () => {
     expect(
       pickFromGet({
@@ -190,7 +190,7 @@ const record = (duration: number, syncedLyrics: string | null) => ({
   syncedLyrics,
 });
 
-describe("pickFromSearch", () => {
+describe(pickFromSearch, () => {
   it("takes the first result that has timed lyrics", () => {
     const payload = [
       record(200, null),

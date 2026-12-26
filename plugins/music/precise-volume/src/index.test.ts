@@ -21,8 +21,9 @@ describe("precise-volume definition", () => {
 
   it("defaults the step to 0.01 and rejects out-of-range steps", () => {
     const parsed = plugin.config?.schema?.safeParse({});
+
     expect(parsed?.success).toBe(true);
-    expect(parsed?.data).toEqual({ autoOpenPanel: false, step: 0.01 });
+    expect(parsed?.data).toStrictEqual({ autoOpenPanel: false, step: 0.01 });
     expect(plugin.config?.schema?.safeParse({ step: 2 }).success).toBe(false);
   });
 });
@@ -30,6 +31,7 @@ describe("precise-volume definition", () => {
 describe("precise-volume component", () => {
   it("applies the remembered level through the store writer on enable", async () => {
     const { cleanup, ctx, stateStore } = await createTestContext(plugin);
+
     expect(stateStore.get().playback.volume).toBe(1);
 
     ctx.set("volume", 0.42);
@@ -47,6 +49,7 @@ describe("precise-volume component", () => {
     const { cleanup, ctx, dispose, stateStore } = await runComponent();
 
     writeVolume(ctx, 0.74);
+
     expect(stateStore.get().playback.volume).toBeCloseTo(0.74, 5);
     expect(ctx.get("volume")).toBeCloseTo(0.74, 5);
 
@@ -62,11 +65,13 @@ describe("precise-volume component", () => {
     // Rounds to the same 0.5, so nothing is persisted.
     const { playback } = stateStore.get();
     stateStore.update({ playback: { ...playback, volume: 0.5004 } });
+
     expect(setter).not.toHaveBeenCalled();
 
     // A whole panel step does move the stored value.
     stateStore.update({ playback: { ...playback, volume: 0.52 } });
-    expect(setter).toHaveBeenCalledTimes(1);
+
+    expect(setter).toHaveBeenCalledOnce();
     expect(ctx.get("volume")).toBeCloseTo(0.52, 5);
 
     dispose?.();

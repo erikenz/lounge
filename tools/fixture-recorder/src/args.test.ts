@@ -15,7 +15,7 @@ const context = {
   repoRoot: "/work/lounge",
 };
 
-describe("parseArgs", () => {
+describe(parseArgs, () => {
   it("applies no overrides and no help by default", () => {
     expect(parseArgs([])).toStrictEqual({
       app: undefined,
@@ -74,7 +74,7 @@ describe("parseArgs", () => {
   });
 });
 
-describe("resolveOptions", () => {
+describe(resolveOptions, () => {
   it("resolves defaults against the repo root", () => {
     expect(resolveOptions(parseArgs([]), context)).toStrictEqual({
       appPath: path.resolve(context.repoRoot, DEFAULT_APP_DIR),
@@ -89,12 +89,14 @@ describe("resolveOptions", () => {
       parseArgs(["--out", "fixtures/recorded", "--app", "../music"]),
       context
     );
+
     expect(options.outDir).toBe(path.resolve(context.cwd, "fixtures/recorded"));
     expect(options.appPath).toBe(path.resolve(context.cwd, "../music"));
   });
 
   it("keeps absolute paths untouched", () => {
     const options = resolveOptions(parseArgs(["--out", "/tmp/fx"]), context);
+
     expect(options.outDir).toBe("/tmp/fx");
   });
 

@@ -167,7 +167,7 @@ const replaySession = () => {
 describe.skipIf(!HAS_RECORDED_FIXTURES)("recorded real-traffic replay", () => {
   it("loads the recorded session in filename order", () => {
     expect(recorded.length).toBeGreaterThan(0);
-    expect(recorded.map((fixture) => fixture.file)).toEqual(
+    expect(recorded.map((fixture) => fixture.file)).toStrictEqual(
       recorded.map((fixture) => fixture.file).toSorted()
     );
     expect(recorded.some((fixture) => fixture.endpoint === "player")).toBe(
@@ -188,12 +188,14 @@ describe.skipIf(!HAS_RECORDED_FIXTURES)("recorded real-traffic replay", () => {
       nonEmptyNext.at(-1)?.responseJson ?? null,
       nonEmptyNext.at(-1)?.url ?? ""
     );
+
     expect(expected.isContinuation).toBe(false);
     expect(expected.queueItems.length).toBeGreaterThanOrEqual(25);
 
     const queue = resolver.getQueue();
-    expect(queue.length).toBe(expected.queueItems.length);
-    expect(queue.map((item) => item.videoId)).toEqual(
+
+    expect(queue).toHaveLength(expected.queueItems.length);
+    expect(queue.map((item) => item.videoId)).toStrictEqual(
       expected.queueItems.map((item) => item.videoId)
     );
     expect(new Set(queue.map((item) => item.videoId)).size).toBe(queue.length);
@@ -205,6 +207,7 @@ describe.skipIf(!HAS_RECORDED_FIXTURES)("recorded real-traffic replay", () => {
     const { emptyNextEffects } = replaySession();
 
     expect(emptyNextEffects.length).toBeGreaterThan(0);
+
     for (const { effects, file } of emptyNextEffects) {
       expect(effects, file).toBe(0);
     }
@@ -223,14 +226,18 @@ describe.skipIf(!HAS_RECORDED_FIXTURES)("recorded browse shelves", () => {
       (fixture) =>
         parseBrowseLyrics(fixture.responseJson ?? null).kind === "static"
     );
+
     expect(withLyrics.length).toBeGreaterThan(0);
 
     for (const fixture of withLyrics) {
       const parsed = parseBrowseLyrics(fixture.responseJson ?? null);
+
       expect(parsed.kind, fixture.file).toBe("static");
+
       if (parsed.kind !== "static") {
         continue;
       }
+
       expect(parsed.lyrics.text.length, fixture.file).toBeGreaterThan(0);
     }
   });
@@ -245,13 +252,14 @@ describe.skipIf(!HAS_RECORDED_FIXTURES)("recorded browse shelves", () => {
       expect(
         parseBrowseLyrics(fixture.responseJson ?? null),
         fixture.file
-      ).toEqual(NO_LYRICS);
+      ).toStrictEqual(NO_LYRICS);
     }
   });
 
   it("reads a shelf as lyrics exactly when it attributes its source", () => {
     for (const fixture of browseFiles) {
       const parsed = parseBrowseLyrics(fixture.responseJson ?? null);
+
       expect(parsed.kind === "static", fixture.file).toBe(
         attributesSource(fixture)
       );
@@ -294,19 +302,20 @@ describe.skipIf(!HAS_RECORDED_FIXTURES)(
       const timed = loadFixtureJson("browse/lyrics-timed");
       for (const fixture of withoutLyricsRenderer) {
         const resolver = showingLyrics(timed);
+
         expect(
           resolver.handleResponse(
             networkResponse("browse", fixture.url, fixture.responseJson)
           ),
           fixture.file
-        ).toEqual([]);
+        ).toStrictEqual([]);
         // Still the original lyrics: re-applying them is a no-op.
         expect(
           resolver.handleResponse(
             networkResponse("get_lyrics", GET_LYRICS_URL, timed)
           ),
           fixture.file
-        ).toEqual([]);
+        ).toStrictEqual([]);
       }
     });
 
@@ -314,27 +323,29 @@ describe.skipIf(!HAS_RECORDED_FIXTURES)(
       const staticShelf = loadFixtureJson("browse/lyrics-static-shelf");
       for (const fixture of shelfOnly) {
         const empty = createNowPlayingResolver();
+
         expect(
           empty.handleResponse(
             networkResponse("browse", fixture.url, fixture.responseJson)
           ),
           fixture.file
-        ).toEqual([]);
+        ).toStrictEqual([]);
 
         // Existing static lyrics survive unchanged as well.
         const showing = showingLyrics(staticShelf);
+
         expect(
           showing.handleResponse(
             networkResponse("browse", fixture.url, fixture.responseJson)
           ),
           fixture.file
-        ).toEqual([]);
+        ).toStrictEqual([]);
         expect(
           showing.handleResponse(
             networkResponse("get_lyrics", GET_LYRICS_URL, staticShelf)
           ),
           fixture.file
-        ).toEqual([]);
+        ).toStrictEqual([]);
       }
     });
 
@@ -349,11 +360,15 @@ describe.skipIf(!HAS_RECORDED_FIXTURES)(
       );
 
       expect(effects).toHaveLength(1);
+
       const [effect] = effects;
+
       expect(effect?.type).toBe("lyrics");
+
       if (effect?.type !== "lyrics") {
         return;
       }
+
       expect(effect.lyrics?.kind).toBe("timed");
     });
   }

@@ -147,12 +147,12 @@ const readRequestWillBeSent = (params: unknown): RequestWillBeSent | null => {
     return null;
   }
   const requestId = readString(record, "requestId");
-  const request = readRecord(record["request"]);
+  const request = readRecord(record.request);
   const url = request ? readString(request, "url") : null;
-  if (!requestId || !url) {
+  if (requestId === null || requestId === "" || url === null || url === "") {
     return null;
   }
-  return { requestId, url, postData: request ? request["postData"] : null };
+  return { requestId, url, postData: request ? request.postData : null };
 };
 
 /** Bodies arrive as `{body, base64Encoded}`; base64 payloads are skipped. */
@@ -161,7 +161,7 @@ const readResponseBody = (
   request: PendingRequest
 ): string | undefined => {
   const record = readRecord(result);
-  if (!record || record["base64Encoded"] === true) {
+  if (!record || record.base64Encoded === true) {
     return undefined;
   }
   const body = readString(record, "body");
@@ -320,7 +320,7 @@ export const createNetworkInterceptor = (
 
   const handleLoadingFinished = (params: unknown): void => {
     const requestId = readRequestId(params);
-    if (!requestId) {
+    if (requestId === null || requestId === "") {
       return;
     }
     const request = pending.get(requestId);
@@ -336,7 +336,7 @@ export const createNetworkInterceptor = (
 
   const handleLoadingFailed = (params: unknown): void => {
     const requestId = readRequestId(params);
-    if (requestId) {
+    if (requestId !== null && requestId !== "") {
       pending.delete(requestId);
     }
   };

@@ -30,7 +30,7 @@ describe("plugin registry", () => {
     registry.register(plugin("overlay-clock"));
 
     expect(registry.get("editor")?.name).toBe("editor");
-    expect(registry.list().map((definition) => definition.id)).toEqual([
+    expect(registry.list().map((definition) => definition.id)).toStrictEqual([
       "editor",
       "overlay-clock",
     ]);
@@ -41,32 +41,40 @@ describe("plugin registry", () => {
     const registry = createPluginRegistry();
     registry.register(plugin("editor"));
 
-    expect(codeOf(() => registry.register(plugin("editor")))).toBe(
-      "duplicate-id"
-    );
+    expect(
+      codeOf(() => {
+        registry.register(plugin("editor"));
+      })
+    ).toBe("duplicate-id");
   });
 
   it("rejects an id the config store could not persist", () => {
     const registry = createPluginRegistry();
 
-    expect(codeOf(() => registry.register(plugin("../escape")))).toBe(
-      "invalid-id"
-    );
+    expect(
+      codeOf(() => {
+        registry.register(plugin("../escape"));
+      })
+    ).toBe("invalid-id");
   });
 
   it("rejects a dependency that is not registered yet", () => {
     const registry = createPluginRegistry();
 
-    expect(codeOf(() => registry.register(plugin("karaoke", ["lyrics"])))).toBe(
-      "unknown-dependency"
-    );
+    expect(
+      codeOf(() => {
+        registry.register(plugin("karaoke", ["lyrics"]));
+      })
+    ).toBe("unknown-dependency");
   });
 
   it("rejects a plugin that depends on itself", () => {
     const registry = createPluginRegistry();
 
     expect(
-      codeOf(() => registry.register(plugin("karaoke", ["karaoke"])))
+      codeOf(() => {
+        registry.register(plugin("karaoke", ["karaoke"]));
+      })
     ).toBe("dependency-cycle");
   });
 
@@ -75,8 +83,8 @@ describe("plugin registry", () => {
     registry.register(plugin("lyrics"));
     registry.register(plugin("karaoke", ["lyrics"]));
 
-    expect(registry.dependencies("karaoke")).toEqual(["lyrics"]);
-    expect(registry.dependencies("lyrics")).toEqual([]);
+    expect(registry.dependencies("karaoke")).toStrictEqual(["lyrics"]);
+    expect(registry.dependencies("lyrics")).toStrictEqual([]);
     expect(codeOf(() => registry.dependencies("missing"))).toBe(
       "unknown-plugin"
     );

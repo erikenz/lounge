@@ -30,6 +30,7 @@ describe("fixture library", () => {
   it("loads every declared fixture and caches the parsed object", () => {
     for (const name of FIXTURE_NAMES) {
       const fixture = loadFixture(name);
+
       expect(fixture, name).toBeTypeOf("object");
       expect(loadFixture(name), `${name} is cached`).toBe(fixture);
       expect(fixturePath(name).endsWith(`${name}.json`), name).toBe(true);
@@ -48,7 +49,10 @@ describe("fixture library", () => {
       expect(info?.videoId).toBe("dQw4w9WgXcQ");
       expect(info?.lengthSeconds).toBe(213);
       expect(info?.thumbnails).toHaveLength(2);
-      expect(info?.playabilityStatus).toEqual({ status: "OK", reason: null });
+      expect(info?.playabilityStatus).toStrictEqual({
+        status: "OK",
+        reason: null,
+      });
     });
 
     it("framework-updates variant survives deep arrays and reports unplayable", () => {
@@ -82,14 +86,14 @@ describe("fixture library", () => {
       const parsed = parseNext(loadFixtureJson("next/initial-queue"), NEXT_URL);
 
       expect(parsed.isContinuation).toBe(false);
-      expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+      expect(parsed.queueItems.map((item) => item.videoId)).toStrictEqual([
         "dQw4w9WgXcQ",
         "kXYiU_JCYtU",
         "kJQP7kiw5Fk",
       ]);
-      expect(parsed.queueItems.map((item) => item.lengthSeconds)).toEqual([
-        213, 185, 281,
-      ]);
+      expect(parsed.queueItems.map((item) => item.lengthSeconds)).toStrictEqual(
+        [213, 185, 281]
+      );
     });
 
     it("continuation fixture repeats one item to force deduplication", () => {
@@ -99,7 +103,7 @@ describe("fixture library", () => {
       );
 
       expect(parsed.isContinuation).toBe(true);
-      expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+      expect(parsed.queueItems.map((item) => item.videoId)).toStrictEqual([
         "fJ9rUzIMcZQ",
         "dQw4w9WgXcQ",
       ]);
@@ -108,7 +112,7 @@ describe("fixture library", () => {
     it("deep-nested variant is found at any depth", () => {
       const parsed = parseNext(loadFixtureJson("next/deep-nested"), NEXT_URL);
 
-      expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+      expect(parsed.queueItems.map((item) => item.videoId)).toStrictEqual([
         "5NV6Rdv1a3I",
         "7wtfhZwyrcc",
       ]);
@@ -121,7 +125,7 @@ describe("fixture library", () => {
       );
 
       // The same song twice is a real queue shape, not a parser artefact.
-      expect(parsed.queueItems.map((item) => item.videoId)).toEqual([
+      expect(parsed.queueItems.map((item) => item.videoId)).toStrictEqual([
         "dQw4w9WgXcQ",
         "dQw4w9WgXcQ",
       ]);
@@ -142,8 +146,8 @@ describe("fixture library", () => {
         width: 120,
       };
 
-      expect(first?.thumbnails).toEqual([thumbnail]);
-      expect(second?.thumbnails).toEqual([thumbnail]);
+      expect(first?.thumbnails).toStrictEqual([thumbnail]);
+      expect(second?.thumbnails).toStrictEqual([thumbnail]);
     });
 
     it("restricted variant's junk clock text yields zero, not a fake duration", () => {
@@ -152,9 +156,9 @@ describe("fixture library", () => {
         NEXT_URL
       );
 
-      expect(parsed.queueItems.map((item) => item.lengthSeconds)).toEqual([
-        0, 0,
-      ]);
+      expect(parsed.queueItems.map((item) => item.lengthSeconds)).toStrictEqual(
+        [0, 0]
+      );
     });
 
     it("refresh variant shares no video with the initial queue", () => {
@@ -168,13 +172,15 @@ describe("fixture library", () => {
       );
 
       expect(refresh.isContinuation).toBe(false);
-      expect(refresh.queueItems.map((item) => item.videoId)).toEqual([
+      expect(refresh.queueItems.map((item) => item.videoId)).toStrictEqual([
         "y6120QOlsfU",
         "9bZkp7q19f0",
       ]);
+
       const initialIds = new Set(
         initial.queueItems.map((item) => item.videoId)
       );
+
       expect(
         refresh.queueItems.some((item) => initialIds.has(item.videoId))
       ).toBe(false);
@@ -186,10 +192,12 @@ describe("fixture library", () => {
       const parsed = parseBrowseLyrics(loadFixtureJson("browse/lyrics-timed"));
 
       expect(parsed.kind).toBe("timed");
+
       if (parsed.kind !== "timed") {
         return;
       }
-      expect(parsed.lines).toEqual([
+
+      expect(parsed.lines).toStrictEqual([
         { startTimeMs: 0, text: "First line arrives last" },
         { startTimeMs: 4200, text: "Second line, offset form" },
         { startTimeMs: 9000, text: "Third line arrives first" },
@@ -199,7 +207,7 @@ describe("fixture library", () => {
     it("static variant lives in a description shelf", () => {
       expect(
         parseBrowseLyrics(loadFixtureJson("browse/lyrics-static-shelf"))
-      ).toEqual({
+      ).toStrictEqual({
         kind: "static",
         lyrics: {
           kind: "static",
@@ -209,15 +217,15 @@ describe("fixture library", () => {
     });
 
     it("none variant has no lyrics renderer at all", () => {
-      expect(parseBrowseLyrics(loadFixtureJson("browse/lyrics-none"))).toEqual(
-        NO_LYRICS
-      );
+      expect(
+        parseBrowseLyrics(loadFixtureJson("browse/lyrics-none"))
+      ).toStrictEqual(NO_LYRICS);
     });
 
     it("transcript variant is not mistaken for lyrics", () => {
-      expect(parseBrowseLyrics(loadFixtureJson("browse/transcript"))).toEqual(
-        NO_LYRICS
-      );
+      expect(
+        parseBrowseLyrics(loadFixtureJson("browse/transcript"))
+      ).toStrictEqual(NO_LYRICS);
     });
   });
 
@@ -225,7 +233,7 @@ describe("fixture library", () => {
     it("timed variant sorts cues, deduplicates them and coerces string offsets", () => {
       expect(
         parseTranscript(loadFixtureJson("browse/transcript-timed"))
-      ).toEqual({
+      ).toStrictEqual({
         kind: "timed",
         lines: [
           { startTimeMs: 0, text: "First line arrives last" },
@@ -238,7 +246,7 @@ describe("fixture library", () => {
     it("junk variant keeps only the cue with a usable offset and text", () => {
       expect(
         parseTranscript(loadFixtureJson("browse/transcript-junk-timestamps"))
-      ).toEqual({
+      ).toStrictEqual({
         kind: "timed",
         lines: [{ startTimeMs: 8200, text: "Only surviving line" }],
       });
@@ -248,10 +256,12 @@ describe("fixture library", () => {
       const parsed = parseTranscript(loadFixtureJson("browse/transcript"));
 
       expect(parsed.kind).toBe("timed");
+
       if (parsed.kind !== "timed") {
         return;
       }
-      expect(parsed.lines).toEqual([
+
+      expect(parsed.lines).toStrictEqual([
         { startTimeMs: 0, text: "Sample lyric line one" },
         { startTimeMs: 4200, text: "Sample lyric line two" },
       ]);

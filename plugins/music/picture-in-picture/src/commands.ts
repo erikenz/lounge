@@ -18,7 +18,8 @@ export const handlePanelCommand: PanelCommandHandler = (ctx, action) => {
 
   const { playback } = ctx;
   if (playback === undefined) {
-    return rejectPanelCommand(action, "this host has no playback seam");
+    rejectPanelCommand(action, "this host has no playback seam");
+    return;
   }
 
   playback.enterPip();

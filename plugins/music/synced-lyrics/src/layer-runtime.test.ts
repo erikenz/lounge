@@ -77,14 +77,14 @@ describe("in-page lyrics layer", () => {
   it("renders the track header, the rows and the status", () => {
     const page = runLayerScript(program(timedPayload()));
 
-    expect(page.texts()).toEqual({
+    expect(page.texts()).toStrictEqual({
       hint: "",
       status: "",
       subtitle: "Artist",
       title: "Song",
     });
-    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
-    expect(page.translationTexts()).toEqual([null, null, null]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
+    expect(page.translationTexts()).toStrictEqual([null, null, null]);
   });
 
   it("keeps the status under the provider picker, before the lines", () => {
@@ -101,6 +101,7 @@ describe("in-page lyrics layer", () => {
       throw new Error("layer missing");
     }
     const names = layer.children.map((child) => child.className);
+
     expect(names.indexOf("lounge-lyrics-status")).toBeGreaterThan(
       names.indexOf("lounge-lyrics-picker")
     );
@@ -158,11 +159,13 @@ describe("in-page lyrics layer", () => {
 
   it("keeps the hint out of a filled pane and a running lookup", () => {
     const filled = runLayerScript(program(timedPayload()));
+
     expect(filled.texts().hint).toBe("");
 
     const looking = runLayerScript(
       program(timedPayload([], "Looking up lyrics…"))
     );
+
     expect(looking.texts().hint).toBe("");
   });
 
@@ -194,10 +197,12 @@ describe("in-page lyrics layer", () => {
     // jump around under the reader.
     const settled = page.listScrollTop();
     page.advanceTo(7.4);
+
     expect(page.activeIndex()).toBe(1);
     expect(page.listScrollTop()).toBe(settled);
 
     page.advanceTo(13);
+
     expect(page.activeIndex()).toBe(2);
   });
 
@@ -240,7 +245,7 @@ describe("in-page lyrics layer", () => {
       { currentTime: 42 }
     );
 
-    expect(page.lyricsTexts()).toEqual(["first", "", "third"]);
+    expect(page.lyricsTexts()).toStrictEqual(["first", "", "third"]);
     expect(page.activeIndex()).toBe(-1);
     // A trackless payload keeps the generic header rather than an empty one.
     expect(page.texts().title).toBe("Lounge lyrics");
@@ -269,12 +274,11 @@ describe("in-page lyrics layer", () => {
       program(timedPayload([row("one", 0, "uno"), row("two", 5000, "dos")]))
     );
 
-    expect(page.lyricsTexts()).toEqual(["one", "two"]);
-    expect(page.translationTexts()).toEqual(["uno", "dos"]);
-    expect(page.rows()[0]?.children.map((child) => child.className)).toEqual([
-      "lyrics",
-      "translation",
-    ]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two"]);
+    expect(page.translationTexts()).toStrictEqual(["uno", "dos"]);
+    expect(
+      page.rows()[0]?.children.map((child) => child.className)
+    ).toStrictEqual(["lyrics", "translation"]);
   });
 
   it("sizes the rows from the payload's font size", () => {
@@ -304,7 +308,7 @@ describe("in-page lyrics layer", () => {
     const page = runLayerScript(program(timedPayload()));
     page.inject(program(timedPayload([row("uno", 0, null)], "Already in en")));
 
-    expect(page.lyricsTexts()).toEqual(["uno"]);
+    expect(page.lyricsTexts()).toStrictEqual(["uno"]);
     expect(page.texts().status).toBe("Already in en");
     // One node, one style: the second program adopted what the first built.
     expect(page.rows().length + (page.layer() === null ? 1 : 0)).toBe(1);
@@ -314,15 +318,18 @@ describe("in-page lyrics layer", () => {
     const page = runLayerScript(program(timedPayload()), { currentTime: 6 });
 
     page.removeLayer();
+
     expect(page.layer()).toBeNull();
 
     // What the page's own re-render does to the body, as the observer sees it.
     page.mutate();
 
     expect(page.layer()?.id).toBe("lounge-lyrics");
-    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
+
     // The rebuilt layer is still driven by the video clock.
     page.advanceTo(13);
+
     expect(page.activeIndex()).toBe(2);
   });
 
@@ -330,20 +337,24 @@ describe("in-page lyrics layer", () => {
     const page = runLayerScript(program(timedPayload()));
 
     page.style()?.remove();
+
     expect(page.style()).toBeNull();
 
     page.mutate();
 
     expect(page.layer()?.id).toBe("lounge-lyrics");
     expect(page.style()?.id).toBe("lounge-lyrics-style");
-    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
   });
 
   it("does not rewrite the root's inline style on unchanged ticks", () => {
     const page = runLayerScript(program(tabPayload()));
     const root = page.layer();
+
     expect(root).not.toBeNull();
+
     const settled = root?.style.writes() ?? 0;
+
     expect(settled).toBeGreaterThan(0);
 
     // The clock keeps ticking while the layout stays exactly as it was: every
@@ -351,11 +362,13 @@ describe("in-page lyrics layer", () => {
     for (let tick = 0; tick < 5; tick += 1) {
       page.frame();
     }
+
     expect(root?.style.writes()).toBe(settled);
 
     // A real layout change is still written, exactly once.
     page.selectTab("Up next");
     page.frame();
+
     expect(root?.style.writes()).toBe(settled + 1);
     expect(page.rootDisplay()).toBe("none");
   });
@@ -366,6 +379,7 @@ describe("in-page lyrics layer", () => {
 
     // A seek while paused moves the playhead and must land on the line.
     page.advanceTo(13);
+
     expect(page.activeIndex()).toBe(2);
 
     // Ticks with the same paused playhead cannot change anything: the index
@@ -373,6 +387,7 @@ describe("in-page lyrics layer", () => {
     for (let tick = 0; tick < 5; tick += 1) {
       page.frame();
     }
+
     expect(page.activeIndex()).toBe(2);
   });
 
@@ -386,16 +401,19 @@ describe("in-page lyrics layer", () => {
       currentTime: 20,
       playerTime: 1,
     });
+
     expect(page.activeIndex()).toBe(0);
 
     // And the other way: the player's clock moving is what advances the
     // highlight, whatever the element claims.
     page.setPlayerTime(6);
     page.frame();
+
     expect(page.activeIndex()).toBe(1);
 
     page.setPlayerTime(13);
     page.frame();
+
     expect(page.activeIndex()).toBe(2);
   });
 
@@ -403,6 +421,7 @@ describe("in-page lyrics layer", () => {
     const page = runLayerScript(program(tabPayload([row("one", 12_500)])), {
       playerTime: 1,
     });
+
     expect(page.activeIndex()).toBe(-1);
   });
 
@@ -412,7 +431,7 @@ describe("in-page lyrics layer", () => {
     page.writeGlobal("__loungeLyricsData", timedPayload([row("solo", 0)]));
     page.frame();
 
-    expect(page.lyricsTexts()).toEqual(["solo"]);
+    expect(page.lyricsTexts()).toStrictEqual(["solo"]);
   });
 
   it("leaves nothing behind on teardown", () => {
@@ -430,11 +449,14 @@ describe("in-page lyrics layer", () => {
     const page = runLayerScript(program(timedPayload()), { currentTime: 6 });
 
     expect(page.clockRunning()).toBe(true);
+
     page.teardown();
 
     // The clock is gone, so a page that keeps playing moves nothing.
     expect(page.clockRunning()).toBe(false);
+
     page.advanceTo(13);
+
     expect(page.layer()).toBeNull();
   });
 });
@@ -451,7 +473,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     expect(page.rootClass()).toContain("lounge-lyrics--tab");
     expect(page.rootClass()).not.toContain("--fixed");
     expect(page.rootDisplay()).toBe("flex");
-    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
   });
 
   it("starts on Synced and hides YouTube's own shelf with one rule", () => {
@@ -462,11 +484,9 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     // Their nodes are never patched: no attribute of theirs is rewritten, so
     // removing the style node is an exact restore. Our node anchors FIRST —
     // a trailing node reads as a picker stuck under their shelf.
-    expect(page.pane()?.children.map((child) => child.className)).toEqual([
-      "lounge-lyrics--tab lounge-lyrics",
-      "queue",
-      "shelf",
-    ]);
+    expect(page.pane()?.children.map((child) => child.className)).toStrictEqual(
+      ["lounge-lyrics--tab lounge-lyrics", "queue", "shelf"]
+    );
   });
 
   it("keeps our synced renderer when YouTube Music is picked on a timed set", () => {
@@ -487,7 +507,9 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
         )
         ?.children.find((child) => child.className === "lounge-lyrics-picker");
     const provider = picker()?.children.at(0);
+
     expect(provider?.className).toBe("lounge-lyrics-provider");
+
     if (provider === undefined) {
       throw new Error("provider select not found");
     }
@@ -498,7 +520,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     // The shelf stays hidden and our rows keep the highlight.
     expect(page.styleText()).toContain(HIDE_RULE);
     expect(page.rootClass()).not.toContain("--yt");
-    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
     expect(shelf?.parent).toBe(page.pane());
     expect(provider.value).toBe("youtube");
 
@@ -537,7 +559,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
 
     expect(page.styleText()).toContain(HIDE_RULE);
     expect(page.rootClass()).not.toContain("--yt");
-    expect(page.lyricsTexts()).toEqual(["YouTube's own line"]);
+    expect(page.lyricsTexts()).toStrictEqual(["YouTube's own line"]);
   });
 
   it("builds the design system's picker when the registry has the elements", () => {
@@ -558,20 +580,21 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
         )
         ?.children.find((child) => child.className === "lounge-lyrics-picker");
     const combobox = picker()?.children.at(0);
+
     // The fake page's `classList.add` starts from the empty className its
     // `createElement` makes (the tag name lives elsewhere on a fake node), so
     // the combobox's class is exactly the layer's sizing hook.
     expect(combobox?.className).toBe("lounge-lyrics-provider-ui");
+
     // The providers were offered (the factory's `items` write), the shown
     // value is the effective source, and the stylesheet rides the style node.
     // SAFETY: the combobox node is a fake page node; the factory's `items`
     // write lands as a plain property the test reads back with a shape guard.
     const withItems = combobox as { items?: { value: string }[] } | undefined;
-    expect(withItems?.items?.map((item) => item.value)).toEqual([
-      "lrclib",
-      "netease",
-      "youtube",
-    ]);
+
+    expect(
+      [...(withItems?.items ?? [])].map((item) => item.value)
+    ).toStrictEqual(["lrclib", "netease", "youtube"]);
     expect(page.styleText()).toContain(".lounge-ui-row");
 
     // A user pick pins the source and re-aims the lookup: the combobox's
@@ -583,6 +606,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     });
     combobox?.fire("valuechange", { detail: { value: "netease" } });
     page.frame();
+
     expect(bridgeCalls.length).toBeGreaterThan(0);
   });
 
@@ -605,7 +629,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
 
     expect(page.styleText()).toContain(HIDE_RULE);
     expect(page.rootClass()).not.toContain("--yt");
-    expect(page.lyricsTexts()).toEqual(["their line"]);
+    expect(page.lyricsTexts()).toStrictEqual(["their line"]);
   });
 
   it("hides itself while another tab is the selected one", () => {
@@ -620,6 +644,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
 
     page.selectTab("Lyrics");
     page.frame();
+
     expect(page.rootDisplay()).toBe("flex");
   });
 
@@ -628,12 +653,13 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
 
     // A track change rebuilds the pane's subtree, taking our node with it.
     page.replacePaneChildren();
+
     expect(page.layer()).toBeNull();
 
     page.frame();
 
     expect(page.layer()?.parent).toBe(page.pane());
-    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
   });
 
   it("re-anchors after a full page load builds the pane late", () => {
@@ -643,7 +669,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     // interface the user is not even looking at.
     expect(page.layer()?.parent).not.toBe(page.pane());
     expect(page.rootDisplay()).toBe("none");
-    expect(page.warnings()).toEqual([]);
+    expect(page.warnings()).toStrictEqual([]);
   });
 
   it("falls back to the fixed box when the lyrics pane is gone", () => {
@@ -658,7 +684,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     expect(page.rootClass()).toContain("lounge-lyrics--fixed");
     expect(page.warnings()).toHaveLength(1);
     expect(page.warnings()[0]).toContain("lyrics pane not found");
-    expect(page.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(page.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
   });
 
   it("does not fall back while another tab is the selected one", () => {
@@ -673,13 +699,15 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     // The queue tab is not the lyrics tab: covering the interface here would be
     // exactly the behaviour the tab surface replaced. The node stays with the
     // (detached) pane and reappears when the lyrics tab does.
-    expect(page.warnings()).toEqual([]);
+    expect(page.warnings()).toStrictEqual([]);
     expect(page.layer()?.parent?.tagName).not.toBe("body");
   });
 
   it("asks the app for the floating window from the picker", () => {
     const page = runLayerScript(program(tabPayload()));
-    const invoke = vi.fn(() => Promise.resolve(undefined));
+    const invoke = vi.fn<(...args: unknown[]) => unknown>(() =>
+      Promise.resolve(undefined)
+    );
     page.setBridge(invoke);
 
     const picker = page
@@ -704,8 +732,8 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
 
     page.inject(program(tabPayload([row("uno", 0, "one")], "Already in en")));
 
-    expect(page.lyricsTexts()).toEqual(["uno"]);
-    expect(page.translationTexts()).toEqual(["one"]);
+    expect(page.lyricsTexts()).toStrictEqual(["uno"]);
+    expect(page.translationTexts()).toStrictEqual(["one"]);
     expect(page.texts().status).toBe("Already in en");
     expect(page.layer()?.parent).toBe(page.pane());
   });
@@ -717,10 +745,9 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
 
     expect(page.layer()).toBeNull();
     expect(page.style()).toBeNull();
-    expect(page.pane()?.children.map((child) => child.className)).toEqual([
-      "queue",
-      "shelf",
-    ]);
+    expect(page.pane()?.children.map((child) => child.className)).toStrictEqual(
+      ["queue", "shelf"]
+    );
     expect(page.pane()?.getAttribute("page-type")).toBe(
       LYRICS_PAGE_TYPE_ATTRIBUTE
     );

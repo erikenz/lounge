@@ -14,7 +14,7 @@
     "typecheck": "tsgo --noEmit",
     "test": "vitest run --passWithNoTests",
     "build": "electron-vite build && node scripts/check-serialization-names.mjs",
-    "e2e:lyrics": "node scripts/e2e-lyrics.mjs",
+    "e2e:lyrics": "pnpm run build && playwright test",
     "dev": "cross-env ELECTRON_RUN_AS_NODE= electron-vite dev",
     "start": "cross-env ELECTRON_RUN_AS_NODE= electron-vite preview",
     "dist": "electron-vite build && electron-builder --linux --publish never",
@@ -43,6 +43,7 @@
     "electron-updater": "6.8.11"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "catalog:",
     "cross-env": "catalog:",
     "electron": "catalog:",

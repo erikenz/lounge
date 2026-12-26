@@ -14,7 +14,7 @@ describe("channel-defaults panel commands", () => {
       volume: 0.25,
     });
 
-    expect(readDefaults(ctx)).toEqual({ Quiet: 0.25 });
+    expect(readDefaults(ctx)).toStrictEqual({ Quiet: 0.25 });
 
     await cleanup();
   });
@@ -31,7 +31,7 @@ describe("channel-defaults panel commands", () => {
       volume: 0.9,
     });
 
-    expect(readDefaults(ctx)).toEqual({ Loud: 0.9, Quiet: 0.25 });
+    expect(readDefaults(ctx)).toStrictEqual({ Loud: 0.9, Quiet: 0.25 });
 
     await cleanup();
   });
@@ -39,10 +39,10 @@ describe("channel-defaults panel commands", () => {
   it("rejects an action it does not implement", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
 
-    expect(() =>
-      handlePanelCommand(ctx, "clear-defaults", { author: "Quiet" })
-    ).toThrow(/unknown action/u);
-    expect(readDefaults(ctx)).toEqual({});
+    expect(() => {
+      handlePanelCommand(ctx, "clear-defaults", { author: "Quiet" });
+    }).toThrow(/unknown action/u);
+    expect(readDefaults(ctx)).toStrictEqual({});
 
     await cleanup();
   });
@@ -61,11 +61,12 @@ describe("channel-defaults panel commands", () => {
       { author: "Quiet", volume: Number.NaN },
       { author: "Quiet", volume: "0.5" },
     ]) {
-      expect(() =>
-        handlePanelCommand(ctx, SET_CHANNEL_DEFAULT_ACTION, value)
-      ).toThrow(/author|volume/u);
+      expect(() => {
+        handlePanelCommand(ctx, SET_CHANNEL_DEFAULT_ACTION, value);
+      }).toThrow(/author|volume/u);
     }
-    expect(readDefaults(ctx)).toEqual({});
+
+    expect(readDefaults(ctx)).toStrictEqual({});
 
     await cleanup();
   });

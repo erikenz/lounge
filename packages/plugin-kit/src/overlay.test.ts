@@ -23,7 +23,8 @@ describe("overlay window factory", () => {
     service.create("editor", "panel", options);
 
     const [window] = fake.windows();
-    expect(window?.options).toEqual({
+
+    expect(window?.options).toStrictEqual({
       alwaysOnTop: true,
       autoHideMenuBar: true,
       frame: false,
@@ -40,7 +41,7 @@ describe("overlay window factory", () => {
     const { fake, service } = createService();
     service.create("editor", "panel", options);
 
-    expect(fake.windows()[0]?.popupAction()).toEqual({ action: "deny" });
+    expect(fake.windows()[0]?.popupAction()).toStrictEqual({ action: "deny" });
   });
 
   it("forwards the injected constructor's window into the service", () => {
@@ -61,7 +62,9 @@ describe("overlay service", () => {
     const html = "<!doctype html><body><video></video></body>";
     service.create("editor", "panel", { ...options, html });
 
-    expect(fake.windows()[0]?.loadedUrls()).toEqual([toOverlayDataUrl(html)]);
+    expect(fake.windows()[0]?.loadedUrls()).toStrictEqual([
+      toOverlayDataUrl(html),
+    ]);
     expect(fake.windows()[0]?.loadedUrls()[0]).toContain(
       encodeURIComponent(html)
     );
@@ -75,6 +78,7 @@ describe("overlay service", () => {
     // the next microtask, after the awaited load.
     await Promise.resolve();
     await Promise.resolve();
+
     expect(fake.windows()[0]?.showCount()).toBe(1);
 
     // Closing before the load lands must never present a dead window.
@@ -83,6 +87,7 @@ describe("overlay service", () => {
     handle.close();
     await Promise.resolve();
     await Promise.resolve();
+
     expect(second.fake.windows()[0]?.showCount()).toBe(0);
   });
 
@@ -91,6 +96,7 @@ describe("overlay service", () => {
     service.create("editor", "panel", options);
 
     const url = fake.windows()[0]?.loadedUrls()[0] ?? "";
+
     expect(url.startsWith("data:text/html;charset=utf-8,")).toBe(true);
     expect(url).not.toContain("<video>");
   });
@@ -100,12 +106,14 @@ describe("overlay service", () => {
     const handle = service.create("editor", "panel", options);
 
     handle.focus();
+
     expect(fake.windows()[0]?.focusCount()).toBe(1);
 
     handle.close();
     handle.close();
+
     expect(fake.windows()[0]?.closeCount()).toBe(1);
-    expect(service.openWindows()).toEqual([]);
+    expect(service.openWindows()).toStrictEqual([]);
   });
 
   it("does not focus a closed overlay", () => {
@@ -138,7 +146,10 @@ describe("overlay service", () => {
     service.create("editor", "panel", options);
 
     expect(() => service.create("lyrics", "panel", options)).not.toThrow();
-    expect(service.openWindows()).toEqual(["editor/panel", "lyrics/panel"]);
+    expect(service.openWindows()).toStrictEqual([
+      "editor/panel",
+      "lyrics/panel",
+    ]);
   });
 
   it("closes only the given plugin's windows", () => {
@@ -150,10 +161,11 @@ describe("overlay service", () => {
 
     expect(fake.windows()[0]?.closeCount()).toBe(1);
     expect(fake.windows()[1]?.closeCount()).toBe(0);
-    expect(service.openWindows()).toEqual(["lyrics/panel"]);
+    expect(service.openWindows()).toStrictEqual(["lyrics/panel"]);
 
     // A handle left over from a torn-down plugin must not close again.
     editor.close();
+
     expect(fake.windows()[0]?.closeCount()).toBe(1);
   });
 });
@@ -165,7 +177,8 @@ describe("overlay closed notification", () => {
     let closes = 0;
     handle.onClosed(() => {
       closes += 1;
-      expect(service.openWindows()).toEqual([]);
+
+      expect(service.openWindows()).toStrictEqual([]);
     });
 
     fake.windows()[0]?.emitClosed();
@@ -173,7 +186,7 @@ describe("overlay closed notification", () => {
     expect(closes).toBe(1);
     // The name is back in the pool, so the next pop-out opens a window instead
     // of hitting `duplicate-overlay`.
-    expect(service.openWindows()).toEqual([]);
+    expect(service.openWindows()).toStrictEqual([]);
     expect(() => service.create("lyrics", "panel", options)).not.toThrow();
     expect(fake.windows()).toHaveLength(2);
   });
@@ -221,7 +234,9 @@ describe("overlay closed notification", () => {
     });
 
     expect(closes).toBe(1);
+
     unsubscribe();
+
     expect(closes).toBe(1);
   });
 
@@ -232,8 +247,10 @@ describe("overlay closed notification", () => {
     fake.windows()[0]?.emitClosed();
 
     expect(fake.windows()[0]?.geometryListeners()).toBe(0);
+
     fake.windows()[0]?.emitGeometry({ height: 1, width: 1, x: 1, y: 1 });
-    expect(geometry.writes).toEqual([]);
+
+    expect(geometry.writes).toStrictEqual([]);
   });
 });
 
@@ -294,6 +311,7 @@ describe("overlay geometry", () => {
     service.create("editor", "panel", options);
 
     const { options: windowOptions } = fake.windows()[0] ?? {};
+
     expect(windowOptions).not.toHaveProperty("x");
     expect(windowOptions).not.toHaveProperty("y");
   });
@@ -317,6 +335,7 @@ describe("overlay geometry", () => {
     });
 
     const { options: windowOptions } = fake.windows()[0] ?? {};
+
     expect(windowOptions).toMatchObject({
       height: 700,
       width: 500,
@@ -345,8 +364,8 @@ describe("overlay geometry", () => {
 
     fake.windows()[0]?.emitGeometry({ height: 600, width: 480, x: 40, y: 50 });
 
-    expect(geometry.writes).toEqual(["lyrics:panel"]);
-    expect(geometry.entries.get("lyrics:panel")).toEqual({
+    expect(geometry.writes).toStrictEqual(["lyrics:panel"]);
+    expect(geometry.entries.get("lyrics:panel")).toStrictEqual({
       height: 600,
       width: 480,
       x: 40,
@@ -359,11 +378,14 @@ describe("overlay geometry", () => {
     const handle = service.create("lyrics", "panel", options);
 
     expect(fake.windows()[0]?.geometryListeners()).toBe(1);
+
     handle.close();
+
     expect(fake.windows()[0]?.geometryListeners()).toBe(0);
 
     fake.windows()[0]?.emitGeometry({ height: 1, width: 1, x: 1, y: 1 });
-    expect(geometry.writes).toEqual([]);
+
+    expect(geometry.writes).toStrictEqual([]);
   });
 
   it("does not subscribe when no store was injected", () => {

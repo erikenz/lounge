@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { sortSegments } from "./segments";
 
-describe("sortSegments", () => {
+describe(sortSegments, () => {
   it("sorts by start then end and merges overlapping or touching segments", () => {
     expect(
       sortSegments([
@@ -12,7 +12,7 @@ describe("sortSegments", () => {
         [12, 20],
         [30, 31],
       ])
-    ).toEqual([
+    ).toStrictEqual([
       [0, 4],
       [10, 20],
       [30, 31],
@@ -25,11 +25,12 @@ describe("sortSegments", () => {
       [1, 2],
     ];
     const result = sortSegments(input);
-    expect(result).toEqual([
+
+    expect(result).toStrictEqual([
       [1, 2],
       [5, 6],
     ]);
-    expect(input).toEqual([
+    expect(input).toStrictEqual([
       [5, 6],
       [1, 2],
     ]);

@@ -114,7 +114,7 @@ const MAX_CLOCK_DURATION_SECONDS = 86_400;
  * parts would turn `"1:"` into 60.
  */
 export const parseClockDuration = (value: string | null): number | null => {
-  if (!value) {
+  if (value === null || value === "") {
     return null;
   }
   const parts = value.split(":");

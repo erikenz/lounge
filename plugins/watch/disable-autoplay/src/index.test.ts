@@ -11,13 +11,14 @@ describe("disable-autoplay", () => {
   it("declares a DOM-injecting plugin with localized identity", () => {
     expect(plugin.id).toBe("disable-autoplay");
     expect(plugin.name).toBe("Disable autoplay");
-    expect(plugin.capabilities).toEqual({ dom: true });
+    expect(plugin.capabilities).toStrictEqual({ dom: true });
     expect(plugin.component).toBeTypeOf("function");
   });
 
   it("exposes all four guard settings", () => {
     const keys = (plugin.settings?.fields ?? []).map((field) => field.key);
-    expect(keys).toEqual([
+
+    expect(keys).toStrictEqual([
       "blockOnLoad",
       "blockOnNavigation",
       "enforceAutonav",
@@ -26,13 +27,13 @@ describe("disable-autoplay", () => {
   });
 
   it("defaults to blocking load and navigation, enforcing the site toggle", () => {
-    expect(DEFAULT_CONFIG).toEqual({
+    expect(DEFAULT_CONFIG).toStrictEqual({
       applyOnce: false,
       blockOnLoad: true,
       blockOnNavigation: true,
       enforceAutonav: true,
     });
-    expect(configSchema.parse({})).toEqual(DEFAULT_CONFIG);
+    expect(configSchema.parse({})).toStrictEqual(DEFAULT_CONFIG);
   });
 
   it("serialises a self-contained install program with the config baked in", () => {

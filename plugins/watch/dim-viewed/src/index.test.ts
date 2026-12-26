@@ -11,10 +11,12 @@ describe("dim-viewed", () => {
   it("declares a DOM-injecting plugin with one level select", () => {
     expect(plugin.id).toBe("dim-viewed");
     expect(plugin.name).toBe("Dim viewed videos");
-    expect(plugin.capabilities).toEqual({ dom: true });
+    expect(plugin.capabilities).toStrictEqual({ dom: true });
+
     const field = plugin.settings?.fields[0];
+
     expect(field?.type).toBe("select");
-    expect(field?.type === "select" ? field.options : []).toEqual([
+    expect(field?.type === "select" ? field.options : []).toStrictEqual([
       { label: "Slight", value: "slight" },
       { label: "Medium", value: "medium" },
       { label: "Strong", value: "strong" },
@@ -22,12 +24,12 @@ describe("dim-viewed", () => {
   });
 
   it("maps the three levels to decreasing opacities", () => {
-    expect(LEVEL_OPACITY).toEqual({
+    expect(LEVEL_OPACITY).toStrictEqual({
       medium: 0.45,
       slight: 0.7,
       strong: 0.25,
     });
-    expect(DEFAULT_CONFIG).toEqual({ level: "medium" });
+    expect(DEFAULT_CONFIG).toStrictEqual({ level: "medium" });
   });
 
   it("serialises both the watched-threshold rule and opacity", () => {

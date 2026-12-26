@@ -94,7 +94,7 @@ export const migrateConfig = (
   let current: VersionedConfig = raw;
   while (current.version < target) {
     const migration = migrations[current.version];
-    if (!migration) {
+    if (migration === undefined) {
       throw new StoreError(
         "migration-gap",
         `No migration registered from v${current.version} for plugin "${pluginId}"`

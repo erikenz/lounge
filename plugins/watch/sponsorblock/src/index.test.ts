@@ -14,22 +14,28 @@ describe("sponsorblock plugin definition", () => {
     expect(plugin.id).toBe("sponsorblock");
     expect(plugin.name).toBe("SponsorBlock");
     expect(plugin.capabilities).toBeUndefined();
+
     const fields = plugin.settings?.fields ?? [];
-    expect(fields.map((field) => field.key)).toEqual([
+
+    expect(fields.map((field) => field.key)).toStrictEqual([
       "mode",
       "categories",
       "apiURL",
     ]);
+
     const mode = fields.find((field) => field.key === "mode");
+
     expect(
       mode?.type === "select" ? mode.options.map((o) => o.value) : []
-    ).toEqual([...SPONSORBLOCK_MODES]);
+    ).toStrictEqual([...SPONSORBLOCK_MODES]);
+
     const categories = fields.find((field) => field.key === "categories");
+
     expect(
       categories?.type === "multi-select"
         ? categories.options.map((o) => o.value)
         : []
-    ).toEqual([...SPONSORBLOCK_CATEGORIES]);
+    ).toStrictEqual([...SPONSORBLOCK_CATEGORIES]);
   });
 
   it("pins the official extension release by tag and SHA-256", () => {
@@ -40,11 +46,13 @@ describe("sponsorblock plugin definition", () => {
   });
 
   it("defaults to the official extension and all categories with no consent yet", () => {
-    expect(configSchema.parse({})).toEqual(DEFAULT_CONFIG);
+    expect(configSchema.parse({})).toStrictEqual(DEFAULT_CONFIG);
     expect(DEFAULT_CONFIG).toMatchObject({
       consentGiven: false,
       mode: "extension",
     });
-    expect(DEFAULT_CONFIG.categories).toEqual([...SPONSORBLOCK_CATEGORIES]);
+    expect(DEFAULT_CONFIG.categories).toStrictEqual([
+      ...SPONSORBLOCK_CATEGORIES,
+    ]);
   });
 });

@@ -25,7 +25,23 @@ const createMemoryStore = (
 
 const logger = createSilentLogger();
 
-describe("migrateConfig", () => {
+const storeErrorFrom = (action: () => void): StoreError => {
+  let failure: unknown;
+  try {
+    action();
+  } catch (error: unknown) {
+    failure = error;
+  }
+
+  expect(failure).toBeInstanceOf(StoreError);
+
+  if (!(failure instanceof StoreError)) {
+    throw new TypeError("expected a StoreError");
+  }
+  return failure;
+};
+
+describe(migrateConfig, () => {
   it("applies a v1 -> v2 migration and persists the result", () => {
     const store = createMemoryStore({ alpha: { version: 1, theme: "old" } });
     const migrations: Migrator = {
@@ -38,8 +54,8 @@ describe("migrateConfig", () => {
 
     const result = migrateConfig(store, "alpha", migrations, { logger });
 
-    expect(result).toEqual({ version: 2, theme: "new" });
-    expect(store.snapshot().alpha).toEqual({ version: 2, theme: "new" });
+    expect(result).toStrictEqual({ version: 2, theme: "new" });
+    expect(store.snapshot().alpha).toStrictEqual({ version: 2, theme: "new" });
   });
 
   it("chains incremental migrations up to the newest known version", () => {
@@ -79,7 +95,7 @@ describe("migrateConfig", () => {
 
     const result = migrateConfig(spyStore, "alpha", migrations, { logger });
 
-    expect(result).toEqual({ version: 2, theme: "new" });
+    expect(result).toStrictEqual({ version: 2, theme: "new" });
     expect(calls).toBe(0);
   });
 
@@ -93,15 +109,13 @@ describe("migrateConfig", () => {
     const store = createMemoryStore({ alpha: { version: 5 } });
     const migrations: Migrator = { 1: (old) => ({ ...old, version: 2 }) };
 
-    expect(() => migrateConfig(store, "alpha", migrations, { logger })).toThrow(
-      StoreError
+    const error = storeErrorFrom(() =>
+      migrateConfig(store, "alpha", migrations, { logger })
     );
-    try {
-      migrateConfig(store, "alpha", migrations, { logger });
-    } catch (error) {
-      expect((error as StoreError).code).toBe("unsupported-version");
-    }
-    expect(store.snapshot().alpha).toEqual({ version: 5 });
+
+    expect(error.code).toBe("unsupported-version");
+
+    expect(store.snapshot().alpha).toStrictEqual({ version: 5 });
   });
 
   it("refuses a migration chain with a gap instead of dropping data", () => {
@@ -111,13 +125,13 @@ describe("migrateConfig", () => {
       3: (old) => ({ ...old, version: 4 }),
     };
 
-    try {
-      migrateConfig(store, "alpha", migrations, { logger });
-      expect.unreachable("migration should have thrown");
-    } catch (error) {
-      expect((error as StoreError).code).toBe("migration-gap");
-    }
-    expect(store.snapshot().alpha).toEqual({ version: 1 });
+    const error = storeErrorFrom(() =>
+      migrateConfig(store, "alpha", migrations, { logger })
+    );
+
+    expect(error.code).toBe("migration-gap");
+
+    expect(store.snapshot().alpha).toStrictEqual({ version: 1 });
   });
 
   it("refuses a migration that does not bump the version", () => {
@@ -126,23 +140,22 @@ describe("migrateConfig", () => {
       1: (old) => ({ ...old }),
     };
 
-    try {
-      migrateConfig(store, "alpha", migrations, { logger });
-      expect.unreachable("migration should have thrown");
-    } catch (error) {
-      expect((error as StoreError).code).toBe("migration-failed");
-    }
+    const error = storeErrorFrom(() =>
+      migrateConfig(store, "alpha", migrations, { logger })
+    );
+
+    expect(error.code).toBe("migration-failed");
   });
 
   it("refuses an unversioned plugin config", () => {
     const store = createMemoryStore({ alpha: { theme: "dark" } });
 
-    try {
-      migrateConfig(store, "alpha", {}, { logger });
-      expect.unreachable("migration should have thrown");
-    } catch (error) {
-      expect((error as StoreError).code).toBe("migration-failed");
-    }
-    expect(store.snapshot().alpha).toEqual({ theme: "dark" });
+    const error = storeErrorFrom(() =>
+      migrateConfig(store, "alpha", {}, { logger })
+    );
+
+    expect(error.code).toBe("migration-failed");
+
+    expect(store.snapshot().alpha).toStrictEqual({ theme: "dark" });
   });
 });

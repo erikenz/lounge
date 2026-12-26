@@ -100,7 +100,7 @@ const command = (
   channel: WatchSubscriptionCommand["channel"] = "state-snapshot"
 ): WatchSubscriptionCommand => ({ action, channel });
 
-describe("createSnapshotSubscriptions", () => {
+describe(createSnapshotSubscriptions, () => {
   it("answers subscribed for nothing before any record exists", () => {
     const { tracker } = createHarness();
     const sender = createSender();
@@ -115,7 +115,7 @@ describe("createSnapshotSubscriptions", () => {
     tracker.apply(command("subscribe"), { sender: sender.sender });
 
     expect(tracker.subscribed(sender.sender)).toBe(true);
-    expect(primed).toEqual([sender.sender]);
+    expect(primed).toStrictEqual([sender.sender]);
   });
 
   it("accepts records from every document a snapshot could already reach", () => {
@@ -128,6 +128,7 @@ describe("createSnapshotSubscriptions", () => {
 
       expect(tracker.subscribed(sender.sender)).toBe(true);
     }
+
     expect(primed).toHaveLength(3);
   });
 
@@ -155,6 +156,7 @@ describe("createSnapshotSubscriptions", () => {
     expect(primed).toHaveLength(1);
 
     tracker.apply(command("unsubscribe"), { sender: sender.sender });
+
     expect(tracker.subscribed(sender.sender)).toBe(false);
   });
 
@@ -163,9 +165,11 @@ describe("createSnapshotSubscriptions", () => {
     const sender = createSender();
 
     tracker.apply(command("subscribe"), { sender: sender.sender });
+
     expect(tracker.subscribed(sender.sender)).toBe(true);
 
     sender.destroy();
+
     expect(tracker.subscribed(sender.sender)).toBe(false);
   });
 
@@ -177,11 +181,13 @@ describe("createSnapshotSubscriptions", () => {
 
     // A reload is a main-frame navigation: the fresh document re-subscribes.
     sender.emit("did-start-navigation", {}, DEBUG_PAGE, false, true);
+
     expect(tracker.subscribed(sender.sender)).toBe(false);
 
     tracker.apply(command("subscribe"), { sender: sender.sender });
     // In-place (SPA route) navigation keeps the document, so the record stays.
     sender.emit("did-start-navigation", {}, DEBUG_PAGE, true, true);
+
     expect(tracker.subscribed(sender.sender)).toBe(true);
   });
 
@@ -197,7 +203,7 @@ describe("createSnapshotSubscriptions", () => {
     });
 
     expect(tracker.subscribed(sender.sender)).toBe(false);
-    expect(primed).toEqual([]);
+    expect(primed).toStrictEqual([]);
   });
 
   it("refuses a subscription from a document no snapshot could reach", () => {
@@ -215,7 +221,7 @@ describe("createSnapshotSubscriptions", () => {
       tracker.apply(command("subscribe"), { sender: sender.sender });
 
       expect(tracker.subscribed(sender.sender)).toBe(false);
-      expect(primed).toEqual([]);
+      expect(primed).toStrictEqual([]);
     }
   });
 
@@ -228,7 +234,7 @@ describe("createSnapshotSubscriptions", () => {
     }
 
     expect(tracker.subscribed(sender.sender)).toBe(false);
-    expect(primed).toEqual([]);
+    expect(primed).toStrictEqual([]);
   });
 
   it("refuses a subscription from a sender that died mid-report", () => {
@@ -239,7 +245,7 @@ describe("createSnapshotSubscriptions", () => {
     tracker.apply(command("subscribe"), { sender: sender.sender });
 
     expect(tracker.subscribed(sender.sender)).toBe(false);
-    expect(primed).toEqual([]);
+    expect(primed).toStrictEqual([]);
   });
 
   it("does not stack stale watchers across record cycles", () => {
@@ -251,17 +257,20 @@ describe("createSnapshotSubscriptions", () => {
       tracker.apply(command("subscribe"), { sender: sender.sender });
       tracker.apply(command("unsubscribe"), { sender: sender.sender });
     }
+
     expect(sender.listenerCount("did-start-navigation")).toBe(0);
     expect(sender.listenerCount("destroyed")).toBe(0);
 
     // The same holds when a navigation drops the record instead.
     tracker.apply(command("subscribe"), { sender: sender.sender });
     sender.emit("did-start-navigation", {}, DEBUG_PAGE, false, true);
+
     expect(sender.listenerCount("did-start-navigation")).toBe(0);
     expect(sender.listenerCount("destroyed")).toBe(0);
 
     // A live record still carries exactly one watcher pair.
     tracker.apply(command("subscribe"), { sender: sender.sender });
+
     expect(sender.listenerCount("did-start-navigation")).toBe(1);
     expect(sender.listenerCount("destroyed")).toBe(1);
     expect(tracker.subscribed(sender.sender)).toBe(true);

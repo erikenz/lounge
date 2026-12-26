@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { clampLevel, roundLevel } from "./volume";
 
-describe("clampLevel", () => {
+describe(clampLevel, () => {
   it("keeps levels inside 0..1", () => {
     expect(clampLevel(0.25)).toBe(0.25);
     expect(clampLevel(1.4)).toBe(1);
@@ -15,7 +15,7 @@ describe("clampLevel", () => {
   });
 });
 
-describe("roundLevel", () => {
+describe(roundLevel, () => {
   it("rounds to the panel's two decimals", () => {
     expect(roundLevel(0.1234)).toBe(0.12);
     expect(roundLevel(0.6789)).toBe(0.68);

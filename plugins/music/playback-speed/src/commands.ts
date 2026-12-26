@@ -28,7 +28,8 @@ export const handlePanelCommand: PanelCommandHandler = (ctx, action, value) => {
 
   const { playback } = ctx;
   if (playback === undefined) {
-    return rejectPanelCommand(action, "this host has no playback seam");
+    rejectPanelCommand(action, "this host has no playback seam");
+    return;
   }
 
   const rate = toRate(action, value);

@@ -8,9 +8,9 @@ import { isSignInUrl, SIGN_IN_ORIGINS } from "./sign-in-origin";
  * its own — and the allowlist is pinned, because a silent addition would be a
  * silent loosening of the navigation boundary.
  */
-describe("isSignInUrl", () => {
+describe(isSignInUrl, () => {
   it("accepts the documented sign-in origins and nothing else", () => {
-    expect([...SIGN_IN_ORIGINS]).toEqual([
+    expect([...SIGN_IN_ORIGINS]).toStrictEqual([
       "https://accounts.google.com",
       "https://accounts.youtube.com",
       "https://consent.google.com",
@@ -35,6 +35,7 @@ describe("isSignInUrl", () => {
         "https://www.youtube.com/signin?action_handle_signin=true&next=https%3A%2F%2Fmusic.youtube.com%2F"
       )
     ).toBe(true);
+
     for (const url of [
       "https://www.youtube.com/",
       "https://www.youtube.com/watch?v=1",

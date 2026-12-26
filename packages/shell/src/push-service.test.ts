@@ -123,7 +123,7 @@ const createHarness = (
   };
 };
 
-describe("createPushService", () => {
+describe(createPushService, () => {
   it("pushes the current payload to the windows the rule selects", () => {
     const first = createWindow();
     const second = createWindow();
@@ -140,13 +140,13 @@ describe("createPushService", () => {
 
     service.push("state-snapshot");
 
-    expect(first.sent).toEqual([
+    expect(first.sent).toStrictEqual([
       [
         "state-snapshot",
         { currentTime: 1, duration: 10, paused: false, volume: 0.5 },
       ],
     ]);
-    expect(second.sent).toEqual([]);
+    expect(second.sent).toStrictEqual([]);
   });
 
   it("skips destroyed windows without sending to them", () => {
@@ -166,13 +166,13 @@ describe("createPushService", () => {
     gone.destroy();
     service.push("state-snapshot");
 
-    expect(live.sent).toEqual([
+    expect(live.sent).toStrictEqual([
       [
         "state-snapshot",
         { currentTime: 1, duration: 10, paused: false, volume: 0.5 },
       ],
     ]);
-    expect(gone.sent).toEqual([]);
+    expect(gone.sent).toStrictEqual([]);
   });
 
   it("never builds the payload when no window is selected", () => {
@@ -195,9 +195,9 @@ describe("createPushService", () => {
 
     service.push("state-snapshot");
 
-    expect(builds).toEqual([]);
-    expect(validations).toEqual([]);
-    expect(target.sent).toEqual([]);
+    expect(builds).toStrictEqual([]);
+    expect(validations).toStrictEqual([]);
+    expect(target.sent).toStrictEqual([]);
   });
 
   it("builds and validates one payload per broadcast, not one per window", () => {
@@ -226,15 +226,17 @@ describe("createPushService", () => {
     service.push("state-snapshot");
 
     // One build, one validation, three deliveries.
-    expect(builds).toEqual([1]);
-    expect(validations).toEqual(["state-snapshot"]);
+    expect(builds).toStrictEqual([1]);
+    expect(validations).toStrictEqual(["state-snapshot"]);
+
     const expected: [string, unknown] = [
       "state-snapshot",
       { currentTime: 1, duration: 10, paused: false, volume: 0.5 },
     ];
-    expect(first.sent).toEqual([expected]);
-    expect(second.sent).toEqual([expected]);
-    expect(third.sent).toEqual([expected]);
+
+    expect(first.sent).toStrictEqual([expected]);
+    expect(second.sent).toStrictEqual([expected]);
+    expect(third.sent).toStrictEqual([expected]);
   });
 
   it("pushes nothing while the payload has nothing to send yet", () => {
@@ -264,11 +266,13 @@ describe("createPushService", () => {
     });
 
     service.push("state-snapshot");
-    expect(target.sent).toEqual([]);
+
+    expect(target.sent).toStrictEqual([]);
 
     wanted.state = { currentTime: 1, duration: 10, paused: false, volume: 0.5 };
     service.push("state-snapshot");
-    expect(target.sent).toEqual([
+
+    expect(target.sent).toStrictEqual([
       [
         "state-snapshot",
         { currentTime: 1, duration: 10, paused: false, volume: 0.5 },
@@ -296,10 +300,12 @@ describe("createPushService", () => {
     });
 
     service.primeWindow(target.window, ["state-snapshot"]);
+
     expect(target.loadListeners).toHaveLength(1);
 
     target.loadListeners[0]?.();
-    expect(target.sent).toEqual([
+
+    expect(target.sent).toStrictEqual([
       [
         "state-snapshot",
         { currentTime: 1, duration: 10, paused: false, volume: 0.5 },
@@ -319,14 +325,16 @@ describe("createPushService", () => {
     });
 
     service.push("plugin-state");
-    expect(settings.sent).toEqual([]);
-    expect(other.sent).toEqual([]);
+
+    expect(settings.sent).toStrictEqual([]);
+    expect(other.sent).toStrictEqual([]);
 
     service.pushTo(settings.window, "plugin-state");
-    expect(settings.sent).toEqual([
+
+    expect(settings.sent).toStrictEqual([
       ["plugin-state", { hooked: true, lastEventAt: null }],
     ]);
-    expect(other.sent).toEqual([]);
+    expect(other.sent).toStrictEqual([]);
   });
 
   it("warns when a window refuses the payload", () => {
@@ -345,6 +353,6 @@ describe("createPushService", () => {
 
     harness.service.push("state-snapshot");
 
-    expect(harness.warns).toEqual(["state-snapshot"]);
+    expect(harness.warns).toStrictEqual(["state-snapshot"]);
   });
 });

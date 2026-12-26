@@ -36,7 +36,7 @@ const toThumbnails = (details: UntrustedRecord): Thumbnail[] => {
       continue;
     }
     const url = readString(entry, "url");
-    if (!url) {
+    if (url === null || url === "") {
       continue;
     }
     thumbnails.push({
@@ -56,7 +56,7 @@ const toPlayabilityStatus = (
     return null;
   }
   const value = readString(status, "status");
-  if (!value) {
+  if (value === null || value === "") {
     return null;
   }
   return { status: value, reason: readString(status, "reason") };
@@ -67,7 +67,7 @@ const toPlayerInfo = (details: unknown): PlayerInfo | null => {
     return null;
   }
   const videoId = readString(details, "videoId");
-  if (!videoId) {
+  if (videoId === null || videoId === "") {
     return null;
   }
   const title = readString(details, "title") ?? "";

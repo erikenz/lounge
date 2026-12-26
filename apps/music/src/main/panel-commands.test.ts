@@ -89,7 +89,7 @@ describe("panel command contract", () => {
     ];
 
     for (const definition of actionOwners) {
-      expect(typeof definition.handlePanelCommand).toBe("function");
+      expect(definition.handlePanelCommand).toBeTypeOf("function");
     }
   });
 
@@ -109,7 +109,8 @@ describe("panel command contract", () => {
       pluginId: definition.id,
     });
 
-    expect(calls).toEqual(["probe"]);
+    expect(calls).toStrictEqual(["probe"]);
+
     await cleanup();
   });
 });
@@ -125,6 +126,7 @@ describe("panel command dispatch", () => {
     });
 
     expect(stateStore.get().playback.volume).toBeCloseTo(0.3, 5);
+
     await cleanup();
   });
 
@@ -146,7 +148,8 @@ describe("panel command dispatch", () => {
       pluginId: pictureInPicture.id,
     });
 
-    expect(entered).toEqual(["pip"]);
+    expect(entered).toStrictEqual(["pip"]);
+
     await cleanup();
   });
 
@@ -160,19 +163,20 @@ describe("panel command dispatch", () => {
     });
 
     expect(ctx.get("step")).toBe(0.5);
+
     await cleanup();
   });
 
   it("refuses a config value the plugin's own schema rejects", async () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
 
-    expect(() =>
+    expect(() => {
       dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: { path: "step", value: 5 },
-      })
-    ).toThrow(/Invalid config/u);
+      });
+    }).toThrow(/Invalid config/u);
     expect(ctx.get("step")).toBeUndefined();
 
     await cleanup();
@@ -181,13 +185,13 @@ describe("panel command dispatch", () => {
   it("refuses a config value another plugin's schema rejects", async () => {
     const { cleanup, ctx } = await createHarness(channelDefaults);
 
-    expect(() =>
+    expect(() => {
       dispatchPanelCommand(targetsFor(channelDefaults, ctx), {
         action: SET_CONFIG_ACTION,
         pluginId: channelDefaults.id,
         value: { path: "defaults", value: { Quiet: 2 } },
-      })
-    ).toThrow(/Invalid config/u);
+      });
+    }).toThrow(/Invalid config/u);
 
     await cleanup();
   });
@@ -196,27 +200,27 @@ describe("panel command dispatch", () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
     const targets = targetsFor(preciseVolume, ctx);
 
-    expect(() =>
+    expect(() => {
       dispatchPanelCommand(targets, {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: 0.5,
-      })
-    ).toThrow(/needs \{ path, value \}/u);
-    expect(() =>
+      });
+    }).toThrow(/needs \{ path, value \}/u);
+    expect(() => {
       dispatchPanelCommand(targets, {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: { path: "step" },
-      })
-    ).toThrow(/needs \{ path, value \}/u);
-    expect(() =>
+      });
+    }).toThrow(/needs \{ path, value \}/u);
+    expect(() => {
       dispatchPanelCommand(targets, {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: { value: 1 },
-      })
-    ).toThrow(/needs \{ path, value \}/u);
+      });
+    }).toThrow(/needs \{ path, value \}/u);
 
     await cleanup();
   });
@@ -224,13 +228,13 @@ describe("panel command dispatch", () => {
   it("refuses a plugin that is not registered", async () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
 
-    expect(() =>
+    expect(() => {
       dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
         action: "set-volume",
         pluginId: "not-a-plugin",
         value: 0.5,
-      })
-    ).toThrow(/is not registered/u);
+      });
+    }).toThrow(/is not registered/u);
 
     await cleanup();
   });
@@ -238,13 +242,13 @@ describe("panel command dispatch", () => {
   it("refuses a plugin that is not enabled", async () => {
     const { cleanup, ctx, stateStore } = await createHarness(preciseVolume);
 
-    expect(() =>
+    expect(() => {
       dispatchPanelCommand(targetsFor(preciseVolume, ctx, { enabled: false }), {
         action: "set-volume",
         pluginId: preciseVolume.id,
         value: 0.5,
-      })
-    ).toThrow(/is not enabled/u);
+      });
+    }).toThrow(/is not enabled/u);
     expect(stateStore.get().playback.volume).toBe(1);
 
     await cleanup();
@@ -259,13 +263,13 @@ describe("panel command dispatch", () => {
     };
     const { cleanup, ctx } = await createHarness(definition);
 
-    expect(() =>
+    expect(() => {
       dispatchPanelCommand(targetsFor(definition, ctx), {
         action: "set-volume",
         pluginId: definition.id,
         value: 0.5,
-      })
-    ).toThrow(/accepts no panel action/u);
+      });
+    }).toThrow(/accepts no panel action/u);
 
     await cleanup();
   });
@@ -273,13 +277,13 @@ describe("panel command dispatch", () => {
   it("passes an unknown action to the plugin, which rejects it", async () => {
     const { cleanup, ctx, stateStore } = await createHarness(preciseVolume);
 
-    expect(() =>
+    expect(() => {
       dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
         action: "set-mood",
         pluginId: preciseVolume.id,
         value: 0.5,
-      })
-    ).toThrow(/unknown action/u);
+      });
+    }).toThrow(/unknown action/u);
     expect(stateStore.get().playback.volume).toBe(1);
 
     await cleanup();

@@ -38,7 +38,7 @@ const createPlaybackSeam = (): {
 describe("playback-speed definition", () => {
   it("publishes the contract id and defaults the rate to 1x", () => {
     expect(plugin.id).toBe("playback-speed");
-    expect(plugin.config?.schema?.safeParse({})).toEqual({
+    expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
       data: { autoOpenPanel: false, defaultRate: DEFAULT_RATE },
       success: true,
     });
@@ -54,7 +54,7 @@ describe("playback-speed definition", () => {
   });
 
   it("describes the default rate and the auto-open switch to the settings UI", () => {
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
           key: "defaultRate",
@@ -84,7 +84,7 @@ describe("playback-speed component", () => {
     ctx.set("defaultRate", 1.5);
     plugin.component?.(ctx);
 
-    expect(playback.rates()).toEqual([1.5]);
+    expect(playback.rates()).toStrictEqual([1.5]);
     expect(ctx.get("rate")).toBe(1.5);
 
     await cleanup();
@@ -98,11 +98,12 @@ describe("playback-speed component", () => {
 
     plugin.component?.(ctx);
     handlePanelCommand(ctx, SET_SPEED_ACTION, 1.25);
-    expect(playback.rates()).toEqual([DEFAULT_RATE, 1.25]);
+
+    expect(playback.rates()).toStrictEqual([DEFAULT_RATE, 1.25]);
 
     stateStore.update({ track: track("one") });
 
-    expect(playback.rates()).toEqual([DEFAULT_RATE, 1.25, DEFAULT_RATE]);
+    expect(playback.rates()).toStrictEqual([DEFAULT_RATE, 1.25, DEFAULT_RATE]);
 
     await cleanup();
   });
@@ -119,7 +120,7 @@ describe("playback-speed component", () => {
     stateStore.update({ track: track("two") });
 
     // Enable sends once; every start at the same rate is already in place.
-    expect(playback.rates()).toEqual([1.5]);
+    expect(playback.rates()).toStrictEqual([1.5]);
 
     await cleanup();
   });
@@ -130,6 +131,7 @@ describe("playback-speed component", () => {
     expect(plugin.component?.(ctx)).toBeUndefined();
 
     stateStore.update({ track: track("one") });
+
     expect(ctx.get("rate")).toBeUndefined();
 
     await cleanup();
@@ -147,7 +149,8 @@ describe("playback-speed component", () => {
     }
 
     stateStore.update({ track: track("one") });
-    expect(playback.rates()).toEqual([DEFAULT_RATE]);
+
+    expect(playback.rates()).toStrictEqual([DEFAULT_RATE]);
 
     await cleanup();
   });
@@ -162,7 +165,7 @@ describe("playback-speed panel commands", () => {
 
     handlePanelCommand(ctx, SET_SPEED_ACTION, 2);
 
-    expect(playback.rates()).toEqual([2]);
+    expect(playback.rates()).toStrictEqual([2]);
     expect(ctx.get("rate")).toBe(2);
 
     await cleanup();
@@ -174,10 +177,10 @@ describe("playback-speed panel commands", () => {
       playback: playback.seam,
     });
 
-    expect(() => handlePanelCommand(ctx, "set-pitch", 1)).toThrow(
-      /unknown action/u
-    );
-    expect(playback.rates()).toEqual([]);
+    expect(() => {
+      handlePanelCommand(ctx, "set-pitch", 1);
+    }).toThrow(/unknown action/u);
+    expect(playback.rates()).toStrictEqual([]);
 
     await cleanup();
   });
@@ -189,11 +192,12 @@ describe("playback-speed panel commands", () => {
     });
 
     for (const value of [0.2, 4.1, 0, Number.NaN, "1.5", null, undefined]) {
-      expect(() => handlePanelCommand(ctx, SET_SPEED_ACTION, value)).toThrow(
-        /0\.25\.\.4 playback rate/u
-      );
+      expect(() => {
+        handlePanelCommand(ctx, SET_SPEED_ACTION, value);
+      }).toThrow(/0\.25\.\.4 playback rate/u);
     }
-    expect(playback.rates()).toEqual([]);
+
+    expect(playback.rates()).toStrictEqual([]);
 
     await cleanup();
   });
@@ -201,9 +205,9 @@ describe("playback-speed panel commands", () => {
   it("rejects the command when the host has no playback seam", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
 
-    expect(() => handlePanelCommand(ctx, SET_SPEED_ACTION, 2)).toThrow(
-      /no playback seam/u
-    );
+    expect(() => {
+      handlePanelCommand(ctx, SET_SPEED_ACTION, 2);
+    }).toThrow(/no playback seam/u);
 
     await cleanup();
   });
@@ -235,6 +239,7 @@ describe("playback-speed panel", () => {
     for (const rate of [0.75, 1, 1.25, 1.5, 2]) {
       expect(html).toContain(`data-rate="${rate}"`);
     }
+
     expect(html).toContain("Each track starts at 1.25×.");
 
     await cleanup();
@@ -247,6 +252,7 @@ describe("playback-speed panel", () => {
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
+
     expect(html).toContain("disabled");
     expect(html).toContain("no playback seam");
 
@@ -259,6 +265,7 @@ describe("playback-speed panel", () => {
     });
 
     plugin.openPanel?.(ctx);
+
     expect(overlays).toHaveLength(1);
 
     // A second request is the panel that is already on screen, not an error.

@@ -30,7 +30,11 @@ const requestWillBeSent = (
   postData?: string
 ) => ({
   requestId,
-  request: { url, method: postData ? "POST" : "GET", postData },
+  request: {
+    url,
+    method: postData !== undefined && postData !== "" ? "POST" : "GET",
+    postData,
+  },
 });
 
 /** A valid JSON string body of exactly `size` characters. */
@@ -43,9 +47,12 @@ describe("network interceptor", () => {
     interceptor.start();
 
     const [attach] = fake.sentCommands();
+
     expect(attach?.method).toBe("Debugger.attach");
-    expect(attach?.params).toEqual({ protocolVersion: CDP_PROTOCOL_VERSION });
-    expect(fake.sentCommands()[1]).toEqual({
+    expect(attach?.params).toStrictEqual({
+      protocolVersion: CDP_PROTOCOL_VERSION,
+    });
+    expect(fake.sentCommands()[1]).toStrictEqual({
       method: "Network.enable",
       params: {
         maxPostDataSize: MAX_POST_DATA_SIZE,
@@ -95,7 +102,9 @@ describe("network interceptor", () => {
       url: HEARTBEAT_URL,
       requestJson: { videoId: "abc", sequenceNumber: 3 },
     });
+
     fake.emitMessage("Network.loadingFinished", { requestId: "hb-1" });
+
     expect(onResponse).not.toHaveBeenCalled();
     expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
   });
@@ -118,13 +127,14 @@ describe("network interceptor", () => {
       requestId: "req-1",
       response: { url: PLAYER_URL },
     });
+
     expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
     expect(onResponse).not.toHaveBeenCalled();
 
     fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
 
-    expect(onResponse).toHaveBeenCalledTimes(1);
-    expect(onResponse.mock.calls[0]?.[0]).toEqual({
+    expect(onResponse).toHaveBeenCalledOnce();
+    expect(onResponse.mock.calls[0]?.[0]).toStrictEqual({
       endpoint: "player",
       requestId: "req-1",
       url: PLAYER_URL,
@@ -147,7 +157,7 @@ describe("network interceptor", () => {
     );
     fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
 
-    expect(onResponse).toHaveBeenCalledTimes(1);
+    expect(onResponse).toHaveBeenCalledOnce();
     expect(onResponse.mock.calls[0]?.[0]?.responseJson).toBeUndefined();
   });
 
@@ -166,7 +176,7 @@ describe("network interceptor", () => {
     );
     fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
 
-    expect(onResponse).toHaveBeenCalledTimes(1);
+    expect(onResponse).toHaveBeenCalledOnce();
     expect(onResponse.mock.calls[0]?.[0]?.responseJson).toBeUndefined();
     expect(warnSpy).toHaveBeenCalledWith(
       "[core] refusing oversized response body",
@@ -202,8 +212,8 @@ describe("network interceptor", () => {
   it("counts unmatched InnerTube traffic as coverage without parsing it", () => {
     const fake = createFakeWebContents();
     const interceptor = createNetworkInterceptor(fake.webContents);
-    const onRequest = vi.fn();
-    const onResponse = vi.fn();
+    const onRequest = vi.fn<(...args: unknown[]) => unknown>();
+    const onResponse = vi.fn<(...args: unknown[]) => unknown>();
     interceptor.onRequest(onRequest);
     interceptor.onResponse(onResponse);
     interceptor.start();
@@ -218,19 +228,23 @@ describe("network interceptor", () => {
     );
     fake.emitMessage("Network.loadingFinished", { requestId: "like-1" });
 
-    expect(onRequest).toHaveBeenCalledTimes(1);
+    expect(onRequest).toHaveBeenCalledOnce();
     expect(onResponse).not.toHaveBeenCalled();
+
     const coverage = interceptor.getCoverage();
+
     expect(coverage.counts.player).toBe(1);
     expect(coverage.counts.other).toBe(1);
     expect(coverage.unmatchedYouTubeiRequests).toBe(1);
-    expect(coverage.unmatchedYouTubeiPaths).toEqual(["/youtubei/v1/like/like"]);
+    expect(coverage.unmatchedYouTubeiPaths).toStrictEqual([
+      "/youtubei/v1/like/like",
+    ]);
   });
 
   it("ignores traffic that is not InnerTube", () => {
     const fake = createFakeWebContents();
     const interceptor = createNetworkInterceptor(fake.webContents);
-    const onRequest = vi.fn();
+    const onRequest = vi.fn<(...args: unknown[]) => unknown>();
     interceptor.onRequest(onRequest);
     interceptor.start();
 
@@ -257,7 +271,9 @@ describe("network interceptor", () => {
 
     expect(onRequest).not.toHaveBeenCalled();
     expect(fake.sentMethods()).not.toContain("Network.getResponseBody");
+
     const coverage = interceptor.getCoverage();
+
     expect(coverage.counts.other).toBe(0);
     expect(coverage.unmatchedYouTubeiRequests).toBe(0);
   });
@@ -265,7 +281,7 @@ describe("network interceptor", () => {
   it("tolerates a failed request without leaking pending state", () => {
     const fake = createFakeWebContents();
     const interceptor = createNetworkInterceptor(fake.webContents);
-    const onResponse = vi.fn();
+    const onResponse = vi.fn<(...args: unknown[]) => unknown>();
     interceptor.onResponse(onResponse);
     interceptor.start();
 
@@ -285,17 +301,21 @@ describe("network interceptor", () => {
     interceptor.start();
 
     fake.emitDetach("target navigated");
+
     expect(interceptor.isAttached()).toBe(false);
 
     interceptor.start();
 
     expect(fake.attachCalls()).toBe(2);
+
     const enables = fake
       .sentCommands()
       .filter((command) => command.method === "Network.enable");
+
     expect(enables).toHaveLength(2);
+
     for (const enable of enables) {
-      expect(enable.params).toEqual({
+      expect(enable.params).toStrictEqual({
         maxPostDataSize: MAX_POST_DATA_SIZE,
         maxTotalBufferSize: MAX_TOTAL_BUFFER_SIZE,
         maxResourceBufferSize: MAX_RESOURCE_BUFFER_SIZE,
@@ -339,7 +359,10 @@ describe("network interceptor", () => {
 
     expect(fake.detachCalls()).toBe(1);
     expect(interceptor.isAttached()).toBe(false);
-    expect(fake.sentMethods()).toEqual(["Debugger.attach", "Network.enable"]);
+    expect(fake.sentMethods()).toStrictEqual([
+      "Debugger.attach",
+      "Network.enable",
+    ]);
   });
 
   it("keeps other listeners on the shared debugger after stop", () => {
@@ -355,14 +378,14 @@ describe("network interceptor", () => {
     fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
     fake.emitDetach("target closed");
 
-    expect(otherMessage).toHaveBeenCalledTimes(1);
-    expect(otherDetach).toHaveBeenCalledTimes(1);
+    expect(otherMessage).toHaveBeenCalledOnce();
+    expect(otherDetach).toHaveBeenCalledOnce();
   });
 
   it("unsubscribes handlers", () => {
     const fake = createFakeWebContents();
     const interceptor = createNetworkInterceptor(fake.webContents);
-    const onRequest = vi.fn();
+    const onRequest = vi.fn<(...args: unknown[]) => unknown>();
     const unsubscribe = interceptor.onRequest(onRequest);
     interceptor.start();
     unsubscribe();
@@ -378,7 +401,7 @@ describe("network interceptor", () => {
   it("isolates a throwing request handler: the rest run and the message is not dropped", () => {
     const fake = createFakeWebContents();
     const interceptor = createNetworkInterceptor(fake.webContents);
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const seen: string[] = [];
     const bomb = new Error("handler bomb");
     interceptor.onRequest(() => {
@@ -396,7 +419,7 @@ describe("network interceptor", () => {
       )
     );
 
-    expect(seen).toEqual(["heartbeat"]);
+    expect(seen).toStrictEqual(["heartbeat"]);
     expect(errorSpy).toHaveBeenCalledWith("[core] network handler failed", {
       channel: "request",
       endpoint: "heartbeat",
@@ -409,7 +432,7 @@ describe("network interceptor", () => {
   it("isolates a throwing response handler: the rest still see the response", () => {
     const fake = createFakeWebContents();
     const interceptor = createNetworkInterceptor(fake.webContents);
-    vi.spyOn(console, "error").mockImplementation(() => null);
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const onResponse = vi.fn<(event: NetworkResponseEvent) => void>();
     interceptor.onResponse(() => {
       throw new Error("handler bomb");
@@ -424,7 +447,7 @@ describe("network interceptor", () => {
     );
     fake.emitMessage("Network.loadingFinished", { requestId: "req-1" });
 
-    expect(onResponse).toHaveBeenCalledTimes(1);
+    expect(onResponse).toHaveBeenCalledOnce();
     expect(onResponse.mock.calls[0]?.[0].endpoint).toBe("player");
   });
 });
