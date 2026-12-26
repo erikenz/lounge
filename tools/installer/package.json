@@ -1,0 +1,16 @@
+{
+  "name": "@lounge/installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Integration tests for the Linux install.sh script",
+  "type": "module",
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "echo '@lounge/installer has no build output.'"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:"
+  }
+}

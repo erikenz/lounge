@@ -60,6 +60,36 @@ Packaged Lounge Music builds are published for Linux, macOS and Windows. Sign
 in to YouTube Music or YouTube through each app's own window; cookies stay in
 the app's profile.
 
+### Linux install script
+
+On Linux, `install.sh` downloads a release artifact for either app, verifies
+its SHA-256 against the release's `SHA256SUMS`, and installs it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/erikenz/lounge/main/install.sh -o install.sh
+sh install.sh music          # AppImage to ~/.local/bin/lounge-music
+sh install.sh watch --system # .deb via apt-get, or .pacman via pacman
+```
+
+The script is POSIX `sh`, so it can also be piped directly
+(`curl -fsSL <url> | sh -s -- music`); downloading it first lets you read what
+runs. For a reviewed release, use that tag's URL instead of `main`
+(`https://raw.githubusercontent.com/erikenz/lounge/v1.2.3/install.sh`).
+
+- **AppImage (default)** installs to `~/.local/bin` (or `--dir <path>`), writes
+  a launcher entry under `~/.local/share/applications`, and adds the icon when
+  it can be downloaded. It needs no root.
+- **`--system`** installs the distribution package instead: `.deb` through
+  `apt-get` on Debian/Ubuntu or `.pacman` through `pacman` on Arch. Use
+  `--format appimage|deb|pacman` to force a format.
+- `--version 1.2.3` installs that release instead of the latest, `--dry-run`
+  prints the download and install plan without fetching artifacts, and `-y`
+  skips the confirmation prompt (required when no terminal is available).
+
+The script always checks the artifact against `SHA256SUMS`. It does not verify
+the detached GPG signature over `SHA256SUMS`; use the manual verification steps
+below when you need that guarantee.
+
 ### Prebuilt packages
 
 **Lounge Music** and **Lounge Watch** packages are published on the
