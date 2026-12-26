@@ -9,6 +9,8 @@ import type {
   MainBridge,
   PluginCommand,
   SettingsCommand,
+  UpdateCommand,
+  UpdateToastCommand,
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
@@ -30,9 +32,15 @@ import {
 } from "@lounge/shell/smoke";
 import type { SmokeRun } from "@lounge/shell/smoke";
 import { toStateSnapshot } from "@lounge/shell/state-snapshot";
+import { createUpdateController } from "@lounge/shell/updater";
+import type { UpdateController } from "@lounge/shell/updater";
 import { createVideoEventBus } from "@lounge/shell/video-event-bus";
 import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
-import { createConfigStore, DEFAULT_MENU_AUTO_HIDE } from "@lounge/store";
+import {
+  createConfigStore,
+  DEFAULT_CHECK_ON_START,
+  DEFAULT_MENU_AUTO_HIDE,
+} from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
 import {
   app,
@@ -128,6 +136,7 @@ const FORCE_EXIT_TIMEOUT_MS = 4000;
 const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
 const DEBUG_MENU_ENV = "LOUNGE_DEBUG_MENU";
 const SETTINGS_ENV = "LOUNGE_SETTINGS";
+const FAKE_UPDATE_ENV = "LOUNGE_FAKE_UPDATE";
 const SMOKE_ENV = "LOUNGE_SMOKE";
 const REMOTE_DEBUGGING_PORT_ENV = "LOUNGE_REMOTE_DEBUGGING_PORT";
 const REMOTE_DEBUGGING_ENV = "LOUNGE_REMOTE_DEBUGGING";
@@ -181,6 +190,8 @@ const DEBUG_OVERLAY_PATH = path.join(RENDERER_ROOT, "debug/index.html");
 let activeCore: IntegrationCore | undefined;
 let activeBridge: MainBridge<WatchChannels> | undefined;
 let configStore: ConfigStore | undefined;
+/** The update controller; created once the config store exists. */
+let updates: UpdateController | undefined;
 let pluginRuntime: ReturnType<typeof createWatchPluginRuntime> | undefined;
 /** The exported MPRIS player; undefined when the session bus is unavailable. */
 let mprisService: MprisService | undefined;
@@ -234,6 +245,12 @@ pushService.register("plugin-state", {
 pushService.register("settings-dialog", {
   payload: () => ({ action: "open" as const }),
   select: (windows) => windows.filter((window) => isWatchWindowTarget(window)),
+});
+
+pushService.register("update-state", {
+  payload: () => updates?.state(),
+  primeOnLoad: true,
+  select: (windows) => selectSnapshotTargets(windows, RENDERER_ROOT),
 });
 
 pushService.register("app-state", {
@@ -355,7 +372,12 @@ const createMainWindow = (
     // subscriptions.
     resetPageUi(window.webContents);
     settingsPageInjections.delete(window.webContents);
-    void injectSettingsPageInto(window);
+    void injectSettingsPageInto(window).then(() => {
+      for (const channel of ["app-state", "update-state"] as const) {
+        pushService.push(channel);
+      }
+      return true;
+    });
   });
 
   window.webContents.on("context-menu", (_event, params) => {
@@ -428,17 +450,31 @@ const showAboutDialog = async (): Promise<void> => {
 };
 
 const refreshAppMenu = (): void => {
+  const updateState = updates?.state();
+  let updateVersion: string | undefined;
+  if (
+    updateState !== undefined &&
+    updateState.release !== null &&
+    (updateState.status === "available" || updateState.status === "error")
+  ) {
+    updateVersion = updateState.release.version;
+  }
+
   const menu = Menu.buildFromTemplate(
     buildAppMenuTemplate({
       about: aboutInfo(),
       backToWatch: steerBackToYouTube,
       debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
+      installUpdate: () => {
+        updates?.downloadAndInstall();
+      },
       openSettings: () => {
         openSettingsDialog();
       },
       showAbout: () => {
         void showAboutDialog();
       },
+      updateVersion,
     })
   );
   Menu.setApplicationMenu(menu);
@@ -473,6 +509,7 @@ const pushSettingsDialogState = (): void => {
   for (const channel of [
     "app-state",
     "plugin-state",
+    "update-state",
     "settings-dialog",
   ] as const) {
     pushService.push(channel);
@@ -635,6 +672,88 @@ const handleAppCommand = (payload: WatchAppCommand): void => {
   }
 };
 
+const onUpdateStateChange = (): void => {
+  refreshAppMenu();
+  pushService.push("update-state");
+};
+
+const createUpdates = (store: ConfigStore): UpdateController => {
+  const fakeUpdateVersion = process.env[FAKE_UPDATE_ENV];
+  return createUpdateController({
+    currentVersion: app.getVersion(),
+    fakeUpdateVersion:
+      fakeUpdateVersion === undefined || fakeUpdateVersion === ""
+        ? undefined
+        : fakeUpdateVersion,
+    isCheckOnStart: () =>
+      store.get("updates.checkOnStart") ?? DEFAULT_CHECK_ON_START,
+    logTag: "lounge-watch",
+    onChange: onUpdateStateChange,
+    openExternal: async (url) => {
+      await shell.openExternal(url);
+    },
+    persistCheckOnStart: (enabled) => {
+      try {
+        store.set("updates.checkOnStart", enabled);
+      } catch (error: unknown) {
+        console.warn(
+          "[lounge-watch] could not persist the update setting",
+          error
+        );
+      }
+    },
+    repositoryUrl: REPOSITORY_URL,
+  });
+};
+
+const handleUpdateCommand = (payload: UpdateCommand): void => {
+  const controller = updates;
+  if (controller === undefined) {
+    throw new Error("the update controller is not running");
+  }
+  switch (payload.action) {
+    case "check": {
+      controller.check();
+      return;
+    }
+    case "install": {
+      controller.downloadAndInstall();
+      return;
+    }
+    case "open-releases": {
+      controller.openReleases();
+      return;
+    }
+    case "set-check-on-start": {
+      controller.setCheckOnStart(payload.value);
+      return;
+    }
+    default: {
+      payload satisfies never;
+    }
+  }
+};
+
+const handleUpdateToastCommand = (payload: UpdateToastCommand): void => {
+  const controller = updates;
+  if (controller === undefined) {
+    throw new Error("the update controller is not running");
+  }
+  switch (payload.action) {
+    case "install": {
+      controller.downloadAndInstall();
+      break;
+    }
+    case "changelog": {
+      controller.openChangelog();
+      break;
+    }
+    default: {
+      payload satisfies never;
+    }
+  }
+};
+
 const bootstrap = async (): Promise<void> => {
   try {
     await app.whenReady();
@@ -675,6 +794,8 @@ const bootstrap = async (): Promise<void> => {
       beginSmokeRun(mainWindow);
     }
 
+    updates = createUpdates(store);
+
     const bridge = createMainBridge(
       withSenderPolicy(ipcMain, { rendererRoot: RENDERER_ROOT }),
       watchChannels,
@@ -712,6 +833,8 @@ const bootstrap = async (): Promise<void> => {
           pushService.push("plugin-state");
         },
         "app-command": handleAppCommand,
+        "update-command": handleUpdateCommand,
+        "update-toast-command": handleUpdateToastCommand,
         "plugin-page-request": (payload: PluginPageRequest) => {
           const runtime = pluginRuntime;
           if (runtime === undefined) {
@@ -732,7 +855,11 @@ const bootstrap = async (): Promise<void> => {
 
     const core = attachCoreToWindow(mainWindow);
     attachSettingsShortcut(mainWindow);
-    pushService.primeWindow(mainWindow, ["app-state", "plugin-state"]);
+    pushService.primeWindow(mainWindow, [
+      "app-state",
+      "plugin-state",
+      "update-state",
+    ]);
     app.on("browser-window-created", (_event, window) => {
       pushService.primeWindow(window);
     });
@@ -827,6 +954,7 @@ const bootstrap = async (): Promise<void> => {
     pluginRuntime = runtime;
     await enablePersistedPlugins(runtime, store, startFailures);
     refreshAppMenu();
+    updates.start();
 
     mprisService = await startMpris({
       hasTransportTarget: () =>

@@ -138,17 +138,17 @@ describe("the Lounge menu", () => {
     expect(showAbout).toHaveBeenCalledOnce();
   });
 
-  it("offers no restart while no update is downloaded", () => {
+  it("offers no install while no update is available", () => {
     expect(
-      loungeItems().some((item) => item.label?.startsWith("Restart") === true)
+      loungeItems().some((item) => item.label?.startsWith("Download") === true)
     ).toBe(false);
   });
 
-  it("offers the restart, naming the version, once one is downloaded", () => {
+  it("offers the install, naming the version, once one is available", () => {
     const installUpdate = vi.fn<(...args: unknown[]) => unknown>();
     const entry = itemWithLabel(
       loungeItems({ installUpdate, updateVersion: "0.6.0" }),
-      "Restart to update to 0.6.0"
+      "Download and install update 0.6.0"
     );
 
     entry?.click?.();

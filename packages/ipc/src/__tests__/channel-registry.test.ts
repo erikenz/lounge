@@ -161,51 +161,74 @@ describe("settings dialog commands", () => {
 });
 
 describe("update schemas", () => {
-  const ready = {
+  const release = {
     changelogUrl: "https://github.com/erikenz/lounge/releases/tag/v0.6.0",
     version: "0.6.0",
   };
+  const state = {
+    canUpdate: true,
+    checkOnStart: true,
+    currentVersion: "0.5.0",
+    error: null,
+    progressPercent: null,
+    release: null,
+    releasesUrl: "https://github.com/erikenz/lounge/releases",
+    status: "idle" as const,
+  };
 
-  it("accepts an idle and a ready state", () => {
+  it("accepts an idle and a found-update state", () => {
+    expect(updateStateSchema.safeParse(state).success).toBe(true);
     expect(
-      updateStateSchema.safeParse({ checkOnStart: true, ready: null }).success
-    ).toBe(true);
-    expect(
-      updateStateSchema.safeParse({ checkOnStart: false, ready }).success
+      updateStateSchema.safeParse({
+        ...state,
+        checkOnStart: false,
+        progressPercent: 42,
+        release,
+        status: "downloading",
+      }).success
     ).toBe(true);
   });
 
-  it("refuses a ready state whose changelog is not a URL", () => {
+  it("refuses malformed release, progress and status fields", () => {
     expect(
       updateStateSchema.safeParse({
-        checkOnStart: true,
-        ready: { ...ready, changelogUrl: "not a url" },
+        ...state,
+        release: { ...release, changelogUrl: "not a url" },
       }).success
     ).toBe(false);
     expect(
       updateStateSchema.safeParse({
-        checkOnStart: true,
-        ready: { ...ready, version: "" },
+        ...state,
+        release: { ...release, version: "" },
       }).success
+    ).toBe(false);
+    expect(
+      updateStateSchema.safeParse({ ...state, progressPercent: 101 }).success
+    ).toBe(false);
+    expect(
+      updateStateSchema.safeParse({ ...state, status: "installing-now" })
+        .success
     ).toBe(false);
   });
 
-  it("keeps the settings toggle off every other channel", () => {
-    expect(
-      updateCommandSchema.safeParse({
-        action: "set-check-on-start",
-        value: false,
-      }).success
-    ).toBe(true);
+  it("accepts the settings actions and nothing else", () => {
+    for (const command of [
+      { action: "set-check-on-start", value: false },
+      { action: "check" },
+      { action: "install" },
+      { action: "open-releases" },
+    ]) {
+      expect(updateCommandSchema.safeParse(command).success).toBe(true);
+    }
 
-    // The page-owned actions are not accepted here: only the settings dialog may
-    // persist the toggle, and only the toast may install or open a link.
+    // The page-owned toast actions and malformed payloads stay off this channel.
     for (const command of [
       { action: "set-check-on-start" },
       { action: "set-check-on-start", value: "no" },
-      { action: "install" },
       { action: "changelog" },
       { action: "dismiss" },
+      { action: "check", value: true },
+      { action: "open-releases", url: "https://example.com" },
     ]) {
       expect(updateCommandSchema.safeParse(command).success).toBe(false);
     }

@@ -1,32 +1,4 @@
-name: Release (signed Linux artifacts)
-
-# Triggered by pushing a version tag (v*). The full turbo gate runs before
-# packaging, so a tag can only produce a release if lint, typecheck, test and
-# build are green.
-#
-# Artifacts are SIGNED with the Lounge Releases GPG key when the repository
-# secret `GPG_PRIVATE_KEY` is set: every artifact, the `latest-linux*.yml`
-# update feed electron-updater reads, and `SHA256SUMS` get a detached
-# `<file>.sig` (so the checksums file is `SHA256SUMS.sig`, the file the README's
-# verification instructions name). With the secret unset the signing steps are
-# skipped with a warning and the release is published unsigned — a tag must
-# never fail merely because the key is not configured yet.
-#
-# The update feed additionally gets an in-app signature when the repository
-# secret `ED25519_PRIVATE_KEY` is set: a raw Ed25519 sidecar
-# (`latest-linux.yml.ed25519`, produced with `openssl pkeyutl -sign -rawin`)
-# that the app verifies against the public key pinned in `updater.ts` — a
-# different key and format from the GPG signatures above, which the app never
-# checks. With that secret unset the sidecar is skipped with a warning, and the
-# app keeps the pre-pin behavior (checksum only, one explicit log line).
-#
-# The key must be passphrase-free: CI has no way to answer a pinentry prompt.
-# Publish the matching public key (fingerprint
-# D5FA7D7A654F6BB819EE554AD8EE78F3C390FB68) in the repository so users can
-# import it without trusting a keyserver.
-#
-# Actions are pinned to commit SHAs (with the release they belong to in the
-# trailing comment) so a moved tag cannot change what a release runs.
+name: Release (signed Linux, macOS and Windows artifacts)
 
 on:
   push:
@@ -42,16 +14,14 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Gate, package, sign, publish
+  gate:
+    name: Gate (lint, typecheck, test, build)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The default token stays on disk after checkout; the release job has
-          # contents: write, so drop it as soon as the tree is in place.
           persist-credentials: false
 
       # pnpm/action-setup v6.1.1
@@ -65,57 +35,193 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
-          # setup-node v7 caches packages by default; a poisoned cache entry
-          # could taint the build that becomes the published release. The job
-          # is gated on a tag, so a cold pnpm store is an acceptable cost.
           package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Full gate before packaging: a release must never ship an artifact built
-      # from code that fails lint, typecheck, test or build.
       - name: Lint, typecheck, test, build
         run: pnpm turbo lint typecheck test build
 
-      # The pacman target shells out to bsdtar (fpm), which the ubuntu runner
-      # does not ship.
+  package:
+    name: Package (${{ matrix.platform }})
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            artifact: lounge-linux
+          - os: macos-latest
+            platform: mac
+            artifact: lounge-mac
+          - os: windows-latest
+            platform: win
+            artifact: lounge-win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pnpm/action-setup v6.1.1
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 12.30.1
+
+      # actions/setup-node v7.2.0
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Install bsdtar
+        if: runner.os == 'Linux'
         run: >-
           sudo apt-get update -qq
           && sudo apt-get install -y -qq libarchive-tools
 
-      # electron-builder --linux: AppImage, deb and pacman targets land in
-      # apps/music/release/. `--publish never` keeps the upload to the release
-      # step below: on a CI tag electron-builder would otherwise publish
-      # implicitly and race it.
-      - name: Package Linux artifacts
-        run: pnpm -F lounge-music dist
+      - name: Prepare update manifest signing key
+        shell: bash
+        env:
+          ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY }}
+        run: |
+          if [ -z "${ED25519_PRIVATE_KEY}" ]; then
+            echo "::warning::ED25519_PRIVATE_KEY unset — manifests unsigned."
+            exit 0
+          fi
+          encoded="$(
+            printf '%s\n' "${ED25519_PRIVATE_KEY}" | base64 | tr -d '\n\r'
+          )"
+          echo "ELECTRON_BUILDER_UPDATE_SIGN_KEY=${encoded}" >> "${GITHUB_ENV}"
+
+      - name: Package (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          pnpm -F lounge-music dist:linux
+          pnpm -F lounge-watch dist:linux
+
+      - name: Package (macOS)
+        if: matrix.platform == 'mac'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }} # yamllint disable-line rule:line-length
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "${CSC_LINK:-}" ]; then unset CSC_LINK; fi
+          if [ -z "${CSC_KEY_PASSWORD:-}" ]; then unset CSC_KEY_PASSWORD; fi
+          pnpm -F lounge-music dist:mac
+          pnpm -F lounge-watch dist:mac
+
+      - name: Package (Windows)
+        if: matrix.platform == 'win'
+        shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:WIN_CSC_LINK)) {
+            Remove-Item Env:WIN_CSC_LINK -ErrorAction SilentlyContinue
+          }
+          if ([string]::IsNullOrEmpty($env:WIN_CSC_KEY_PASSWORD)) {
+            Remove-Item Env:WIN_CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
+          }
+          pnpm -F lounge-music dist:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm -F lounge-watch dist:win
 
       - name: List packaged artifacts
-        run: ls -la apps/music/release
+        shell: bash
+        run: ls -la apps/music/release apps/watch/release
 
-      # The update feed is the one artifact the strict file guard below assumes;
-      # assert it exists HERE, before signing, with a readable message, so a
-      # packaging miss fails early instead of as a glob error after signing.
-      - name: Check update feed exists
+      - name: Upload packaged artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # yamllint disable-line rule:line-length
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 5
+          path: |
+            apps/music/release/*.AppImage
+            apps/music/release/*.deb
+            apps/music/release/*.pacman
+            apps/music/release/*.dmg
+            apps/music/release/*.zip
+            apps/music/release/*.exe
+            apps/music/release/*.blockmap
+            apps/music/release/latest*.yml
+            apps/watch/release/*.AppImage
+            apps/watch/release/*.deb
+            apps/watch/release/*.pacman
+            apps/watch/release/*.dmg
+            apps/watch/release/*.zip
+            apps/watch/release/*.exe
+            apps/watch/release/*.blockmap
+            apps/watch/release/watch*.yml
+
+  publish:
+    name: Sign, checksum and publish
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download packaged artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # yamllint disable-line rule:line-length
+        with:
+          pattern: lounge-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Check update feeds exist
+        shell: bash
         run: |
-          ls apps/music/release/latest-linux*.yml > /dev/null || {
-            echo "::error::no latest-linux*.yml update feed was packaged"
-            exit 1
-          }
+          for pattern in \
+            'latest-linux*.yml' 'latest-mac*.yml' 'latest.yml' \
+            'watch-linux*.yml' 'watch-mac*.yml' 'watch.yml'; do
+            if ! compgen -G "artifacts/${pattern}" > /dev/null; then
+              echo "::error::no ${pattern} update feed was packaged"
+              exit 1
+            fi
+          done
+
+      - name: Check update feeds are signed
+        shell: bash
+        env:
+          ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY }}
+        run: |
+          if [ -z "${ED25519_PRIVATE_KEY}" ]; then
+            echo "::warning::ED25519_PRIVATE_KEY unset — unsigned feeds."
+            exit 0
+          fi
+          for feed in artifacts/latest*.yml artifacts/watch*.yml; do
+            if ! grep -q '^signatures:' "${feed}"; then
+              echo "::error::${feed} is missing its Ed25519 signatures"
+              exit 1
+            fi
+          done
 
       - name: Checksums
+        shell: bash
         run: |
-          cd apps/music/release
+          cd artifacts
           find . -maxdepth 1 -type f \
-            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.pacman' \) \
+            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.pacman' \
+               -o -name '*.dmg' -o -name '*.zip' -o -name '*.exe' \) \
             -print0 | xargs -0 -r sha256sum > SHA256SUMS
 
-      # Importing the key is what decides whether this release is signed: the
-      # artifact sign step reads `steps.gpg.outputs.signed`.
       - name: Import GPG signing key
         id: gpg
+        shell: bash
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
@@ -128,98 +234,50 @@ jobs:
           gpg --list-keys
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      # Same file list as the checksums step, plus SHA256SUMS itself and the
-      # update feed `latest-linux*.yml` that electron-updater reads, so every
-      # published asset has a detached signature next to it: `<file>.sig`. The
-      # feed is the trust anchor every update is checked against, so it must not
-      # be the one unsigned asset.
       - name: Sign artifacts
         if: steps.gpg.outputs.signed == 'true'
+        shell: bash
         run: |
-          cd apps/music/release
+          cd artifacts
           while IFS= read -r -d '' file; do
             gpg --batch --yes --detach-sign --output "${file}.sig" "${file}"
           done < <(find . -maxdepth 1 -type f \
             \( -name '*.AppImage' -o -name '*.deb' -o -name '*.pacman' \
-               -o -name 'latest-linux*.yml' -o -name 'SHA256SUMS' \) -print0)
+               -o -name '*.dmg' -o -name '*.zip' -o -name '*.exe' \
+               -o -name 'latest*.yml' -o -name 'watch*.yml' \
+               -o -name 'SHA256SUMS' \) -print0)
           gpg --verify SHA256SUMS.sig SHA256SUMS
           ls -la ./*.sig
 
-      # The feed is also the one artifact the app verifies itself: it must carry
-      # a raw Ed25519 sidecar —
-      # `latest-linux.yml.ed25519`, ~64 bytes — which `updater.ts` checks
-      # against the pinned public key with Node's crypto. Separate from the GPG
-      # signature above: different key, different verifier, different format.
-      # The round-trip verify below is the same check the app performs, so a
-      # sidecar the pinned key could not verify never ships.
-      - name: Ed25519-sign the update feed
-        env:
-          ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY }}
-        run: |
-          if [ -z "${ED25519_PRIVATE_KEY}" ]; then
-            echo "::warning::ED25519_PRIVATE_KEY unset — no feed signature."
-            exit 0
-          fi
-          keyfile="$(mktemp)"
-          pubfile="$(mktemp)"
-          printf '%s\n' "${ED25519_PRIVATE_KEY}" > "${keyfile}"
-          openssl pkey -in "${keyfile}" -pubout -outform DER -out "${pubfile}"
-          for feed in apps/music/release/latest-linux*.yml; do
-            openssl pkeyutl -sign -rawin -inkey "${keyfile}" \
-              -in "${feed}" -out "${feed}.ed25519"
-            openssl pkeyutl -verify -rawin -pubin -inkey "${pubfile}" \
-              -sigfile "${feed}.ed25519" -in "${feed}" > /dev/null
-          done
-          shred --remove "${keyfile}" 2>/dev/null || rm -f "${keyfile}"
-          rm -f "${pubfile}"
-          ls -la apps/music/release/*.ed25519
-
-      # softprops/action-gh-release v3.1.1.
-      # No body_path on purpose: the body is exactly GitHub's generated notes,
-      # with no hand-written preamble to go stale.
-      #
-      # fail_on_unmatched_files is on: every pattern below is produced by the
-      # packaging step of this same run, so a miss — above all the update feed
-      # `latest-linux*.yml` — fails the release instead of publishing one whose
-      # update channel silently 404s. `latest-linux*.json` is deliberately not
-      # listed: electron-builder writes only `<channel>-linux[-<arch>].yml`, so
-      # that pattern never matches and would fail every release.
-      # The release is created DRAFT so it cannot be public before its
-      # signatures are attached: the two steps below always run, and only the
-      # last one un-drafts it. A signing failure therefore leaves an unpublished
-      # draft instead of a live release with unsigned assets.
       - name: Create GitHub release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # yamllint disable-line rule:line-length
         with:
-          name: Lounge Music ${{ github.ref_name }}
+          name: Lounge ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
           draft: true
           prerelease: false
           fail_on_unmatched_files: true
           files: |
-            apps/music/release/*.AppImage
-            apps/music/release/*.deb
-            apps/music/release/*.pacman
-            apps/music/release/latest-linux*.yml
-            apps/music/release/SHA256SUMS
+            artifacts/*.AppImage
+            artifacts/*.deb
+            artifacts/*.pacman
+            artifacts/*.dmg
+            artifacts/*.zip
+            artifacts/*.exe
+            artifacts/*.blockmap
+            artifacts/latest*.yml
+            artifacts/watch*.yml
+            artifacts/SHA256SUMS
 
-      # Detached signatures exist only when the key is configured: an unsigned
-      # release must still publish (see the header), so this step runs
-      # unconditionally with a soft file guard, and finds the draft release by
-      # tag. Reaching it by tag adds assets; it does not touch the body.
       - name: Upload signatures
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # yamllint disable-line rule:line-length
         with:
           tag_name: ${{ github.ref_name }}
           fail_on_unmatched_files: false
           files: |
-            apps/music/release/*.sig
-            apps/music/release/*.ed25519
+            artifacts/*.sig
 
-      # Publishes: updating the draft release by tag with no files flips it out
-      # of draft. Runs last, unconditionally, so this is the only place the
-      # release becomes public.
       - name: Publish release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # yamllint disable-line rule:line-length
         with:

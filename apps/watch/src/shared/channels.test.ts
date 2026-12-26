@@ -4,7 +4,7 @@ import { watchAppCommandSchema, watchChannels } from "./channels";
 
 // oxlint-disable-next-line vitest/prefer-describe-function-title -- `watchChannels` is not a function; the rule's fix would pass a non-function as the description title.
 describe("watchChannels", () => {
-  it("declares the watch settings surface and no updater channels", () => {
+  it("declares the watch settings and update surface", () => {
     expect(Object.keys(watchChannels)).toStrictEqual([
       "video-event",
       "video-health",
@@ -15,6 +15,9 @@ describe("watchChannels", () => {
       "settings-command",
       "settings-dialog",
       "plugin-state",
+      "update-state",
+      "update-command",
+      "update-toast-command",
       "app-state",
       "app-command",
       "subscription-command",

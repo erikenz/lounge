@@ -49,12 +49,13 @@ export const languageSchema = z.string().min(1).default(DEFAULT_LANGUAGE);
 export type MenuConfig = z.infer<typeof menuSchema>;
 
 /**
- * Whether a packaged AppImage checks GitHub Releases for a newer version.
+ * Whether a packaged build checks GitHub Releases for a newer version on start.
  *
  * On by default: an update the user has to remember to look for is an update
  * that does not arrive. It is a setting because a check is the app's only
  * network request that is not the music page's own — a user on a metered
- * connection, or one who simply does not want it, can turn it off.
+ * connection, or one who simply does not want it, can turn it off. Nothing is
+ * downloaded or installed without the user's click.
  */
 export const DEFAULT_CHECK_ON_START = true;
 

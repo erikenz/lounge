@@ -17,8 +17,12 @@
     "./permissions": "./src/permissions.ts",
     "./playback-command": "./src/playback-command.ts",
     "./push-service": "./src/push-service.ts",
+    "./release-links": "./src/release-links.ts",
     "./remote-debugging": "./src/remote-debugging.ts",
     "./settings-shortcut": "./src/settings-shortcut.ts",
+    "./update-model": "./src/update-model.ts",
+    "./update-toast": "./src/update-toast.ts",
+    "./updater": "./src/updater.ts",
     "./smoke": "./src/smoke.ts",
     "./state-snapshot": "./src/state-snapshot.ts",
     "./transport": "./src/transport.ts",
@@ -41,6 +45,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "electron": "catalog:"
+    "electron": "catalog:",
+    "electron-updater": "7.0.0-alpha.17"
   }
 }

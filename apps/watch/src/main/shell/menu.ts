@@ -46,6 +46,10 @@ export interface AppMenuInput {
   readonly debugEntries: boolean;
   /** Opens the About dialog; the template stays free of Electron dialogs. */
   readonly showAbout: () => void;
+  /** Version of the update the user can download, install and restart into. */
+  readonly updateVersion: string | undefined;
+  /** Downloads, installs and restarts into that update. */
+  readonly installUpdate: () => void;
 }
 
 /**
@@ -77,6 +81,22 @@ const viewMenu = (input: AppMenuInput): MenuItemConstructorOptions[] => [
     : []),
 ];
 
+/** The update entry, present only while a checked update is available. */
+const updateMenuItems = (input: AppMenuInput): MenuItemConstructorOptions[] => {
+  const version = input.updateVersion;
+  return version === undefined
+    ? []
+    : [
+        {
+          id: "install-update",
+          label: t("menu.installUpdate", { version }),
+          click: (): void => {
+            input.installUpdate();
+          },
+        },
+      ];
+};
+
 /** The plain-data template; `Menu.buildFromTemplate` turns this into the menu. */
 export const buildAppMenuTemplate = (
   input: AppMenuInput
@@ -91,6 +111,7 @@ export const buildAppMenuTemplate = (
           input.openSettings();
         },
       },
+      ...updateMenuItems(input),
       { type: "separator" },
       {
         id: "about",

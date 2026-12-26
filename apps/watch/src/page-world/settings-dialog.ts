@@ -46,7 +46,10 @@ import type {
   SettingsCommand,
   SettingsDialogCommand,
   SettingsField,
+  UpdateCommand,
+  UpdateState,
 } from "@lounge/ipc";
+import { canCheckNow, showInstallAction } from "@lounge/shell/update-model";
 import type { JsonValue } from "@lounge/store";
 import {
   createMultiSearchSelect,
@@ -60,6 +63,7 @@ import type {
 } from "@lounge/ui";
 
 import type { WatchAppCommand, WatchAppState } from "../shared/channels";
+import { watchUpdateStatusView } from "../shared/update-copy";
 import {
   effectiveFieldValue,
   failedToStartLabel,
@@ -276,9 +280,48 @@ const STYLES = `
     color: #8b8b95;
   }
 
-  .ready {
-    margin: 8px 0 0;
+  .update-version {
+    margin: 6px 0 0;
+    color: #8b8b95;
+  }
+
+  .update-status {
+    margin: 6px 0 0;
+    color: #8b8b95;
+    min-height: 1.5em;
+  }
+
+  .update-status.ready {
     color: #7ad3c3;
+  }
+
+  .update-status.error {
+    color: #e06a6a;
+  }
+
+  .link {
+    background: none;
+    border: 0;
+    color: #7ad3c3;
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    text-decoration: underline;
+  }
+
+  .link:hover,
+  .link:focus-visible {
+    color: #e7e7ea;
+  }
+
+  button.primary {
+    border-color: #7ad3c3;
+    color: #7ad3c3;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.55;
   }
 
   .actions {
@@ -339,6 +382,11 @@ interface DialogParts {
   readonly scroll: HTMLElement;
   readonly status: HTMLElement;
   readonly autoHideMenuBar: HTMLInputElement;
+  readonly updateVersion: HTMLElement;
+  readonly updateStatus: HTMLElement;
+  readonly checkForUpdates: HTMLButtonElement;
+  readonly installUpdate: HTMLButtonElement;
+  readonly checkOnStart: HTMLInputElement;
 }
 
 /**
@@ -379,6 +427,8 @@ export interface SettingsDialogOptions {
   readonly sendSettings: (command: SettingsCommand) => Promise<void>;
   /** Sends one app preference command; rejection is surfaced in the status line. */
   readonly sendApp: (command: WatchAppCommand) => Promise<void>;
+  /** Sends one update command; rejection is surfaced in the status line. */
+  readonly sendUpdate: (command: UpdateCommand) => Promise<void>;
   /** Subscribes to the main->page open command; returns a disposer. */
   readonly subscribeSettingsDialog: (
     handler: (command: SettingsDialogCommand) => void
@@ -390,6 +440,10 @@ export interface SettingsDialogOptions {
   /** Subscribes to app-state pushes; returns a disposer. */
   readonly subscribeAppState: (
     handler: (state: WatchAppState) => void
+  ) => () => void;
+  /** Subscribes to update-state pushes; returns a disposer. */
+  readonly subscribeUpdateState: (
+    handler: (state: UpdateState) => void
   ) => () => void;
   readonly warn: (message: string) => void;
 }
@@ -499,6 +553,7 @@ export const startSettingsDialog = (
   let parts: DialogParts | undefined;
   let pluginState: PluginState | undefined;
   let appState: WatchAppState | undefined;
+  let updateState: UpdateState | undefined;
   let renderedSignature = "";
 
   /** Capability plugins whose first click armed the second one. */
@@ -571,6 +626,24 @@ export const startSettingsDialog = (
 
   const sendApp = (command: WatchAppCommand): void => {
     void sendAppCommand(command);
+  };
+
+  const sendUpdateCommand = async (command: UpdateCommand): Promise<void> => {
+    try {
+      await options.sendUpdate(command);
+    } catch (error: unknown) {
+      showStatus(
+        t("settings.rejected", {
+          action: command.action,
+          message: describeError(error),
+        }),
+        true
+      );
+    }
+  };
+
+  const sendUpdate = (command: UpdateCommand): void => {
+    void sendUpdateCommand(command);
   };
 
   const sendConfig = (
@@ -1187,6 +1260,128 @@ export const startSettingsDialog = (
     }
   };
 
+  const applyUpdateState = (): void => {
+    const current = parts;
+    if (current === undefined || updateState === undefined) {
+      return;
+    }
+
+    current.updateVersion.textContent = t("update.installedVersion", {
+      version: updateState.currentVersion,
+    });
+    const statusView = watchUpdateStatusView(updateState);
+    current.updateStatus.textContent = statusView.text;
+    current.updateStatus.className =
+      statusView.tone === "normal"
+        ? "update-status"
+        : `update-status ${statusView.tone}`;
+    current.checkForUpdates.disabled = !canCheckNow(updateState);
+    current.checkForUpdates.textContent =
+      updateState.status === "checking"
+        ? t("update.checking")
+        : t("update.check");
+    current.checkForUpdates.title = updateState.canUpdate
+      ? t("update.checkTitle")
+      : t("update.checkUnavailableTitle");
+    const showInstall = showInstallAction(updateState);
+    current.installUpdate.hidden = !showInstall;
+    current.installUpdate.disabled = !showInstall;
+    current.installUpdate.textContent =
+      updateState.status === "error"
+        ? t("update.retry")
+        : t("update.downloadAndInstall");
+    if (activeElement() !== current.checkOnStart) {
+      current.checkOnStart.checked = updateState.checkOnStart;
+    }
+  };
+
+  const updatesCard = (): {
+    readonly card: HTMLElement;
+    readonly updateVersion: HTMLElement;
+    readonly updateStatus: HTMLElement;
+    readonly checkForUpdates: HTMLButtonElement;
+    readonly installUpdate: HTMLButtonElement;
+    readonly checkOnStart: HTMLInputElement;
+  } => {
+    const container = document.createElement("section");
+    container.className = "plugin";
+
+    const head = document.createElement("div");
+    head.className = "head";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = t("update.title");
+    head.append(name);
+    container.append(head);
+
+    const description = document.createElement("p");
+    description.className = "description";
+    description.textContent = t("update.description");
+    container.append(description);
+
+    const version = document.createElement("p");
+    version.className = "update-version";
+    container.append(version);
+
+    const updateStatus = document.createElement("p");
+    updateStatus.className = "update-status";
+    updateStatus.setAttribute("role", "status");
+    container.append(updateStatus);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const check = document.createElement("button");
+    check.type = "button";
+    check.textContent = t("update.check");
+    check.addEventListener("click", () => {
+      sendUpdate({ action: "check" });
+    });
+
+    const install = document.createElement("button");
+    install.className = "primary";
+    install.type = "button";
+    install.textContent = t("update.downloadAndInstall");
+    install.hidden = true;
+    install.addEventListener("click", () => {
+      sendUpdate({ action: "install" });
+    });
+
+    const releases = document.createElement("button");
+    releases.className = "link";
+    releases.type = "button";
+    releases.textContent = t("update.releaseNotes");
+    releases.addEventListener("click", () => {
+      sendUpdate({ action: "open-releases" });
+    });
+
+    actions.append(check, install, releases);
+    container.append(actions);
+
+    const row = document.createElement("div");
+    row.className = "field";
+    const label = document.createElement("label");
+    label.textContent = t("update.checkOnStart");
+    const box = document.createElement("input");
+    box.id = "lounge-check-on-start";
+    box.type = "checkbox";
+    label.htmlFor = box.id;
+    box.addEventListener("change", () => {
+      sendUpdate({ action: "set-check-on-start", value: box.checked });
+    });
+    row.append(label, box);
+    container.append(row);
+
+    return {
+      card: container,
+      checkForUpdates: check,
+      checkOnStart: box,
+      installUpdate: install,
+      updateStatus,
+      updateVersion: version,
+    };
+  };
+
   const languageCard = (): {
     readonly card: HTMLElement;
     readonly languageSelect: HTMLSelectElement;
@@ -1306,8 +1501,9 @@ export const startSettingsDialog = (
     appHeading.textContent = t("settings.app");
     const app = document.createElement("div");
     const language = languageCard();
+    const updates = updatesCard();
     const menu = menuCard();
-    app.append(language.card, menu.card);
+    app.append(language.card, updates.card, menu.card);
 
     const pluginsHeading = document.createElement("h2");
     pluginsHeading.textContent = t("settings.plugins");
@@ -1323,18 +1519,24 @@ export const startSettingsDialog = (
 
     return {
       autoHideMenuBar: menu.autoHideMenuBar,
+      checkForUpdates: updates.checkForUpdates,
+      checkOnStart: updates.checkOnStart,
       host,
+      installUpdate: updates.installUpdate,
       languageSelect: language.languageSelect,
       list,
       root,
       scroll,
       status,
+      updateStatus: updates.updateStatus,
+      updateVersion: updates.updateVersion,
     };
   };
 
   const openDialog = (): void => {
     if (parts !== undefined) {
       applyAppState();
+      applyUpdateState();
       renderPlugins();
       return;
     }
@@ -1343,6 +1545,7 @@ export const startSettingsDialog = (
     parts = build();
     (document.body ?? document.documentElement).append(parts.host);
     applyAppState();
+    applyUpdateState();
     renderPlugins();
   };
 
@@ -1401,6 +1604,12 @@ export const startSettingsDialog = (
     options.subscribeAppState((state) => {
       appState = state;
       applyAppState();
+    })
+  );
+  track("update-state", () =>
+    options.subscribeUpdateState((state) => {
+      updateState = state;
+      applyUpdateState();
     })
   );
 

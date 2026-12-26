@@ -60,6 +60,8 @@ export const CHANNEL_SENDER_TRUST: Readonly<Record<string, SenderTrust>> = {
   "plugin-page-request": "watch-origin",
   "settings-command": "watch-origin",
   "subscription-command": "app-or-watch",
+  "update-command": "watch-origin",
+  "update-toast-command": "watch-origin",
   "video-event": "watch-origin",
   "video-health": "watch-origin",
 };

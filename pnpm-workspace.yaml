@@ -34,9 +34,9 @@ permissions:
   # strictDepBuilds from failing every install.
   electron-winstaller:
     build: false
-  # dbus-next's optional native addon for Linux abstract sockets. The session
-  # bus is a unix path socket, so it is never loaded: a reviewed denial, not a
-  # native build to keep in step with Electron's ABI.
+  # dbus-next's optional native addon (used only for Linux abstract sockets,
+  # and replaced by a Node net socket in patches/dbus-next). A reviewed denial,
+  # not a native build to keep in step with Electron's ABI across platforms.
   usocket:
     build: false
 

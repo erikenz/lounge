@@ -19,6 +19,7 @@ const en = {
 
   "menu.about": "About {name}",
   "menu.backToYouTube": "Back to YouTube",
+  "menu.installUpdate": "Download and install update {version}",
   "menu.settings": "Settings…",
   "menu.view": "View",
 
@@ -209,6 +210,49 @@ const en = {
     "Reset this plugin's settings to their schema defaults",
   "settings.searchPlaceholder": "Type to search…",
   "settings.title": "Settings",
+
+  "update.available": "Version {version} is available.",
+  "update.availableFallback": "An update is available.",
+  "update.check": "Check for updates",
+  "update.checkOnStart": "Check for updates on start",
+  "update.checkTitle": "Check GitHub Releases for a newer version",
+  "update.checking": "Checking…",
+  "update.checkUnavailableTitle": "Updates are not available in this build",
+  "update.description":
+    "Checks GitHub Releases for a new version. Nothing is downloaded or installed without your action.",
+  "update.downloadAndInstall": "Download & install",
+  "update.downloading": "Downloading version {version}…",
+  "update.downloadingProgress": "Downloading version {version}… ({percent}%)",
+  "update.error": "Update failed: {error}",
+  "update.idle": "Not checked yet.",
+  "update.installedVersion": "Installed version {version}",
+  "update.installing": "Installing version {version} and restarting…",
+  "update.releaseNotes": "Release notes on GitHub",
+  "update.retry": "Retry download",
+  "update.title": "Updates",
+  "update.toast.availableBody":
+    "{app} {version} is available. Downloading installs it and restarts the app.",
+  "update.toast.availableTitle": "Update available",
+  "update.toast.dismiss": "Dismiss",
+  "update.toast.downloadAndInstall": "Download & install",
+  "update.toast.downloadingBody": "Downloading {app} {version}…",
+  "update.toast.downloadingBodyProgress":
+    "Downloading {app} {version}… {percent}%",
+  "update.toast.downloadingLabel": "Downloading…",
+  "update.toast.downloadingLabelProgress": "Downloading {percent}%",
+  "update.toast.downloadingTitle": "Downloading update",
+  "update.toast.errorBody": "{app} {version}: {error}",
+  "update.toast.errorFallback": "{app} {version} could not be installed.",
+  "update.toast.errorTitle": "Update failed",
+  "update.toast.installingBody":
+    "{app} {version} is installing. The app will restart.",
+  "update.toast.installingLabel": "Restarting…",
+  "update.toast.installingTitle": "Installing update",
+  "update.toast.releaseNotes": "Release notes",
+  "update.toast.retry": "Retry",
+  "update.unavailable":
+    "In-app updates are for AppImage, macOS and Windows builds. Please update this install through your package manager or GitHub Releases.",
+  "update.upToDate": "Version {version} is up to date.",
 } as const;
 
 export default en;

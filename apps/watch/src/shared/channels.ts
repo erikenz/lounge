@@ -3,9 +3,9 @@
  *
  * Same frozen-envelope bridge primitives as `@lounge/ipc`, with the channel set
  * the watch app actually serves: video state and playback control from the
- * page, plugin settings and overlays, and the app-level preferences the in-page
- * settings dialog edits (including the UI language). No updater channels: this
- * app has no update feed yet.
+ * page, plugin settings and overlays, the app-level preferences the in-page
+ * settings dialog edits (including the UI language), and the shared update
+ * flow.
  */
 import {
   defineChannels,
@@ -16,6 +16,9 @@ import {
   settingsDialogCommandSchema,
   stateSnapshotSchema,
   transportCommandSchema,
+  updateCommandSchema,
+  updateStateSchema,
+  updateToastCommandSchema,
   videoEventSchema,
   videoHealthSchema,
 } from "@lounge/ipc";
@@ -80,6 +83,7 @@ export const WATCH_SUBSCRIBABLE_CHANNELS = [
   "transport-command",
   "plugin-state",
   "settings-dialog",
+  "update-state",
   "app-state",
   "plugin-page-event",
 ] as const;
@@ -138,6 +142,21 @@ export const watchChannels = defineChannels([
     channel: "plugin-state",
     direction: "main->renderer",
     payload: pluginStateSchema,
+  },
+  {
+    channel: "update-state",
+    direction: "main->renderer",
+    payload: updateStateSchema,
+  },
+  {
+    channel: "update-command",
+    direction: "renderer->main",
+    payload: updateCommandSchema,
+  },
+  {
+    channel: "update-toast-command",
+    direction: "renderer->main",
+    payload: updateToastCommandSchema,
   },
   {
     channel: "app-state",

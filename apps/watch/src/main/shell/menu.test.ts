@@ -21,6 +21,8 @@ const input = (overrides: Partial<AppMenuInput> = {}): AppMenuInput => ({
   openSettings: vi.fn<(...args: unknown[]) => unknown>(),
   backToWatch: vi.fn<(...args: unknown[]) => unknown>(),
   showAbout: vi.fn<(...args: unknown[]) => unknown>(),
+  updateVersion: undefined,
+  installUpdate: vi.fn<(...args: unknown[]) => unknown>(),
   ...overrides,
 });
 
@@ -134,5 +136,23 @@ describe("the Lounge menu", () => {
     entry?.click?.();
 
     expect(showAbout).toHaveBeenCalledOnce();
+  });
+
+  it("offers no install while no update is available", () => {
+    expect(
+      loungeItems().some((item) => item.label?.startsWith("Download") === true)
+    ).toBe(false);
+  });
+
+  it("offers the install, naming the version, once one is available", () => {
+    const installUpdate = vi.fn<(...args: unknown[]) => unknown>();
+    const entry = itemWithLabel(
+      loungeItems({ installUpdate, updateVersion: "0.2.0" }),
+      "Download and install update 0.2.0"
+    );
+
+    entry?.click?.();
+
+    expect(installUpdate).toHaveBeenCalledOnce();
   });
 });

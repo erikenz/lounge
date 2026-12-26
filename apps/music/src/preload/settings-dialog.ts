@@ -45,6 +45,13 @@ import type {
   UpdateCommand,
   UpdateState,
 } from "@lounge/ipc";
+import {
+  canCheckNow,
+  checkButtonLabel,
+  installActionLabel,
+  showInstallAction,
+  updateStatusView,
+} from "@lounge/shell/update-model";
 import type { JsonValue } from "@lounge/store";
 import {
   createMultiSearchSelect,
@@ -275,9 +282,48 @@ const STYLES = `
     color: #8b8b95;
   }
 
-  .ready {
-    margin: 8px 0 0;
+  .update-version {
+    margin: 6px 0 0;
+    color: #8b8b95;
+  }
+
+  .update-status {
+    margin: 6px 0 0;
+    color: #8b8b95;
+    min-height: 1.5em;
+  }
+
+  .update-status.ready {
     color: #7ad3c3;
+  }
+
+  .update-status.error {
+    color: #e06a6a;
+  }
+
+  .link {
+    background: none;
+    border: 0;
+    color: #7ad3c3;
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    text-decoration: underline;
+  }
+
+  .link:hover,
+  .link:focus-visible {
+    color: #e7e7ea;
+  }
+
+  button.primary {
+    border-color: #7ad3c3;
+    color: #7ad3c3;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.55;
   }
 
   .actions {
@@ -338,7 +384,11 @@ interface DialogParts {
   readonly status: HTMLElement;
   readonly checkOnStart: HTMLInputElement;
   readonly autoHideMenuBar: HTMLInputElement;
-  readonly updateReady: HTMLParagraphElement;
+  readonly updateVersion: HTMLElement;
+  readonly updateStatus: HTMLElement;
+  readonly checkForUpdates: HTMLButtonElement;
+  readonly installUpdate: HTMLButtonElement;
+  readonly releasesLink: HTMLButtonElement;
 }
 
 /**
@@ -1177,12 +1227,22 @@ export const startSettingsDialog = (
       current.checkOnStart.checked = updateState.checkOnStart;
     }
 
-    const version = updateState.ready?.version;
-    current.updateReady.hidden = version === undefined;
-    current.updateReady.textContent =
-      version === undefined
-        ? ""
-        : `Version ${version} is downloaded and installs when the app quits.`;
+    current.updateVersion.textContent = `Installed version ${updateState.currentVersion}`;
+    const statusView = updateStatusView(updateState);
+    current.updateStatus.textContent = statusView.text;
+    current.updateStatus.className =
+      statusView.tone === "normal"
+        ? "update-status"
+        : `update-status ${statusView.tone}`;
+    current.checkForUpdates.disabled = !canCheckNow(updateState);
+    current.checkForUpdates.textContent = checkButtonLabel(updateState);
+    current.checkForUpdates.title = updateState.canUpdate
+      ? "Check GitHub Releases for a newer version"
+      : "Updates are not available in this build";
+    const showInstall = showInstallAction(updateState);
+    current.installUpdate.hidden = !showInstall;
+    current.installUpdate.disabled = !showInstall;
+    current.installUpdate.textContent = installActionLabel(updateState);
   };
 
   const applyAppState = (): void => {
@@ -1203,7 +1263,11 @@ export const startSettingsDialog = (
   const updatesCard = (): {
     readonly card: HTMLElement;
     readonly checkOnStart: HTMLInputElement;
-    readonly updateReady: HTMLParagraphElement;
+    readonly updateVersion: HTMLElement;
+    readonly updateStatus: HTMLElement;
+    readonly checkForUpdates: HTMLButtonElement;
+    readonly installUpdate: HTMLButtonElement;
+    readonly releasesLink: HTMLButtonElement;
   } => {
     const container = document.createElement("section");
     container.className = "plugin";
@@ -1219,8 +1283,48 @@ export const startSettingsDialog = (
     const description = document.createElement("p");
     description.className = "description";
     description.textContent =
-      "Checks GitHub Releases for a new version, downloads it in the background and installs it when the app quits. AppImage installs only.";
+      "Checks GitHub Releases for a new version. Nothing is downloaded or installed without your action.";
     container.append(description);
+
+    const version = document.createElement("p");
+    version.className = "update-version";
+    version.textContent = "Installed version";
+    container.append(version);
+
+    const status = document.createElement("p");
+    status.className = "update-status";
+    status.setAttribute("role", "status");
+    container.append(status);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const check = document.createElement("button");
+    check.type = "button";
+    check.textContent = "Check for updates";
+    check.addEventListener("click", () => {
+      sendUpdate({ action: "check" });
+    });
+
+    const install = document.createElement("button");
+    install.className = "primary";
+    install.type = "button";
+    install.textContent = "Download & install";
+    install.hidden = true;
+    install.addEventListener("click", () => {
+      sendUpdate({ action: "install" });
+    });
+
+    const releases = document.createElement("button");
+    releases.className = "link";
+    releases.type = "button";
+    releases.textContent = "Release notes on GitHub";
+    releases.addEventListener("click", () => {
+      sendUpdate({ action: "open-releases" });
+    });
+
+    actions.append(check, install, releases);
+    container.append(actions);
 
     const row = document.createElement("div");
     row.className = "field";
@@ -1236,12 +1340,15 @@ export const startSettingsDialog = (
     row.append(label, box);
     container.append(row);
 
-    const ready = document.createElement("p");
-    ready.className = "ready";
-    ready.hidden = true;
-    container.append(ready);
-
-    return { card: container, checkOnStart: box, updateReady: ready };
+    return {
+      card: container,
+      checkForUpdates: check,
+      checkOnStart: box,
+      installUpdate: install,
+      releasesLink: releases,
+      updateStatus: status,
+      updateVersion: version,
+    };
   };
 
   const menuCard = (): {
@@ -1337,13 +1444,17 @@ export const startSettingsDialog = (
 
     return {
       autoHideMenuBar: menu.autoHideMenuBar,
+      checkForUpdates: updates.checkForUpdates,
       checkOnStart: updates.checkOnStart,
       host,
+      installUpdate: updates.installUpdate,
       list,
+      releasesLink: updates.releasesLink,
       root,
       scroll,
       status,
-      updateReady: updates.updateReady,
+      updateStatus: updates.updateStatus,
+      updateVersion: updates.updateVersion,
     };
   };
 

@@ -8,7 +8,12 @@
  * `main/settings-page.ts` and reaches main through the frozen `window.lounge`
  * bridge page plugins use.
  */
+import { setLanguage } from "@lounge/i18n";
+import type { UpdateToastCommand } from "@lounge/ipc";
+import { startUpdateToast } from "@lounge/shell/update-toast";
+
 import type { LoungeWatchApi } from "../shared/api";
+import { updateToastLabels, watchUpdateToastView } from "../shared/update-copy";
 import { startSettingsDialog } from "./settings-dialog";
 
 /** Marks this document as already carrying the dialog component. */
@@ -32,6 +37,43 @@ const scope = window as SettingsWindow;
 if (scope[GLOBAL_KEY] === undefined && scope.lounge !== undefined) {
   const api = scope.lounge;
 
+  const sendUpdateToast = async (
+    command: UpdateToastCommand
+  ): Promise<void> => {
+    try {
+      await api.invoke("update-toast-command", command);
+    } catch (error: unknown) {
+      warn(
+        `update toast command failed: ${error instanceof Error ? error.message : "unknown error"}`
+      );
+    }
+  };
+
+  const toast = startUpdateToast({
+    document,
+    labels: updateToastLabels(),
+    send: (command) => {
+      void sendUpdateToast(command);
+    },
+    subscribe: (handler) =>
+      api.subscribe("update-state", handler, (failure) => {
+        warn(`update state rejected (${failure.code}): ${failure.message}`);
+      }),
+    view: watchUpdateToastView,
+    warn,
+  });
+
+  const unsubscribeAppState = api.subscribe(
+    "app-state",
+    (state) => {
+      setLanguage(state.language);
+      toast.refresh();
+    },
+    (failure) => {
+      warn(`app state rejected (${failure.code}): ${failure.message}`);
+    }
+  );
+
   const dialog = startSettingsDialog({
     document,
     sendApp: async (command) => {
@@ -39,6 +81,9 @@ if (scope[GLOBAL_KEY] === undefined && scope.lounge !== undefined) {
     },
     sendSettings: async (command) => {
       await api.invoke("settings-command", command);
+    },
+    sendUpdate: async (command) => {
+      await api.invoke("update-command", command);
     },
     subscribeAppState: (handler) =>
       api.subscribe("app-state", handler, (failure) => {
@@ -54,8 +99,18 @@ if (scope[GLOBAL_KEY] === undefined && scope.lounge !== undefined) {
           `settings dialog command rejected (${failure.code}): ${failure.message}`
         );
       }),
+    subscribeUpdateState: (handler) =>
+      api.subscribe("update-state", handler, (failure) => {
+        warn(`update state rejected (${failure.code}): ${failure.message}`);
+      }),
     warn,
   });
 
-  scope[GLOBAL_KEY] = { stop: dialog.stop };
+  scope[GLOBAL_KEY] = {
+    stop: () => {
+      unsubscribeAppState();
+      dialog.stop();
+      toast.stop();
+    },
+  };
 }
