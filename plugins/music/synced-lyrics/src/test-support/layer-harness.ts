@@ -313,8 +313,6 @@ export interface LayerHarnessOptions {
   /** The video's playhead when the script runs; default `0`. */
   readonly currentTime?: number;
   /**
-
-  /**
    * Whether to build YouTube's watch page around the video. Default `true`: a
    * page without it is the "no lyrics pane" case, tested explicitly.
    */

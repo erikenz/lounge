@@ -37,10 +37,10 @@
   "dependencies": {
     "@lounge/core": "workspace:*",
     "@lounge/ipc": "workspace:*",
-    "dbus-next": "0.10.2"
+    "dbus-next": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
-    "electron": "45.6.1"
+    "@types/node": "catalog:",
+    "electron": "catalog:"
   }
 }

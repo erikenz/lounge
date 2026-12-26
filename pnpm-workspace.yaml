@@ -5,6 +5,18 @@ packages:
   - "plugins/*/*"
   - "tools/*"
 
+# Shared third-party versions: every workspace references these with
+# "catalog:" so a bump happens in one place.
+catalog:
+  "@types/node": "24.19.5"
+  cross-env: "10.1.0"
+  dbus-next: "0.10.2"
+  electron: "45.8.2"
+  vite: "8.4.6"
+  vitest: "5.1.2"
+  youtubei.js: "18.3.0"
+  zod: "4.6.7"
+
 # Supply-chain hardening: refuse dependency versions published < 1 day ago and
 # exotic (git/tarball/URL) transitive dependencies.
 minimumReleaseAge: 1440
@@ -12,6 +24,10 @@ blockExoticSubdeps: true
 trustPolicy: no-downgrade
 permissions:
   ultracite:
+    skills: false
+  # ui-sdk ships its own skill; the repo keeps a reviewed copy in
+  # .agents/skills/ui-sdk, so pnpm must not link or prompt for it.
+  "@ui-sdk/core":
     skills: false
   # electron-builder pulls electron-winstaller (Windows Squirrel packaging
   # only). Its postinstall is refused, not run: a reviewed denial is what keeps

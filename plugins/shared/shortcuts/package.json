@@ -22,9 +22,9 @@
     "@lounge/i18n": "workspace:*",
     "@lounge/plugin-kit": "workspace:*",
     "@lounge/store": "workspace:*",
-    "zod": "4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "24.19.4"
+    "@types/node": "catalog:"
   }
 }

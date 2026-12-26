@@ -177,7 +177,7 @@ Lounge Watch observes YouTube page traffic locally. When enabled:
 
 ## Build from source
 
-Requires **Node.js >= 22** and **pnpm 12.28** (pinned in `package.json`).
+Requires **Node.js >= 22** and **pnpm 12.30** (pinned in `package.json`).
 
 ```sh
 git clone https://github.com/erikenz/lounge.git

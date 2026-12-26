@@ -83,10 +83,10 @@ export interface FetchYouTubeOptions {
  * cue times (mobile) or the static shelf (desktop). `null` for "this surface
  * has no lyrics tab, or any request failed".
  *
- * @param videoId the playing track
- * @param client the InnerTube client to pose as
- * @param clientNameHeader the surface's `X-YouTube-Client-Name` digit
- * @param options the fetch seam and the caller's deadline
+ * @param videoId - the playing track
+ * @param client - the InnerTube client to pose as
+ * @param clientNameHeader - the surface's `X-YouTube-Client-Name` digit
+ * @param options - the fetch seam and the caller's deadline
  * @returns the record, or null for "nothing on this surface"
  */
 const fetchSurface = async (
@@ -158,8 +158,8 @@ const fetchSurface = async (
  * the provider's own plain text. Any request failure counts as "this surface
  * has none"; the chain falls back either way.
  *
- * @param videoId the playing track
- * @param options the fetch seam and the caller's deadline
+ * @param videoId - the playing track
+ * @param options - the fetch seam and the caller's deadline
  * @returns the record (timed when the mobile client serves it), or null
  */
 export const fetchYouTubeRecord = async (
@@ -181,7 +181,7 @@ export const fetchYouTubeRecord = async (
  * whose endpoint browses an `MPLYt_` id. `null` when the track has no lyrics
  * tab at all (instrumental uploads, most videos).
  *
- * @param payload the parsed `/next` response
+ * @param payload - the parsed `/next` response
  * @returns the browse id, or null for "no lyrics tab"
  */
 export const findLyricsBrowseId = (payload: unknown): string | null => {
@@ -211,7 +211,7 @@ export const findLyricsBrowseId = (payload: unknown): string | null => {
  * the cue times are strings on the wire and are parsed here. `null` when the
  * answer carries no synced set.
  *
- * @param payload the parsed `/browse` response
+ * @param payload - the parsed `/browse` response
  * @returns the timed lines, or null for "no synced lyrics here"
  */
 export const readTimedLyrics = (
@@ -254,7 +254,7 @@ export const readTimedLyrics = (
  * The attribution the mobile answer carries (`sourceMessage`):
  * "Source: Musixmatch".
  *
- * @param payload the parsed `/browse` response
+ * @param payload - the parsed `/browse` response
  * @returns the attribution, or null when absent
  */
 export const readSourceMessage = (payload: unknown): string | null => {
@@ -271,7 +271,7 @@ export const readSourceMessage = (payload: unknown): string | null => {
  * The footer ("Source: …") is the discriminator the core's own parser uses —
  * editorial shelves carry none.
  *
- * @param payload the parsed `/browse` response
+ * @param payload - the parsed `/browse` response
  * @returns the text and attribution, or null for "not a lyrics shelf"
  */
 export const readShelf = (
@@ -293,8 +293,8 @@ export const readShelf = (
 /**
  * The joined text of a `{"runs":[{"text":"…"}]}` value on a record.
  *
- * @param shelf the shelf record
- * @param key `description` or `footer`
+ * @param shelf - the shelf record
+ * @param key - `description` or `footer`
  * @returns the joined text, or null when the value is not runs
  */
 const readTextRuns = (shelf: UntrustedRecord, key: string): string | null => {
