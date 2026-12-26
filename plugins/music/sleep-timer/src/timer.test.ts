@@ -63,7 +63,7 @@ describe("sleep timer countdown", () => {
     const clock = createFakeClock();
     const countdown = createCountdown({
       now: clock.now,
-      onExpire: vi.fn(),
+      onExpire: vi.fn<(...args: unknown[]) => unknown>(),
       schedule: clock.schedule,
     });
 
@@ -79,7 +79,7 @@ describe("sleep timer countdown", () => {
 
   it("expires exactly at the deadline, once, and resets itself", () => {
     const clock = createFakeClock();
-    const onExpire = vi.fn();
+    const onExpire = vi.fn<(...args: unknown[]) => unknown>();
     const countdown = createCountdown({
       now: clock.now,
       onExpire,
@@ -89,6 +89,7 @@ describe("sleep timer countdown", () => {
     countdown.start(1);
     clock.advance(59_999);
     clock.tick();
+
     expect(onExpire).not.toHaveBeenCalled();
 
     clock.advance(1);
@@ -99,14 +100,16 @@ describe("sleep timer countdown", () => {
     expect(countdown.remainingMs()).toBe(0);
     // The interval is gone, so a later tick cannot expire a second time.
     expect(clock.running()).toBe(false);
+
     clock.advance(600_000);
     clock.tick();
+
     expect(onExpire).toHaveBeenCalledOnce();
   });
 
   it("cancels without expiring", () => {
     const clock = createFakeClock();
-    const onExpire = vi.fn();
+    const onExpire = vi.fn<(...args: unknown[]) => unknown>();
     const countdown = createCountdown({
       now: clock.now,
       onExpire,
@@ -123,12 +126,13 @@ describe("sleep timer countdown", () => {
 
     clock.advance(600_000);
     clock.tick();
+
     expect(onExpire).not.toHaveBeenCalled();
   });
 
   it("restarts from the new length and releases the old interval", () => {
     const clock = createFakeClock();
-    const onExpire = vi.fn();
+    const onExpire = vi.fn<(...args: unknown[]) => unknown>();
     const countdown = createCountdown({
       now: clock.now,
       onExpire,
@@ -146,10 +150,12 @@ describe("sleep timer countdown", () => {
     // Past the first deadline, ten seconds short of the second.
     clock.advance(1_790_000);
     clock.tick();
+
     expect(onExpire).not.toHaveBeenCalled();
 
     clock.advance(10_000);
     clock.tick();
+
     expect(onExpire).toHaveBeenCalledOnce();
   });
 
@@ -157,7 +163,7 @@ describe("sleep timer countdown", () => {
     const clock = createFakeClock();
     const countdown = createCountdown({
       now: clock.now,
-      onExpire: vi.fn(),
+      onExpire: vi.fn<(...args: unknown[]) => unknown>(),
       schedule: clock.schedule,
     });
 
@@ -173,13 +179,16 @@ describe("sleep timer countdown", () => {
     const clock = createFakeClock();
     const countdown = createCountdown({
       now: clock.now,
-      onExpire: vi.fn(),
+      onExpire: vi.fn<(...args: unknown[]) => unknown>(),
       schedule: clock.schedule,
     });
 
     for (const minutes of [0, -1, MAX_MINUTES + 1, Number.NaN, Infinity]) {
-      expect(() => countdown.start(minutes)).toThrow(RangeError);
+      expect(() => {
+        countdown.start(minutes);
+      }).toThrow(RangeError);
     }
+
     expect(countdown.isActive()).toBe(false);
     expect(clock.scheduled()).toBe(0);
   });

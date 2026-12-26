@@ -45,7 +45,7 @@ const toTimedLine = (value: unknown): TimedLyric | null => {
   if (!isRecord(value)) {
     return null;
   }
-  const text = readText(value["snippet"]);
+  const text = readText(value.snippet);
   const rawStartMs = readStartMs(value);
   // Same hygiene as the shelf parser: the wire contract (see @lounge/ipc
   // lyricsSchema) requires non-negative integer start times, so an empty cue or

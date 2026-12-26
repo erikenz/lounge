@@ -36,7 +36,8 @@ const createRequestRecorder = (): {
 
 describe("adblocker pattern list", () => {
   it("blocks the ads and nothing on the media path", () => {
-    expect(blockedPatterns(false)).toEqual(AD_PATTERNS);
+    expect(blockedPatterns(false)).toStrictEqual(AD_PATTERNS);
+
     for (const pattern of AD_PATTERNS) {
       expect(pattern).not.toMatch(/googlevideo|videoplayback/iu);
     }
@@ -61,14 +62,14 @@ describe("adblocker pattern list", () => {
 describe("adblocker definition", () => {
   it("publishes the contract id, defaults telemetry off and the panel closed", () => {
     expect(plugin.id).toBe("adblocker");
-    expect(plugin.config?.schema?.safeParse({})).toEqual({
+    expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
       data: { autoOpenPanel: false, telemetry: false },
       success: true,
     });
   });
 
   it("describes the telemetry and auto-open switches to the settings UI", () => {
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
           key: "telemetry",
@@ -94,13 +95,14 @@ describe("adblocker component", () => {
 
     const dispose = plugin.component?.(ctx);
 
-    expect(recorder.blocked()).toEqual(AD_PATTERNS);
+    expect(recorder.blocked()).toStrictEqual(AD_PATTERNS);
 
     if (typeof dispose === "function") {
       dispose();
     }
-    expect(recorder.blocked()).toEqual([]);
-    expect(recorder.unblocked()).toEqual(AD_PATTERNS);
+
+    expect(recorder.blocked()).toStrictEqual([]);
+    expect(recorder.unblocked()).toStrictEqual(AD_PATTERNS);
 
     await cleanup();
   });
@@ -136,7 +138,7 @@ describe("adblocker component", () => {
     ctx.configStore.setPluginConfig(plugin.id, { telemetry: "yes" });
     plugin.component?.(ctx);
 
-    expect(recorder.blocked()).toEqual(AD_PATTERNS);
+    expect(recorder.blocked()).toStrictEqual(AD_PATTERNS);
 
     await cleanup();
   });
@@ -164,6 +166,7 @@ describe("adblocker panel", () => {
     await plugin.overlay?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
+
     expect(html).toContain(`>${AD_PATTERNS.length}<`);
     expect(html).toContain("Ads and trackers are blocked.");
 

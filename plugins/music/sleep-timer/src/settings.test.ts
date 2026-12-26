@@ -16,7 +16,7 @@ describe("sleep-timer definition", () => {
   it("publishes the contract id and one boolean plus one number field", () => {
     expect(plugin.id).toBe("sleep-timer");
     expect(plugin.name).toBe("Sleep timer");
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
           key: "autoOpenPanel",
@@ -36,7 +36,7 @@ describe("sleep-timer definition", () => {
   });
 
   it("defaults the timer length to half an hour and the panel to closed", () => {
-    expect(plugin.config?.schema?.safeParse({})).toEqual({
+    expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
       data: { autoOpenPanel: false, defaultMinutes: DEFAULT_MINUTES },
       success: true,
     });
@@ -61,10 +61,12 @@ describe("sleep-timer definition", () => {
     expect(readDefaultMinutes(ctx)).toBe(DEFAULT_MINUTES);
 
     ctx.set(DEFAULT_MINUTES_PATH, 45);
+
     expect(readDefaultMinutes(ctx)).toBe(45);
 
     // A hand-edited config file bypasses the plugin schema entirely.
     ctx.configStore.setPluginConfig(plugin.id, { defaultMinutes: "junk" });
+
     expect(readDefaultMinutes(ctx)).toBe(DEFAULT_MINUTES);
 
     await cleanup();
@@ -78,6 +80,7 @@ describe("sleep-timer panel", () => {
     plugin.openPanel?.(ctx);
 
     const [overlay] = overlays;
+
     expect(overlay?.options.width).toBe(280);
     expect(overlay?.options.height).toBe(150);
     expect(overlay?.options.x).toBeGreaterThan(0);
@@ -86,6 +89,7 @@ describe("sleep-timer panel", () => {
     for (const minutes of PRESET_MINUTES) {
       expect(html).toContain(`data-minutes="${minutes}"`);
     }
+
     expect(html).toContain('id="cancel"');
     expect(html).toContain("Sleep timer");
 
@@ -109,6 +113,7 @@ describe("sleep-timer panel", () => {
     plugin.openPanel?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
+
     expect(html).toContain("api.invoke('plugin-command',command)");
     expect(html).toContain('const PLUGIN_ID="sleep-timer";');
     expect(html).toContain("send('start',minutes)");
@@ -119,7 +124,7 @@ describe("sleep-timer panel", () => {
 
   it("says whether the host can pause, from the seam it was given", async () => {
     const withTransport = await createTestContext(plugin, {
-      transport: { send: vi.fn() },
+      transport: { send: vi.fn<(...args: unknown[]) => unknown>() },
     });
     const withoutTransport = await createTestContext(plugin);
 

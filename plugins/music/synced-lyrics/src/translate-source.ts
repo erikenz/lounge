@@ -118,10 +118,9 @@ export const translateRows = async (
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    options.timeoutMs ?? TRANSLATE_TIMEOUT_MS
-  );
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, options.timeoutMs ?? TRANSLATE_TIMEOUT_MS);
 
   try {
     const request = new URL(

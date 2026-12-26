@@ -26,19 +26,21 @@ const fakeVideo = (
   readonly play: ReturnType<typeof vi.fn>;
   readonly video: TransportVideoTarget;
 } => {
-  const play = vi.fn((): unknown => undefined);
-  const pause = vi.fn((): unknown => undefined);
+  const play = vi.fn<(...args: unknown[]) => unknown>((): unknown => undefined);
+  const pause = vi.fn<(...args: unknown[]) => unknown>(
+    (): unknown => undefined
+  );
   return { pause, play, video: { pause, play, ...overrides } };
 };
 
-describe("applyTransportCommand", () => {
+describe(applyTransportCommand, () => {
   it("routes play and pause to the page's own handler", () => {
     const { actions, page } = createPage(["play"]);
     const { play, video } = fakeVideo();
 
     applyTransportCommand({ action: "play" }, { page, video }, createWarn());
 
-    expect(actions).toEqual(["play"]);
+    expect(actions).toStrictEqual(["play"]);
     expect(play).not.toHaveBeenCalled();
   });
 
@@ -50,7 +52,7 @@ describe("applyTransportCommand", () => {
     applyTransportCommand({ action: "next" }, { page, video }, warn);
     applyTransportCommand({ action: "previous" }, { page, video }, warn);
 
-    expect(actions).toEqual(["nexttrack", "previoustrack"]);
+    expect(actions).toStrictEqual(["nexttrack", "previoustrack"]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -66,8 +68,8 @@ describe("applyTransportCommand", () => {
       warn
     );
 
-    expect(play).toHaveBeenCalledTimes(1);
-    expect(pause).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledOnce();
+    expect(pause).toHaveBeenCalledOnce();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -80,7 +82,7 @@ describe("applyTransportCommand", () => {
       createWarn()
     );
 
-    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledOnce();
   });
 
   it("reports next/previous as unavailable when the page has no handler", () => {
@@ -125,6 +127,7 @@ describe("applyTransportCommand", () => {
     applyTransportCommand({ action: "play" }, { page: null, video }, warn);
 
     await Promise.resolve();
+
     expect(warn).toHaveBeenCalledWith('the page refused "play"');
   });
 });

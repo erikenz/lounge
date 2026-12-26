@@ -30,7 +30,7 @@ describe("neteaseSearchUrl / neteaseLyricUrl", () => {
   });
 });
 
-describe("collectRecordings", () => {
+describe(collectRecordings, () => {
   it("reads the recordings of a search answer", () => {
     const payload = {
       result: {
@@ -41,9 +41,10 @@ describe("collectRecordings", () => {
         ],
       },
     };
+
     // A recording without a duration is kept: it can still win when it is the
     // only plausible hit (the pick falls back to the first one).
-    expect(collectRecordings(payload)).toEqual([
+    expect(collectRecordings(payload)).toStrictEqual([
       { duration: 254_000, id: 3_592_265, name: "L' Italiano" },
       { duration: 254_000, id: 551_688_823, name: "L'italiano" },
       { duration: 0, id: 404, name: "no duration here" },
@@ -51,13 +52,13 @@ describe("collectRecordings", () => {
   });
 
   it("answers empty for shapes that are not an answer", () => {
-    expect(collectRecordings(null)).toEqual([]);
-    expect(collectRecordings({})).toEqual([]);
-    expect(collectRecordings({ result: {} })).toEqual([]);
+    expect(collectRecordings(null)).toStrictEqual([]);
+    expect(collectRecordings({})).toStrictEqual([]);
+    expect(collectRecordings({ result: {} })).toStrictEqual([]);
   });
 });
 
-describe("recordingMatches", () => {
+describe(recordingMatches, () => {
   it("matches across spacing and apostrophe spellings", () => {
     expect(
       recordingMatches(
@@ -95,7 +96,7 @@ describe("recordingMatches", () => {
   });
 });
 
-describe("pickRecording", () => {
+describe(pickRecording, () => {
   it("prefers the recording closest to the track's duration", () => {
     const picked = pickRecording(
       [
@@ -104,6 +105,7 @@ describe("pickRecording", () => {
       ],
       query
     );
+
     expect(picked?.id).toBe(2);
   });
 
@@ -115,6 +117,7 @@ describe("pickRecording", () => {
       ],
       query
     );
+
     expect(picked).toBeNull();
   });
 
@@ -123,11 +126,12 @@ describe("pickRecording", () => {
       ...query,
       durationSeconds: 0,
     });
+
     expect(picked?.id).toBe(3);
   });
 });
 
-describe("collectNeteaseLyrics", () => {
+describe(collectNeteaseLyrics, () => {
   it("parses the timed LRC body of a lyric answer", () => {
     const payload = {
       lrc: {
@@ -135,15 +139,16 @@ describe("collectNeteaseLyrics", () => {
           "[00:01.00]E stammi piu vicino\n[00:03.50]And stay closer to me\n",
       },
     };
-    expect(collectNeteaseLyrics(payload)).toEqual([
+
+    expect(collectNeteaseLyrics(payload)).toStrictEqual([
       { startTimeMs: 1000, text: "E stammi piu vicino" },
       { startTimeMs: 3500, text: "And stay closer to me" },
     ]);
   });
 
   it("answers empty for shapes that carry no lyric", () => {
-    expect(collectNeteaseLyrics(null)).toEqual([]);
-    expect(collectNeteaseLyrics({})).toEqual([]);
-    expect(collectNeteaseLyrics({ lrc: {} })).toEqual([]);
+    expect(collectNeteaseLyrics(null)).toStrictEqual([]);
+    expect(collectNeteaseLyrics({})).toStrictEqual([]);
+    expect(collectNeteaseLyrics({ lrc: {} })).toStrictEqual([]);
   });
 });

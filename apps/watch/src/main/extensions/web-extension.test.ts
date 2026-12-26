@@ -15,7 +15,7 @@ import path from "node:path";
 import { crc32 } from "node:zlib";
 
 import type { WebExtensionSpec } from "@lounge/plugin-kit";
-import { expect, test } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { ensureInstalled, extensionDir, isInstalled } from "./web-extension";
 
@@ -134,159 +134,174 @@ const offline = () => {
   };
 };
 
-test("the install directory carries the shim version", () => {
-  expect(path.basename(extensionDir("/tmp", spec))).toBe("test-extension-lw2");
-  expect(
-    path.basename(extensionDir("/tmp", { ...spec, shimVersion: undefined }))
-  ).toBe("test-extension-lw1");
-});
-
-test("offline, an installed copy is used and left in place", async () => {
-  const dir = userDataDir();
-  const installed = installCopy(dir, "v1.0.0");
-  const network = offline();
-
-  try {
-    await expect(ensureInstalled(dir, spec)).resolves.toEqual({ ok: true });
-    expect(network.calls()).toBeGreaterThan(0);
-    expect(readFileSync(path.join(installed, "version.txt"), "utf-8")).toBe(
-      "v1.0.0"
-    );
-  } finally {
-    network.restore();
-  }
-});
-
-test("offline with nothing installed installs nothing and says so", async () => {
-  const dir = userDataDir();
-  const network = offline();
-
-  try {
-    await expect(ensureInstalled(dir, spec)).resolves.toEqual({
-      failure: "download",
-      ok: false,
-    });
-    expect(isInstalled(extensionDir(dir, spec))).toBe(false);
-  } finally {
-    network.restore();
-  }
-});
-
-test("an installed copy of the pinned version is patched, once, without the network", async () => {
-  const dir = userDataDir();
-  // The copy on disk *is* the pinned release, so there is nothing to check up on.
-  const installed = installCopy(dir, "v2.0.0");
-  const pinned = { ...spec, pinnedTag: "v2.0.0" };
-  const network = offline();
-
-  try {
-    await ensureInstalled(dir, pinned);
-    // The pinned version is already installed: the network is not even asked
-    expect(network.calls()).toBe(0);
-
-    for (const source of [
-      readFileSync(path.join(installed, "js/background.js"), "utf-8"),
-      readFileSync(path.join(installed, "js/content.js"), "utf-8"),
-    ]) {
-      expect(source.startsWith("/* LOUNGE_SHIM_START v2 */")).toBe(true);
-      expect(source).toContain(spec.shim);
-      expect(source).toContain("LOUNGE_SHIM_END */");
-    }
-
-    await ensureInstalled(dir, pinned);
-
-    // A second pass must not stack a second shim - the script would declare it twice
-    for (const file of ["js/background.js", "js/content.js"]) {
-      const source = readFileSync(path.join(installed, file), "utf-8");
-      expect(source.split("LOUNGE_SHIM_START")).toHaveLength(2);
-    }
-  } finally {
-    network.restore();
-  }
-});
-
-test("an install left by an older shim version is removed", async () => {
-  const dir = userDataDir();
-  const stale = path.join(dir, "test-extension-lw1");
-  const namedLegacy = path.join(dir, "old-extension-name");
-  for (const gone of [stale, namedLegacy]) {
-    mkdirSync(gone, { recursive: true });
-    writeFileSync(path.join(gone, "manifest.json"), "{}");
-  }
-  installCopy(dir);
-  const network = offline();
-
-  try {
-    await ensureInstalled(dir, {
-      ...spec,
-      legacyNames: ["old-extension-name"],
-    });
-    expect(existsSync(stale)).toBe(false);
-    expect(existsSync(namedLegacy)).toBe(false);
-    expect(isInstalled(extensionDir(dir, spec))).toBe(true);
-  } finally {
-    network.restore();
-  }
-});
-
-test("a published release is downloaded when the versions differ", async () => {
-  const dir = userDataDir();
-  installCopy(dir, "v1.0.0");
-  const original = globalThis.fetch;
-  const zip = zipStore({ "manifest.json": '{"name":"Test extension"}' });
-
-  globalThis.fetch = ((url: string) =>
-    Promise.resolve(
-      url.includes("api.github.com")
-        ? Response.json(RELEASE)
-        : new Response(new Uint8Array(zip), { status: 200 })
-    )) as typeof fetch;
-
-  try {
-    await expect(ensureInstalled(dir, spec)).resolves.toEqual({ ok: true });
-    const installed = extensionDir(dir, spec);
-    expect(readFileSync(path.join(installed, "version.txt"), "utf-8")).toBe(
-      "v9.9.9"
+describe("web extension", () => {
+  it("the install directory carries the shim version", () => {
+    expect(path.basename(extensionDir("/tmp", spec))).toBe(
+      "test-extension-lw2"
     );
     expect(
-      readFileSync(path.join(installed, "manifest.json"), "utf-8")
-    ).toContain("Test extension");
-  } finally {
-    globalThis.fetch = original;
-  }
-});
+      path.basename(extensionDir("/tmp", { ...spec, shimVersion: undefined }))
+    ).toBe("test-extension-lw1");
+  });
 
-test("a release that does not match the pinned hash is refused", async () => {
-  const dir = userDataDir();
-  const original = globalThis.fetch;
-  const zip = zipStore({ "manifest.json": '{"name":"Test extension"}' });
+  it("offline, an installed copy is used and left in place", async () => {
+    const dir = userDataDir();
+    const installed = installCopy(dir, "v1.0.0");
+    const network = offline();
 
-  globalThis.fetch = ((url: string) =>
-    Promise.resolve(
-      url.includes("api.github.com")
-        ? Response.json(RELEASE)
-        : new Response(new Uint8Array(zip), { status: 200 })
-    )) as typeof fetch;
+    try {
+      await expect(ensureInstalled(dir, spec)).resolves.toStrictEqual({
+        ok: true,
+      });
+      expect(network.calls()).toBeGreaterThan(0);
+      expect(readFileSync(path.join(installed, "version.txt"), "utf-8")).toBe(
+        "v1.0.0"
+      );
+    } finally {
+      network.restore();
+    }
+  });
 
-  try {
-    // Nothing is written on a mismatch: not the extension, not the version file.
-    const wrongHash = { ...spec, sha256: "0".repeat(64) };
-    await expect(ensureInstalled(dir, wrongHash)).resolves.toEqual({
-      failure: "hash",
-      ok: false,
-    });
-    expect(isInstalled(extensionDir(dir, spec))).toBe(false);
+  it("offline with nothing installed installs nothing and says so", async () => {
+    const dir = userDataDir();
+    const network = offline();
 
-    // And the same bytes install once the hash is the one the app trusts.
-    const rightHash = {
-      ...spec,
-      sha256: createHash("sha256").update(zip).digest("hex"),
-    };
-    await expect(ensureInstalled(dir, rightHash)).resolves.toEqual({
-      ok: true,
-    });
-    expect(isInstalled(extensionDir(dir, spec))).toBe(true);
-  } finally {
-    globalThis.fetch = original;
-  }
+    try {
+      await expect(ensureInstalled(dir, spec)).resolves.toStrictEqual({
+        failure: "download",
+        ok: false,
+      });
+      expect(isInstalled(extensionDir(dir, spec))).toBe(false);
+    } finally {
+      network.restore();
+    }
+  });
+
+  it("an installed copy of the pinned version is patched, once, without the network", async () => {
+    const dir = userDataDir();
+    // The copy on disk *is* the pinned release, so there is nothing to check up on.
+    const installed = installCopy(dir, "v2.0.0");
+    const pinned = { ...spec, pinnedTag: "v2.0.0" };
+    const network = offline();
+
+    try {
+      await ensureInstalled(dir, pinned);
+
+      // The pinned version is already installed: the network is not even asked
+      expect(network.calls()).toBe(0);
+
+      for (const source of [
+        readFileSync(path.join(installed, "js/background.js"), "utf-8"),
+        readFileSync(path.join(installed, "js/content.js"), "utf-8"),
+      ]) {
+        expect(source.startsWith("/* LOUNGE_SHIM_START v2 */")).toBe(true);
+        expect(source).toContain(spec.shim);
+        expect(source).toContain("LOUNGE_SHIM_END */");
+      }
+
+      await ensureInstalled(dir, pinned);
+
+      // A second pass must not stack a second shim - the script would declare it twice
+      for (const file of ["js/background.js", "js/content.js"]) {
+        const source = readFileSync(path.join(installed, file), "utf-8");
+
+        expect(source.split("LOUNGE_SHIM_START")).toHaveLength(2);
+      }
+    } finally {
+      network.restore();
+    }
+  });
+
+  it("an install left by an older shim version is removed", async () => {
+    const dir = userDataDir();
+    const stale = path.join(dir, "test-extension-lw1");
+    const namedLegacy = path.join(dir, "old-extension-name");
+    for (const gone of [stale, namedLegacy]) {
+      mkdirSync(gone, { recursive: true });
+      writeFileSync(path.join(gone, "manifest.json"), "{}");
+    }
+    installCopy(dir);
+    const network = offline();
+
+    try {
+      await ensureInstalled(dir, {
+        ...spec,
+        legacyNames: ["old-extension-name"],
+      });
+
+      expect(existsSync(stale)).toBe(false);
+      expect(existsSync(namedLegacy)).toBe(false);
+      expect(isInstalled(extensionDir(dir, spec))).toBe(true);
+    } finally {
+      network.restore();
+    }
+  });
+
+  it("a published release is downloaded when the versions differ", async () => {
+    const dir = userDataDir();
+    installCopy(dir, "v1.0.0");
+    const original = globalThis.fetch;
+    const zip = zipStore({ "manifest.json": '{"name":"Test extension"}' });
+
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        url.includes("api.github.com")
+          ? Response.json(RELEASE)
+          : new Response(new Uint8Array(zip), { status: 200 })
+      )) as typeof fetch;
+
+    try {
+      await expect(ensureInstalled(dir, spec)).resolves.toStrictEqual({
+        ok: true,
+      });
+
+      const installed = extensionDir(dir, spec);
+
+      expect(readFileSync(path.join(installed, "version.txt"), "utf-8")).toBe(
+        "v9.9.9"
+      );
+      expect(
+        readFileSync(path.join(installed, "manifest.json"), "utf-8")
+      ).toContain("Test extension");
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("a release that does not match the pinned hash is refused", async () => {
+    const dir = userDataDir();
+    const original = globalThis.fetch;
+    const zip = zipStore({ "manifest.json": '{"name":"Test extension"}' });
+
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        url.includes("api.github.com")
+          ? Response.json(RELEASE)
+          : new Response(new Uint8Array(zip), { status: 200 })
+      )) as typeof fetch;
+
+    try {
+      // Nothing is written on a mismatch: not the extension, not the version file.
+      const wrongHash = { ...spec, sha256: "0".repeat(64) };
+
+      await expect(ensureInstalled(dir, wrongHash)).resolves.toStrictEqual({
+        failure: "hash",
+        ok: false,
+      });
+      expect(isInstalled(extensionDir(dir, spec))).toBe(false);
+
+      // And the same bytes install once the hash is the one the app trusts.
+      const rightHash = {
+        ...spec,
+        sha256: createHash("sha256").update(zip).digest("hex"),
+      };
+
+      await expect(ensureInstalled(dir, rightHash)).resolves.toStrictEqual({
+        ok: true,
+      });
+      expect(isInstalled(extensionDir(dir, spec))).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
 });

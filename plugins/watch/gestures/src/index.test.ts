@@ -10,8 +10,10 @@ describe("gestures", () => {
   it("declares a DOM-injecting plugin whose settings cover every gesture", () => {
     expect(plugin.id).toBe("gestures");
     expect(plugin.name).toBe("Mouse gestures");
-    expect(plugin.capabilities).toEqual({ dom: true });
-    expect((plugin.settings?.fields ?? []).map((field) => field.key)).toEqual([
+    expect(plugin.capabilities).toStrictEqual({ dom: true });
+    expect(
+      (plugin.settings?.fields ?? []).map((field) => field.key)
+    ).toStrictEqual([
       "volume",
       "seek",
       "speed",

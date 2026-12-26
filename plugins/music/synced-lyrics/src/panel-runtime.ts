@@ -180,7 +180,6 @@ export const installPanel = (
    * as the primary text, the translation beneath it when there is one, and the
    * original alone otherwise — the same row the in-page layer renders.
    */
-  // oxlint-disable-next-line consistent-function-scoping -- must stay inside the serialised function: the panel document has no module scope.
   const paintRow = (index: number): void => {
     const row = rows[index];
     if (row === undefined) {

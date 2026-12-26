@@ -66,7 +66,9 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
   try {
     installPageTransport({
       execute: (source) => webFrame.executeJavaScript(source),
-      warn: (message) => console.warn(`[lounge-music] ${message}`),
+      warn: (message) => {
+        console.warn(`[lounge-music] ${message}`);
+      },
     });
   } catch {
     // A page we cannot reach has no transport; the hook reports that per call.

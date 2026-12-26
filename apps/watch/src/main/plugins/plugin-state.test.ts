@@ -18,7 +18,7 @@ const definition = (
   ...overrides,
 });
 
-describe("buildPluginState", () => {
+describe(buildPluginState, () => {
   it("lists every registered plugin in order with its enabled flag", () => {
     const state = buildPluginState({
       configStore: configStore(),
@@ -29,7 +29,9 @@ describe("buildPluginState", () => {
       enabled: ["b"],
     });
 
-    expect(state.plugins.map((entry) => [entry.id, entry.enabled])).toEqual([
+    expect(
+      state.plugins.map((entry) => [entry.id, entry.enabled])
+    ).toStrictEqual([
       ["a", false],
       ["b", true],
     ]);
@@ -58,7 +60,8 @@ describe("buildPluginState", () => {
     });
 
     const [entry] = state.plugins;
-    expect(entry?.values).toEqual({ volume: false });
+
+    expect(entry?.values).toStrictEqual({ volume: false });
     expect(entry?.warning).toContain("Injects into the page");
     expect(entry?.settings?.fields).toHaveLength(1);
   });

@@ -44,7 +44,7 @@ export interface VideoDetails {
 }
 
 export const browsePayload = (continuation?: string) =>
-  continuation
+  continuation !== undefined && continuation !== ""
     ? { continuation }
     : { browseId: `VL${WATCH_LATER_PLAYLIST_ID}` };
 
@@ -119,7 +119,7 @@ const textOf = (input: unknown): string | undefined => {
   if (Array.isArray(input)) {
     for (const entry of input) {
       const text = textOf(entry);
-      if (text) {
+      if (text !== undefined && text !== "") {
         return text;
       }
     }
@@ -425,7 +425,10 @@ export const parseIdentity = (data: unknown): SessionIdentity | undefined => {
     }
     const handle = textOf(child(node, "channelHandle"));
     const name = textOf(child(node, "accountName"));
-    if (handle || name) {
+    if (
+      (handle !== undefined && handle !== "") ||
+      (name !== undefined && name !== "")
+    ) {
       return {
         byline: textOf(child(node, "accountByline")),
         handle,

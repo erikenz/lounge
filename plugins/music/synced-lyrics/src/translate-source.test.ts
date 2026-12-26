@@ -60,7 +60,7 @@ const callsTo = (
   };
 };
 
-describe("translateRows", () => {
+describe(translateRows, () => {
   it("does nothing while translation is off", async () => {
     const { fetch, urls } = callsTo(THREE_LINES);
 
@@ -70,7 +70,7 @@ describe("translateRows", () => {
       { fetch }
     );
 
-    expect(urls).toEqual([]);
+    expect(urls).toStrictEqual([]);
     expect(result.rows).toBe(rows);
     expect(result.status).toBe("");
   });
@@ -81,17 +81,19 @@ describe("translateRows", () => {
     const result = await translateRows(rows, translating, { fetch });
 
     expect(urls).toHaveLength(1);
+
     const url = new URL(urls[0] ?? "");
+
     expect(url.origin).toBe("https://translate.googleapis.com");
     expect(url.searchParams.get("tl")).toBe("pt-BR");
     expect(url.searchParams.get("q")).toBe("one\ntwo\nthree");
-    expect(result.rows.map((row) => row.translation)).toEqual([
+    expect(result.rows.map((row) => row.translation)).toStrictEqual([
       "uno",
       "dos",
       "tres",
     ]);
     // The timing is untouched: the layer is driven by the same rows.
-    expect(result.rows.map((row) => row.startTimeMs)).toEqual([
+    expect(result.rows.map((row) => row.startTimeMs)).toStrictEqual([
       0, 5000, 12_500,
     ]);
     expect(result.status).toBe("");
@@ -106,7 +108,7 @@ describe("translateRows", () => {
       { fetch }
     );
 
-    expect(result.rows.map((row) => row.translation)).toEqual([
+    expect(result.rows.map((row) => row.translation)).toStrictEqual([
       null,
       null,
       null,
@@ -150,7 +152,7 @@ describe("translateRows", () => {
       { fetch }
     );
 
-    expect(result.rows.map((row) => row.translation)).toEqual([
+    expect(result.rows.map((row) => row.translation)).toStrictEqual([
       "uno",
       null,
       "tres",
@@ -167,7 +169,7 @@ describe("translateRows", () => {
 
     const result = await translateRows(rows, translating, { fetch });
 
-    expect(result.rows.map((row) => row.translation)).toEqual([
+    expect(result.rows.map((row) => row.translation)).toStrictEqual([
       null,
       null,
       null,
@@ -190,7 +192,7 @@ describe("translateRows", () => {
     });
 
     expect(result.status).toContain("Translation failed");
-    expect(result.rows.map((row) => row.translation)).toEqual([
+    expect(result.rows.map((row) => row.translation)).toStrictEqual([
       null,
       null,
       null,
@@ -213,7 +215,7 @@ describe("translateRows", () => {
     const second = await translateRows(rows, translating, { cache, fetch });
 
     expect(urls).toHaveLength(1);
-    expect(second.rows.map((row) => row.translation)).toEqual([
+    expect(second.rows.map((row) => row.translation)).toStrictEqual([
       "uno",
       "dos",
       "tres",

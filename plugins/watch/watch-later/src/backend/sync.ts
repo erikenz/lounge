@@ -157,12 +157,14 @@ export class WatchLaterSync {
     let pages = 0;
     let items = 0;
     let totalItems: number | undefined;
-    let continuation: string | undefined = options.resume
-      ? (this.#sink.loadCursor(accountId)?.continuation ?? undefined)
-      : undefined;
-    let pageIndex = options.resume
-      ? (this.#sink.loadCursor(accountId)?.page_index ?? 0)
-      : 0;
+    let continuation: string | undefined =
+      options.resume === true
+        ? (this.#sink.loadCursor(accountId)?.continuation ?? undefined)
+        : undefined;
+    let pageIndex =
+      options.resume === true
+        ? (this.#sink.loadCursor(accountId)?.page_index ?? 0)
+        : 0;
     // Only a walk that starts at the first page has seen the whole list by the time it runs out
     // of pages. One resumed from the middle saw the tail, and the ids on the pages before it are
     // not gone just because this walk never looked at them.
@@ -170,7 +172,11 @@ export class WatchLaterSync {
 
     try {
       for (;;) {
-        if (options.maxPages && pages >= options.maxPages) {
+        if (
+          options.maxPages !== undefined &&
+          options.maxPages > 0 &&
+          pages >= options.maxPages
+        ) {
           this.#finish(runId, pages, items, "partial");
           return {
             completed: false,
@@ -195,12 +201,12 @@ export class WatchLaterSync {
         ({ continuation } = page);
         // The cursor exists to continue a walk. A top-up that deliberately starts from page one
         // is not that walk, and must leave the interrupted one's position where it was.
-        if (options.resume) {
+        if (options.resume === true) {
           this.#sink.saveCursor(accountId, continuation ?? null, pageIndex);
         }
         options.onProgress?.({ items, pages, totalItems });
 
-        if (!continuation) {
+        if (continuation === undefined || continuation === "") {
           break;
         }
       }
@@ -391,18 +397,19 @@ export class WatchLaterSync {
     // the outbox for ever after the user removed the video from the site's own menu.
     const existing = this.#sink.entryFor(accountId, videoId);
 
-    if (existing?.removed_at) {
+    if ((existing?.removed_at ?? "") !== "") {
       return;
     }
 
     // The per-entry id is the precise way, and the only one that works on an entry this app did
     // not add.
-    if (existing?.set_video_id) {
+    const existingSetVideoId = existing?.set_video_id ?? "";
+    if (existingSetVideoId !== "") {
       await this.#removeBySetVideoId(
         transport,
         accountId,
         videoId,
-        existing.set_video_id,
+        existingSetVideoId,
         options
       );
       return;
@@ -424,7 +431,7 @@ export class WatchLaterSync {
         videoId
       );
 
-      if (setVideoId) {
+      if (setVideoId !== undefined && setVideoId !== "") {
         await this.#removeBySetVideoId(
           transport,
           accountId,
@@ -468,8 +475,9 @@ export class WatchLaterSync {
     videoId: string
   ): Promise<string | undefined> {
     const existing = this.#sink.entryFor(accountId, videoId);
-    if (existing?.set_video_id) {
-      return existing.set_video_id;
+    const existingSetVideoId = existing?.set_video_id ?? "";
+    if (existingSetVideoId !== "") {
+      return existingSetVideoId;
     }
 
     let continuation: string | undefined;
@@ -477,16 +485,17 @@ export class WatchLaterSync {
       await this.#limiter.wait();
       const result = await transport.fetchPage(continuation);
       const match = result.items.find((item) => item.videoId === videoId);
-      if (match?.setVideoId) {
+      const matchSetVideoId = match?.setVideoId ?? "";
+      if (matchSetVideoId !== "") {
         this.#sink.upsertEntry({
           accountId,
-          setVideoId: match.setVideoId,
+          setVideoId: matchSetVideoId,
           videoId,
         });
-        return match.setVideoId;
+        return matchSetVideoId;
       }
       ({ continuation } = result);
-      if (!continuation) {
+      if (continuation === undefined || continuation === "") {
         break;
       }
     }

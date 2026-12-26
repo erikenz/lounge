@@ -2,24 +2,8 @@
 // nested inside `installWatchLater`: the function is serialized with
 // `Function.prototype.toString` and executed in the page, where a module-scope
 // helper or import would not exist.
-// oxlint-disable typescript/no-explicit-any -- the page-world bridge and page player are untrusted/legacy structural surfaces read defensively inside the serialized function.
 // oxlint-disable eslint/complexity -- the engine is one install/teardown unit; splitting its DOM lifecycle would break self-containment.
-// oxlint-disable eslint/max-lines-per-function -- same reason: serialized function body must be self-contained.
-// oxlint-disable eslint/max-statements -- same reason.
-// oxlint-disable eslint/max-depth -- same reason.
-// oxlint-disable eslint/max-params -- same reason.
-// oxlint-disable promise/avoid-new -- the session-index retry and page event subscription are timer/callback-shaped DOM surfaces.
-// oxlint-disable promise/prefer-await-to-callbacks -- DOM listeners and page bridge callbacks are callback-shaped.
-// oxlint-disable typescript/no-unsafe-member-access -- page JSON/DOM surfaces are parsed defensively.
-// oxlint-disable typescript/no-unsafe-assignment -- same.
-// oxlint-disable typescript/no-unsafe-argument -- same.
-// oxlint-disable typescript/no-unsafe-return -- same.
-// oxlint-disable typescript/no-unsafe-call -- same.
 // oxlint-disable typescript/strict-boolean-expressions -- DOM checked/unchecked idioms.
-// oxlint-disable unicorn/prefer-dom-node-dataset -- the page script runs against arbitrary DOM; CSS class/attr access remains explicit.
-// oxlint-disable unicorn/prefer-query-selector -- getElementById is not used; class/attr selectors stay explicit.
-// oxlint-disable unicorn/no-array-sort -- page helper sorts no arrays; kept for ported fixture code.
-// oxlint-disable no-bitwise -- gesture/hover selectors do not use bitwise, but the serialized engine keeps parity with existing DOM helpers.
 import type {
   LoungeButtonHandle,
   LoungePageRuntime,

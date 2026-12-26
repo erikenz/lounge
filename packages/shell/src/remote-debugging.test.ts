@@ -13,7 +13,7 @@ describe("remote debugging port", () => {
   });
 
   it("plans the connect URL for the configured port", () => {
-    expect(parseRemoteDebuggingPort("9223")).toEqual({
+    expect(parseRemoteDebuggingPort("9223")).toStrictEqual({
       port: 9223,
       connectUrl: "http://127.0.0.1:9223/json/version",
     });

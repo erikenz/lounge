@@ -6,6 +6,9 @@ out/
 coverage/
 .DS_Store
 
+# Playwright E2E artifacts (see apps/music/playwright.config.ts).
+apps/music/test-results/
+
 # Real recorded traffic is personal session data - local only, never committed.
 packages/testing/fixtures/recorded/
 

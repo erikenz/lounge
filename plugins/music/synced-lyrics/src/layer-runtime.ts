@@ -413,7 +413,9 @@ export const installLyricsLayer = (
         combobox.root.classList.add("lounge-lyrics-provider-ui");
         return {
           element: combobox.root,
-          sync: (value) => combobox.setValue(value),
+          sync: (value) => {
+            combobox.setValue(value);
+          },
         };
       }
       const providerSelect = document.createElement("select");
@@ -534,8 +536,8 @@ export const installLyricsLayer = (
     const clock: { timer?: ReturnType<typeof setInterval> } = {};
 
     const handle: LayerHandle = {
-      apply: () => null,
-      destroy: () => null,
+      apply: (): void => undefined,
+      destroy: (): void => undefined,
       hooks: firstHooks,
       payload: first,
       source: () => pickerValueOf(),

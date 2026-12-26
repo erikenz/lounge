@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { pluginStateSchema, settingsCommandSchema } from "../schemas";
 
 /** The settings contract: what the dialog sends, and what it renders. */
+// oxlint-disable-next-line vitest/prefer-describe-function-title -- `settingsCommandSchema` is not a function; the rule's fix would pass a non-function as the description title.
 describe("settingsCommandSchema", () => {
   it("accepts every action with the fields that action needs", () => {
     const commands = [
@@ -42,6 +43,7 @@ describe("settingsCommandSchema", () => {
         pluginId: "channel-defaults",
         value,
       });
+
       expect(parsed.success).toBe(true);
     }
   });
@@ -142,6 +144,7 @@ describe("settingsCommandSchema", () => {
   });
 });
 
+// oxlint-disable-next-line vitest/prefer-describe-function-title -- `pluginStateSchema` is not a function; the rule's fix would pass a non-function as the description title.
 describe("pluginStateSchema", () => {
   const numberField = {
     key: "step",

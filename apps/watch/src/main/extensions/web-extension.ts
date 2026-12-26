@@ -91,7 +91,7 @@ const SHIM_END = "/* LOUNGE_SHIM_END */";
 const SHIM_START_PATTERN = /\/\* LOUNGE_SHIM_START v\d+ \*\//u;
 
 const markedShim = (spec: WebExtensionSpec): string | null =>
-  spec.shim
+  spec.shim !== undefined && spec.shim !== ""
     ? `/* LOUNGE_SHIM_START v${spec.shimVersion ?? 1} */\n${spec.shim}\n${SHIM_END}`
     : null;
 
@@ -119,7 +119,7 @@ const fetchRelease = async (
   try {
     const endpoint = validatedReleaseUrl(
       spec,
-      spec.pinnedTag
+      spec.pinnedTag !== undefined && spec.pinnedTag !== ""
         ? `${spec.releaseUrl.replace(/\/latest$/u, "")}/tags/${spec.pinnedTag}`
         : spec.releaseUrl
     );
@@ -249,7 +249,7 @@ const verifyAsset = (
 ): boolean => {
   const expected = spec.sha256?.toLowerCase();
 
-  if (!expected) {
+  if (expected === undefined || expected === "") {
     return true;
   }
 
@@ -263,7 +263,11 @@ const verifyAsset = (
     return false;
   }
 
-  if (digest && digest.toLowerCase() !== `sha256:${expected}`) {
+  if (
+    digest !== undefined &&
+    digest !== "" &&
+    digest.toLowerCase() !== `sha256:${expected}`
+  ) {
     console.error(
       `${LOG_PREFIX} the release API reports a different hash than this app trusts ` +
         `(${digest}); refusing to install it`
@@ -280,7 +284,7 @@ const scriptsOfManifest = (manifest: ExtensionManifest) => {
   const background =
     manifest.background?.service_worker ?? manifest.background?.scripts?.[0];
 
-  if (background) {
+  if (background !== undefined && background !== "") {
     files.add(background);
   }
 
@@ -296,7 +300,7 @@ const scriptsOfManifest = (manifest: ExtensionManifest) => {
 const patchScript = (dir: string, spec: WebExtensionSpec, relative: string) => {
   const shim = markedShim(spec);
 
-  if (!shim) {
+  if (shim === null || shim === "") {
     return;
   }
 
@@ -315,7 +319,7 @@ const patchScript = (dir: string, spec: WebExtensionSpec, relative: string) => {
 };
 
 const patchInstalledExtension = (dir: string, spec: WebExtensionSpec) => {
-  if (!(spec.shim && isInstalled(dir))) {
+  if (spec.shim === undefined || spec.shim === "" || !isInstalled(dir)) {
     return;
   }
 
@@ -387,7 +391,8 @@ export const ensureInstalled = async (
 
   if (
     installed &&
-    spec.pinnedTag &&
+    spec.pinnedTag !== undefined &&
+    spec.pinnedTag !== "" &&
     readInstalledVersion(dir) === spec.pinnedTag
   ) {
     patchInstalledExtension(dir, spec);

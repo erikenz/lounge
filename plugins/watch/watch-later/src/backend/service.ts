@@ -180,9 +180,10 @@ export class WatchLaterBackend {
   // --- state and queries --------------------------------------------------
 
   state(): WatchLaterState {
-    const run = this.#activeAccountId
-      ? this.#store.lastSyncRun(this.#activeAccountId)
-      : undefined;
+    const run =
+      this.#activeAccountId !== null && this.#activeAccountId !== ""
+        ? this.#store.lastSyncRun(this.#activeAccountId)
+        : undefined;
     return {
       accounts: this.#accounts,
       activeAccountId: this.#activeAccountId,
@@ -200,14 +201,15 @@ export class WatchLaterBackend {
       needsAuth: this.#needsAuth,
       syncReason: this.#syncReason ?? undefined,
       syncing: this.#syncing,
-      totalEntries: this.#activeAccountId
-        ? this.#store.countEntries(this.#activeAccountId)
-        : 0,
+      totalEntries:
+        this.#activeAccountId !== null && this.#activeAccountId !== ""
+          ? this.#store.countEntries(this.#activeAccountId)
+          : 0,
     };
   }
 
   membership(): string[] {
-    return this.#activeAccountId
+    return this.#activeAccountId !== null && this.#activeAccountId !== ""
       ? this.#store.membershipIds(this.#activeAccountId)
       : [];
   }

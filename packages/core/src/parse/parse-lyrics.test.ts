@@ -7,15 +7,17 @@ import timedFlatFixture from "../../fixtures/browse-lyrics-timed-flat.json";
 import timedFixture from "../../fixtures/browse-lyrics-timed.json";
 import { MAX_LYRIC_LINES, parseBrowseLyrics } from "./parse-lyrics";
 
-describe("parseBrowseLyrics", () => {
+describe(parseBrowseLyrics, () => {
   it("extracts timed lyrics from lyricsData", () => {
     const parsed = parseBrowseLyrics(timedFixture);
 
     expect(parsed.kind).toBe("timed");
+
     if (parsed.kind !== "timed") {
       return;
     }
-    expect(parsed.lines).toEqual([
+
+    expect(parsed.lines).toStrictEqual([
       { text: "Sample lyric line one", startTimeMs: 0 },
       { text: "Sample lyric line two", startTimeMs: 4200 },
       {
@@ -29,10 +31,12 @@ describe("parseBrowseLyrics", () => {
     const parsed = parseBrowseLyrics(timedFlatFixture);
 
     expect(parsed.kind).toBe("timed");
+
     if (parsed.kind !== "timed") {
       return;
     }
-    expect(parsed.lines.map((line) => line.startTimeMs)).toEqual([
+
+    expect(parsed.lines.map((line) => line.startTimeMs)).toStrictEqual([
       1000, 8000, 12_000,
     ]);
   });
@@ -40,7 +44,7 @@ describe("parseBrowseLyrics", () => {
   it("falls back to static lyrics from a description shelf", () => {
     const parsed = parseBrowseLyrics(staticFixture);
 
-    expect(parsed).toEqual({
+    expect(parsed).toStrictEqual({
       kind: "static",
       lyrics: {
         kind: "static",
@@ -51,7 +55,7 @@ describe("parseBrowseLyrics", () => {
 
   it("returns none for an editorial description shelf without a footer", () => {
     // Real traffic: "About the artist" blurbs are description shelves too.
-    expect(parseBrowseLyrics(editorialFixture)).toEqual({ kind: "none" });
+    expect(parseBrowseLyrics(editorialFixture)).toStrictEqual({ kind: "none" });
   });
 
   it("prefers the shelf that carries a footer when several are present", () => {
@@ -59,7 +63,7 @@ describe("parseBrowseLyrics", () => {
       contents: [editorialFixture.contents, staticFixture.contents],
     });
 
-    expect(parsed).toEqual({
+    expect(parsed).toStrictEqual({
       kind: "static",
       lyrics: {
         kind: "static",
@@ -77,13 +81,13 @@ describe("parseBrowseLyrics", () => {
           },
         },
       })
-    ).toEqual({ kind: "none" });
+    ).toStrictEqual({ kind: "none" });
   });
 
   it("returns none when neither shape is present", () => {
-    expect(parseBrowseLyrics(noneFixture)).toEqual({ kind: "none" });
-    expect(parseBrowseLyrics(null)).toEqual({ kind: "none" });
-    expect(parseBrowseLyrics({ lyricsData: "changed shape" })).toEqual({
+    expect(parseBrowseLyrics(noneFixture)).toStrictEqual({ kind: "none" });
+    expect(parseBrowseLyrics(null)).toStrictEqual({ kind: "none" });
+    expect(parseBrowseLyrics({ lyricsData: "changed shape" })).toStrictEqual({
       kind: "none",
     });
   });
@@ -95,7 +99,7 @@ describe("parseBrowseLyrics", () => {
           lyricLine: [{ text: "no timestamp" }, { startTimeMs: 10 }, "junk"],
         },
       })
-    ).toEqual({ kind: "none" });
+    ).toStrictEqual({ kind: "none" });
   });
 
   it("caps a huge lyric payload at the line limit, keeping the sorted head", () => {
@@ -107,12 +111,16 @@ describe("parseBrowseLyrics", () => {
     const parsed = parseBrowseLyrics({ lyricsData: { lyricLine } });
 
     expect(parsed.kind).toBe("timed");
+
     if (parsed.kind !== "timed") {
       return;
     }
+
     expect(parsed.lines).toHaveLength(MAX_LYRIC_LINES);
-    expect(parsed.lines[0]).toEqual({ text: "Line 0", startTimeMs: 0 });
+    expect(parsed.lines[0]).toStrictEqual({ text: "Line 0", startTimeMs: 0 });
+
     const starts = parsed.lines.map((line) => line.startTimeMs);
-    expect(starts).toEqual([...starts].toSorted((a, b) => a - b));
+
+    expect(starts).toStrictEqual([...starts].toSorted((a, b) => a - b));
   });
 });

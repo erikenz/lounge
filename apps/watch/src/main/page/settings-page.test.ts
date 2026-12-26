@@ -6,15 +6,19 @@ import type { SettingsPageTarget } from "./settings-page";
 const target = (
   overrides: Partial<SettingsPageTarget> = {}
 ): SettingsPageTarget => ({
-  executeJavaScript: vi.fn(() => Promise.resolve()),
+  executeJavaScript: vi.fn<(code: string) => Promise<unknown>>(() =>
+    Promise.resolve()
+  ),
   getURL: () => "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
   isDestroyed: () => false,
   ...overrides,
 });
 
-describe("injectSettingsPage", () => {
+describe(injectSettingsPage, () => {
   it("runs the bundle in a live YouTube document", async () => {
-    const executeJavaScript = vi.fn(() => Promise.resolve());
+    const executeJavaScript = vi.fn<(code: string) => Promise<unknown>>(() =>
+      Promise.resolve()
+    );
     const result = await injectSettingsPage(
       target({ executeJavaScript }),
       "window.__injected = true"
@@ -31,7 +35,9 @@ describe("injectSettingsPage", () => {
       "https://youtube.com.evil.test/",
       "not a url",
     ];
-    const spies = urls.map(() => vi.fn(() => Promise.resolve()));
+    const spies = urls.map(() =>
+      vi.fn<(code: string) => Promise<unknown>>(() => Promise.resolve())
+    );
     const results = await Promise.all(
       urls.map((url, index) =>
         injectSettingsPage(
@@ -44,12 +50,16 @@ describe("injectSettingsPage", () => {
       )
     );
 
-    expect(results).toEqual(urls.map(() => false));
+    expect(results).toStrictEqual(urls.map(() => false));
+
     for (const spy of spies) {
       expect(spy).not.toHaveBeenCalled();
     }
 
-    const executeJavaScript = vi.fn(() => Promise.resolve());
+    const executeJavaScript = vi.fn<(code: string) => Promise<unknown>>(() =>
+      Promise.resolve()
+    );
+
     await expect(
       injectSettingsPage(
         target({ executeJavaScript, isDestroyed: () => true }),
@@ -60,11 +70,13 @@ describe("injectSettingsPage", () => {
   });
 
   it("reports a rejected script without throwing", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const failure = new Error("script refused");
     const result = await injectSettingsPage(
       target({
-        executeJavaScript: vi.fn(() => Promise.reject(failure)),
+        executeJavaScript: vi.fn<(code: string) => Promise<unknown>>(() =>
+          Promise.reject(failure)
+        ),
       }),
       "x"
     );
@@ -74,6 +86,7 @@ describe("injectSettingsPage", () => {
       "[lounge-watch] settings page injection failed",
       failure
     );
+
     warn.mockRestore();
   });
 });

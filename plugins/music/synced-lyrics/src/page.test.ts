@@ -160,9 +160,11 @@ const createHarness = (
 };
 
 /** Lets a queued translation request settle. */
-const settle = async (): Promise<void> => await sleep(0);
+const settle = async (): Promise<void> => {
+  await sleep(0);
+};
 
-describe("renderLyricsPageScript", () => {
+describe(renderLyricsPageScript, () => {
   it("is one self-contained program a page can parse", () => {
     const script = renderLyricsPageScript(payload);
 
@@ -189,6 +191,7 @@ describe("renderLyricsPageScript", () => {
     const script = renderLyricsPageTeardownScript();
 
     expect(() => new Script(script)).not.toThrow();
+
     for (const marker of [
       "__loungeLyricsTeardown",
       "__loungeLyricsState",
@@ -200,15 +203,15 @@ describe("renderLyricsPageScript", () => {
   });
 });
 
-describe("createPageLyrics", () => {
+describe(createPageLyrics, () => {
   it("does nothing at all while the display is the floating window", () => {
     const harness = createHarness({
       config: { display: "window" },
       initial: { lyrics: timedLyrics },
     });
 
-    expect(harness.injections).toEqual([]);
-    expect(harness.logs).toEqual([]);
+    expect(harness.injections).toStrictEqual([]);
+    expect(harness.logs).toStrictEqual([]);
   });
 
   it("says so once when the host has no page seam", () => {
@@ -217,7 +220,7 @@ describe("createPageLyrics", () => {
       inject: false,
     });
 
-    expect(harness.injections).toEqual([]);
+    expect(harness.injections).toStrictEqual([]);
     expect(harness.logs).toHaveLength(1);
     expect(harness.logs[0]).toContain("page-injection seam");
   });
@@ -229,7 +232,9 @@ describe("createPageLyrics", () => {
     });
 
     expect(harness.injections).toHaveLength(1);
+
     const [script = ""] = harness.injections;
+
     expect(script).toContain('"text":"two"');
     expect(script).toContain('"startTimeMs":12500');
     expect(script).toContain('"fontSize":20');
@@ -258,6 +263,7 @@ describe("createPageLyrics", () => {
     });
 
     const [script = ""] = harness.injections;
+
     expect(script).toContain('"kind":"static"');
     expect(script).toContain('"text":"third"');
     expect(script).toContain('"startTimeMs":0');
@@ -370,7 +376,9 @@ describe("createPageLyrics", () => {
     await settle();
 
     expect(harness.injections).toHaveLength(2);
+
     const [translated = ""] = harness.injections.slice(-1);
+
     expect(translated).toContain('"translation":"uno"');
     expect(translated).toContain('"translation":"tres"');
     // Still no origin in the program the page runs.
@@ -387,6 +395,7 @@ describe("createPageLyrics", () => {
     await settle();
 
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain('"translation":null');
     expect(last).toContain('"status":"Already in en"');
   });
@@ -401,6 +410,7 @@ describe("createPageLyrics", () => {
     await settle();
 
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain("Translation unavailable (HTTP 500)");
     expect(last).toContain('"translation":null');
   });
@@ -416,6 +426,7 @@ describe("createPageLyrics", () => {
     await settle();
 
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain('"title":"Next"');
     expect(last).not.toContain('"translation":"uno"');
   });
@@ -426,6 +437,7 @@ describe("createPageLyrics", () => {
     harness.dispose();
 
     const [last = ""] = harness.injections.slice(-1);
+
     expect(last).toContain("__loungeLyricsTeardown");
   });
 

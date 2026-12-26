@@ -30,10 +30,18 @@ export const createConsoleLogger = (scope = "@lounge/store"): Logger => {
   };
 
   return {
-    debug: (message, detail) => log("debug", message, detail),
-    info: (message, detail) => log("info", message, detail),
-    warn: (message, detail) => log("warn", message, detail),
-    error: (message, detail) => log("error", message, detail),
+    debug: (message, detail) => {
+      log("debug", message, detail);
+    },
+    info: (message, detail) => {
+      log("info", message, detail);
+    },
+    warn: (message, detail) => {
+      log("warn", message, detail);
+    },
+    error: (message, detail) => {
+      log("error", message, detail);
+    },
   };
 };
 

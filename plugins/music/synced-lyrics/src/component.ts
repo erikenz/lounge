@@ -249,7 +249,7 @@ export const createComponent = (
       reported.add(videoId);
       if (reported.size > CACHE_CAPACITY) {
         const oldest = reported.values().next();
-        if (!oldest.done) {
+        if (oldest.done !== true) {
           reported.delete(oldest.value);
         }
       }

@@ -15,7 +15,7 @@ const ELSEWHERE = "https://evil.test/";
  * The transition table, which is the whole of the app's navigation boundary.
  * Rows are the document the window shows, columns the document it would move to.
  */
-describe("mayNavigate", () => {
+describe(mayNavigate, () => {
   it("lets the sign-in flow start from the music page", () => {
     expect(mayNavigate(MUSIC, SIGN_IN)).toBe(true);
     expect(mayNavigate(MUSIC, SIGN_IN_STEP)).toBe(true);

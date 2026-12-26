@@ -192,7 +192,7 @@ const resolvedArtifactUrl = async (
   // SAFETY: the access surface is the library's own resolution — the only
   // authority for where the release directory is — typed as the one method
   // and shape it is used through.
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: see above.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above.
   const access = updater as unknown as UpdateInfoAndProviderAccess;
   const { provider } = await access.getUpdateInfoAndProvider();
   return provider.resolveFiles(info)[0]?.url.toString();
@@ -482,7 +482,7 @@ export const createUpdateController = (
       console.info("[lounge-music] update check skipped (unpackaged build)");
       return;
     }
-    if (!process.env.APPIMAGE) {
+    if (process.env.APPIMAGE === undefined || process.env.APPIMAGE === "") {
       console.info(
         "[lounge-music] update check skipped (not an AppImage install)"
       );

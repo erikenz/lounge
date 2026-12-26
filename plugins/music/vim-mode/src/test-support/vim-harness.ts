@@ -350,10 +350,14 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
     );
 
   return {
-    blurWindow: () => notify(windowListeners, "blur", {}),
+    blurWindow: () => {
+      notify(windowListeners, "blur", {});
+    },
     bodyScrollHeight: () => body.scrollHeight,
     element: (elementOptions) => createElement("div", elementOptions),
-    focus: (element) => element.focus(),
+    focus: (element) => {
+      element.focus();
+    },
     hud: () =>
       created.find(
         (element) =>
@@ -365,7 +369,9 @@ export const runVimEngine = (options: VimHarnessOptions = {}): VimHarness => {
     onPageKeydown: (listener: (key: string) => void) => {
       pageListeners.set("keydown", [
         ...(pageListeners.get("keydown") ?? []),
-        (event) => listener(event.key ?? ""),
+        (event) => {
+          listener(event.key ?? "");
+        },
       ]);
     },
     /** Every key a page-side `document` keydown handler saw, in order. */

@@ -33,15 +33,16 @@ describe("volume-step panel commands", () => {
     handlePanelCommand(ctx, NUDGE_ACTION, 1);
 
     expect(stateStore.get().playback.volume).toBe(1);
+
     await cleanup();
   });
 
   it("rejects an action it does not implement", async () => {
     const { cleanup, ctx, stateStore } = await createTestContext(plugin);
 
-    expect(() => handlePanelCommand(ctx, "set-volume", 0.5)).toThrow(
-      /unknown action/u
-    );
+    expect(() => {
+      handlePanelCommand(ctx, "set-volume", 0.5);
+    }).toThrow(/unknown action/u);
     expect(stateStore.get().playback.volume).toBe(1);
 
     await cleanup();
@@ -51,10 +52,11 @@ describe("volume-step panel commands", () => {
     const { cleanup, ctx, stateStore } = await createTestContext(plugin);
 
     for (const value of [0, 2, "up", null, undefined]) {
-      expect(() => handlePanelCommand(ctx, NUDGE_ACTION, value)).toThrow(
-        /must be 1 or -1/u
-      );
+      expect(() => {
+        handlePanelCommand(ctx, NUDGE_ACTION, value);
+      }).toThrow(/must be 1 or -1/u);
     }
+
     expect(stateStore.get().playback.volume).toBe(1);
 
     await cleanup();

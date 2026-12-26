@@ -236,7 +236,6 @@ const createHarness = (
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above; the second hop narrows the component's `void`-capable return, which this component never takes.
   const dispose = component(ctx as unknown as PluginContext) as () => void;
 
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: see above.
   return {
     calls,
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: same double as the component call above; the fake context is the truth.
@@ -266,11 +265,13 @@ describe("synced-lyrics component", () => {
 
     await settle();
 
-    expect(harness.store.get().lyrics).toEqual({
+    expect(harness.store.get().lyrics).toStrictEqual({
       kind: "timed",
       lines: [{ startTimeMs: 18_830, text: "We're no strangers to love" }],
     });
+
     const asked = new URL(harness.calls[0] ?? "");
+
     expect(asked.searchParams.get("artist_name")).toBe("Rick Astley");
     expect(asked.searchParams.get("track_name")).toBe(
       "Never Gonna Give You Up"
@@ -293,6 +294,7 @@ describe("synced-lyrics component", () => {
     await settle();
 
     const asked = new URL(harness.calls[0] ?? "");
+
     expect(asked.searchParams.get("duration")).toBe("214");
   });
 
@@ -307,6 +309,7 @@ describe("synced-lyrics component", () => {
     await settle();
 
     const asked = new URL(harness.calls[0] ?? "");
+
     expect(asked.searchParams.get("duration")).toBe("813");
   });
 
@@ -394,11 +397,13 @@ describe("synced-lyrics component", () => {
     });
     await settle();
 
-    expect(harness.store.get().lyrics).toEqual({
+    expect(harness.store.get().lyrics).toStrictEqual({
       kind: "static",
       text: "YouTube's own lyric text\nsecond line",
     });
+
     const paths = harness.calls.map((url) => new URL(url).pathname);
+
     expect(paths.some((p) => p.includes("/next"))).toBe(true);
     expect(paths.some((p) => p.includes("/browse"))).toBe(true);
     // LRCLIB and NetEase were never asked.
@@ -430,7 +435,7 @@ describe("synced-lyrics component", () => {
     });
     await settle();
 
-    expect(harness.store.get().lyrics).toEqual({
+    expect(harness.store.get().lyrics).toStrictEqual({
       kind: "timed",
       lines: [
         { startTimeMs: 0, text: "♪" },
@@ -592,17 +597,20 @@ describe("synced-lyrics component", () => {
       fallback: false,
     });
     await settle();
+
     expect(harness.store.get().lyrics).toMatchObject({ kind: "timed" });
 
     harness.changeConfig("youtube");
     await settle();
 
-    expect(harness.store.get().lyrics).toEqual({
+    expect(harness.store.get().lyrics).toStrictEqual({
       kind: "static",
       text: "YouTube's own lyric text\nsecond line",
     });
+
     // The InnerTube calls after the switch: /next + /browse, nothing else.
     const paths = harness.calls.map((url) => new URL(url).pathname);
+
     expect(paths.filter((p) => p.includes("/next"))).toHaveLength(1);
     expect(paths.filter((p) => p.includes("/browse"))).toHaveLength(1);
   });
@@ -631,12 +639,12 @@ describe("synced-lyrics component", () => {
 
     await settle();
 
-    expect(harness.store.get().lyrics).toEqual({
+    expect(harness.store.get().lyrics).toStrictEqual({
       kind: "static",
       text: "the shelf",
     });
     expect(harness.store.lyricsWrites()).toHaveLength(0);
-    expect(harness.logs).toEqual([]);
+    expect(harness.logs).toStrictEqual([]);
   });
 
   it("does not replace timed lyrics the resolver already wrote", async () => {
@@ -655,6 +663,7 @@ describe("synced-lyrics component", () => {
   it("re-asserts its timed set when the resolver writes static for the same track", async () => {
     const harness = createHarness();
     await settle();
+
     expect(harness.store.lyricsWrites()).toHaveLength(1);
 
     harness.store.fromResolver({ kind: "static", text: "late shelf" });
@@ -683,6 +692,7 @@ describe("synced-lyrics component", () => {
   it("answers a replay from memory instead of refetching", async () => {
     const harness = createHarness();
     await settle();
+
     expect(harness.calls).toHaveLength(1);
 
     harness.store.update({ track: null });
@@ -743,11 +753,14 @@ describe("synced-lyrics component", () => {
     // The first attempt plus its retry, and then the flag settles: waiting
     // longer buys no further attempt.
     const afterBound = asked;
+
     expect(isRetrying(harness.ctx, "one")).toBe(true);
+
     await delay(100);
     await settle();
 
     expect(asked).toBeGreaterThan(afterBound);
+
     const afterRetry = asked;
     await delay(100);
     await settle();
@@ -814,7 +827,8 @@ describe("synced-lyrics component", () => {
     const before = harness.calls.length;
     harness.store.update({ track: track("video-0") });
     await settle();
-    expect(harness.calls.length).toBe(before + 1);
+
+    expect(harness.calls).toHaveLength(before + 1);
   });
 
   it("stops writing once disposed", async () => {

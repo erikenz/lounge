@@ -45,7 +45,7 @@ export const siteCookieString = (
     byName.set(cookie.name, cookie.value);
   }
   const siteApisid = byName.get("__Secure-3PAPISID");
-  if (!byName.has("SAPISID") && siteApisid) {
+  if (!byName.has("SAPISID") && siteApisid !== undefined && siteApisid !== "") {
     byName.set("SAPISID", siteApisid);
   }
   return [...byName].map(([name, value]) => `${name}=${value}`).join("; ");
@@ -251,7 +251,7 @@ export class WatchLaterSession {
     }
     try {
       const cookies = await renew();
-      if (!cookies) {
+      if (cookies === undefined || cookies === "") {
         return false;
       }
       // The visitor is kept: a renewal is a refresh of the cookies, not a new client showing up.

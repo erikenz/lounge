@@ -12,7 +12,7 @@ const definition = (
   ...(settings === undefined ? {} : { settings }),
 });
 
-describe("describeSettings", () => {
+describe(describeSettings, () => {
   it("returns the plugin's descriptor", () => {
     const descriptor = {
       fields: [
@@ -95,11 +95,12 @@ describe("describeSettings", () => {
     });
 
     const settings = describeSettings(descriptor);
-    expect(structuredClone(settings)).toEqual(settings);
+
+    expect(structuredClone(settings)).toStrictEqual(settings);
   });
 });
 
-describe("readSettingsDefaults", () => {
+describe(readSettingsDefaults, () => {
   const schemaWithDefaults = {
     safeParse: () => ({
       data: {

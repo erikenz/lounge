@@ -113,6 +113,7 @@ describe("settings command dispatch", () => {
     await run(recording, { action: "enable", pluginId: preciseVolume.id });
 
     expect(recording.calls).toStrictEqual([`enable:${preciseVolume.id}`]);
+
     await cleanup();
   });
 
@@ -145,6 +146,7 @@ describe("settings command dispatch", () => {
     });
 
     expect(recording.calls).toStrictEqual([`enable:${injecting.id}`]);
+
     await cleanup();
   });
 
@@ -158,6 +160,7 @@ describe("settings command dispatch", () => {
     });
 
     expect(recording.calls).toStrictEqual([`enable:${preciseVolume.id}`]);
+
     await cleanup();
   });
 
@@ -168,6 +171,7 @@ describe("settings command dispatch", () => {
     await run(recording, { action: "enable", pluginId: preciseVolume.id });
 
     expect(recording.calls).toStrictEqual([]);
+
     await cleanup();
   });
 
@@ -178,6 +182,7 @@ describe("settings command dispatch", () => {
     await run(recording, { action: "disable", pluginId: preciseVolume.id });
 
     expect(recording.calls).toStrictEqual([`disable:${preciseVolume.id}`]);
+
     await cleanup();
   });
 
@@ -189,6 +194,7 @@ describe("settings command dispatch", () => {
       run(recording, { action: "disable", pluginId: preciseVolume.id })
     ).rejects.toThrow(/is not enabled/u);
     expect(recording.calls).toStrictEqual([]);
+
     await cleanup();
   });
 
@@ -218,6 +224,7 @@ describe("settings command dispatch", () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
 
     expect(ctx.get("step")).toBeUndefined();
+
     await run(targetsFor(preciseVolume, ctx), {
       action: SET_CONFIG_ACTION,
       path: "step",
@@ -226,6 +233,7 @@ describe("settings command dispatch", () => {
     });
 
     expect(ctx.get("step")).toBe(0.05);
+
     await cleanup();
   });
 
@@ -241,6 +249,7 @@ describe("settings command dispatch", () => {
       })
     ).rejects.toThrow(/Invalid config/u);
     expect(ctx.get("step")).toBeUndefined();
+
     await cleanup();
   });
 
@@ -263,6 +272,7 @@ describe("settings command dispatch", () => {
       })
     ).rejects.toThrow(/needs \{ path, value \}/u);
     expect(ctx.get("step")).toBeUndefined();
+
     await cleanup();
   });
 
@@ -277,6 +287,7 @@ describe("settings command dispatch", () => {
         value: 1,
       })
     ).rejects.toThrow(/Invalid plugin config path/u);
+
     await cleanup();
   });
 
@@ -292,6 +303,7 @@ describe("settings command dispatch", () => {
         value: 0.02,
       })
     ).rejects.toThrow(/has no active context/u);
+
     await cleanup();
   });
 
@@ -301,7 +313,7 @@ describe("settings command dispatch", () => {
     ctx.set("autoOpenPanel", true);
     // Not an editable field: reset must leave remembered state alone.
     ctx.set("volume", 0.3);
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     ctx.onConfigChange(listener);
 
     await run(targetsFor(preciseVolume, ctx), {
@@ -314,7 +326,8 @@ describe("settings command dispatch", () => {
     expect(ctx.get("volume")).toBe(0.3);
     // A live plugin is notified through its own config subscription, so the
     // reset reaches its running component like any other config write.
-    expect(listener).toHaveBeenCalled();
+    expect(listener).toHaveBeenCalledWith();
+
     await cleanup();
   });
 
@@ -339,6 +352,7 @@ describe("settings command dispatch", () => {
       volume: 0.3,
     });
     expect(recording.calls).toStrictEqual([]);
+
     await cleanup();
   });
 
@@ -355,6 +369,7 @@ describe("settings command dispatch", () => {
         pluginId: noConfig.id,
       })
     ).rejects.toThrow(/declares no config schema/u);
+
     await cleanup();
   });
 
@@ -372,6 +387,7 @@ describe("settings command dispatch", () => {
 
     expect(recording.calls).toStrictEqual([]);
     expect(enable).not.toHaveBeenCalled();
+
     await cleanup();
   });
 });
@@ -390,7 +406,8 @@ describe("settings command open-panel", () => {
 
     await run(recording, { action: "open-panel", pluginId: panelPlugin.id });
 
-    expect(opened).toEqual(["panel"]);
+    expect(opened).toStrictEqual(["panel"]);
+
     await cleanup();
   });
 
@@ -423,6 +440,7 @@ describe("settings command open-panel", () => {
         pluginId: panelPlugin.id,
       })
     ).rejects.toThrow("has no active context");
+
     await cleanup();
   });
 
@@ -441,6 +459,7 @@ describe("settings command open-panel", () => {
         pluginId: panelPlugin.id,
       })
     ).rejects.toThrow("panel open failed");
+
     await cleanup();
   });
 });

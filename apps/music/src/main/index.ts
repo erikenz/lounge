@@ -94,7 +94,7 @@ import type { UpdateController } from "./updater";
 // `electron` module resolves to a path string, `app` is undefined, and the
 // process dies with a TypeError that names neither the cause nor the fix. Some
 // terminals export it (T3 Code's does), so say what actually happened.
-if (!app) {
+if (app === undefined) {
   console.error(
     "Lounge must start under Electron, but ELECTRON_RUN_AS_NODE is set in this shell.\n" +
       "Unset it and retry: env -u ELECTRON_RUN_AS_NODE pnpm -F lounge-music dev"
@@ -517,7 +517,7 @@ const createMainWindow = (
   // sign-in popup — it is the same flow in a window the app already tracks.
   window.webContents.setWindowOpenHandler(({ url }) => {
     const target = toSteerableUrl(url);
-    if (target) {
+    if (target !== undefined && target !== "") {
       void loadInWindow(window, target);
     }
     return { action: "deny" };
@@ -900,7 +900,7 @@ const startFixtureRecording = (
   core: IntegrationCore,
   directory: string | undefined
 ): void => {
-  if (!directory) {
+  if (directory === undefined || directory === "") {
     return;
   }
   const sink = createFixtureSink({ directory });
@@ -1227,7 +1227,9 @@ const bootstrap = async (): Promise<void> => {
     // the two optional plugin seams (`ctx.transport`, `ctx.requests`).
     //
     await startMusicSession({
-      loadMusicPage: async () => await loadInWindow(mainWindow, MUSIC_ORIGIN),
+      loadMusicPage: async () => {
+        await loadInWindow(mainWindow, MUSIC_ORIGIN);
+      },
       startPlugins: async () => {
         // Read the module-level store here: a closure does not keep the
         // bootstrap-scope narrowing, and the same guard pattern as the bridge

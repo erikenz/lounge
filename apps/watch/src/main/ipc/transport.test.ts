@@ -53,7 +53,7 @@ const accepted: ReturnType<MainBridge<WatchChannels>["send"]> = {
   value: undefined,
 };
 
-describe("isTransportTarget", () => {
+describe(isTransportTarget, () => {
   it("targets a live window showing the music page", () => {
     expect(isTransportTarget(fakeWindow())).toBe(true);
     expect(
@@ -90,7 +90,7 @@ describe("isTransportTarget", () => {
   });
 });
 
-describe("sendTransportCommand", () => {
+describe(sendTransportCommand, () => {
   it("sends one typed transport command to the music window", () => {
     const window = fakeWindow();
     const bridge = fakeBridge(accepted);
@@ -98,7 +98,7 @@ describe("sendTransportCommand", () => {
     const delivered = sendTransportCommand(bridge, [window], "next");
 
     expect(delivered).toBe(1);
-    expect(bridge.calls).toEqual([
+    expect(bridge.calls).toStrictEqual([
       { channel: "transport-command", payload: { action: "next" } },
     ]);
     expect(window.sent).toHaveLength(1);
@@ -114,7 +114,7 @@ describe("sendTransportCommand", () => {
     const delivered = sendTransportCommand(bridge, [overlay, settings], "play");
 
     expect(delivered).toBe(0);
-    expect(bridge.calls).toEqual([]);
+    expect(bridge.calls).toStrictEqual([]);
     expect(overlay.sent).toHaveLength(0);
     expect(settings.sent).toHaveLength(0);
   });
@@ -131,11 +131,11 @@ describe("sendTransportCommand", () => {
     );
 
     expect(delivered).toBe(0);
-    expect(bridge.calls).toEqual([]);
+    expect(bridge.calls).toStrictEqual([]);
   });
 
   it("warns and keeps going when the bridge rejects a payload", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const bridge = fakeBridge({
       error: createFailure(
         "invalid-payload",
@@ -153,6 +153,7 @@ describe("sendTransportCommand", () => {
       "invalid-payload",
       'Payload for "transport-command" failed validation.'
     );
+
     warn.mockRestore();
   });
 });

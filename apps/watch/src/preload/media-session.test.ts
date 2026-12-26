@@ -57,20 +57,20 @@ const createPageWorld = () => {
   return { dataset, document, forwarded, listeners, mountElement, session };
 };
 
-describe("installMediaSessionCapture", () => {
+describe(installMediaSessionCapture, () => {
   it("records the four transport actions and forwards every call", () => {
     const world = createPageWorld();
     world.mountElement();
     installMediaSessionCapture(world.document, world.session);
-    const play = vi.fn();
-    const next = vi.fn();
+    const play = vi.fn<(...args: unknown[]) => unknown>();
+    const next = vi.fn<(...args: unknown[]) => unknown>();
 
     world.session.setActionHandler("play", play);
     world.session.setActionHandler("nexttrack", next);
 
     // The page keeps its own media-key integration: every call still reaches the
     // real API.
-    expect(world.forwarded.map((call) => call.action)).toEqual([
+    expect(world.forwarded.map((call) => call.action)).toStrictEqual([
       "play",
       "nexttrack",
     ]);
@@ -84,15 +84,15 @@ describe("installMediaSessionCapture", () => {
     const world = createPageWorld();
     world.mountElement();
     installMediaSessionCapture(world.document, world.session);
-    const first = vi.fn();
-    const second = vi.fn();
+    const first = vi.fn<(...args: unknown[]) => unknown>();
+    const second = vi.fn<(...args: unknown[]) => unknown>();
 
     world.session.setActionHandler("pause", first);
     world.session.setActionHandler("pause", second);
 
     expect(requestTransportAction(world.document, "pause")).toBe(true);
     expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledOnce();
   });
 
   it("clears a handler when the page passes null", () => {
@@ -100,7 +100,10 @@ describe("installMediaSessionCapture", () => {
     world.mountElement();
     installMediaSessionCapture(world.document, world.session);
 
-    world.session.setActionHandler("play", vi.fn());
+    world.session.setActionHandler(
+      "play",
+      vi.fn<(...args: unknown[]) => unknown>()
+    );
     world.session.setActionHandler("play", null);
 
     expect(requestTransportAction(world.document, "play")).toBe(false);
@@ -111,9 +114,12 @@ describe("installMediaSessionCapture", () => {
     world.mountElement();
     installMediaSessionCapture(world.document, world.session);
 
-    world.session.setActionHandler("seekbackward", vi.fn());
+    world.session.setActionHandler(
+      "seekbackward",
+      vi.fn<(...args: unknown[]) => unknown>()
+    );
 
-    expect(world.forwarded.map((call) => call.action)).toEqual([
+    expect(world.forwarded.map((call) => call.action)).toStrictEqual([
       "seekbackward",
     ]);
     expect(requestTransportAction(world.document, "previoustrack")).toBe(false);
@@ -142,20 +148,20 @@ describe("installMediaSessionCapture", () => {
     const world = createPageWorld();
     world.mountElement();
     installMediaSessionCapture(world.document, world.session);
-    const handler = vi.fn();
+    const handler = vi.fn<(...args: unknown[]) => unknown>();
     world.session.setActionHandler("nexttrack", handler);
 
     installMediaSessionCapture(world.document, world.session);
 
     expect(world.session.setActionHandler.loungeTransportWrapped).toBe(true);
     expect(requestTransportAction(world.document, "nexttrack")).toBe(true);
-    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledOnce();
   });
 
   it("defers the channel until the document element exists", () => {
     const world = createPageWorld();
     installMediaSessionCapture(world.document, world.session);
-    const handler = vi.fn();
+    const handler = vi.fn<(...args: unknown[]) => unknown>();
     world.session.setActionHandler("play", handler);
 
     // Wrapper is live immediately, before the listener could be attached.
@@ -164,11 +170,11 @@ describe("installMediaSessionCapture", () => {
     world.mountElement();
 
     expect(requestTransportAction(world.document, "play")).toBe(true);
-    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledOnce();
   });
 });
 
-describe("requestTransportAction", () => {
+describe(requestTransportAction, () => {
   it("ignores a stale answer from an earlier request", () => {
     // No capture installed at all: the only thing in the channel is an answer to
     // some earlier request, which must not be mistaken for this one's.
@@ -187,36 +193,37 @@ describe("requestTransportAction", () => {
 const unreachableExecute = (): Promise<unknown> =>
   Promise.reject(new Error("no frame"));
 
-describe("installPageTransport", () => {
+describe(installPageTransport, () => {
   it("runs the tested installer source in another world", async () => {
     const world = createPageWorld();
     world.mountElement();
-    const execute = vi.fn((source: string) =>
-      Promise.resolve(
-        // The serialized source may only touch its parameters and globals; if it
-        // captured anything module-scoped, this would throw.
-        // oxlint-disable-next-line no-new-func, typescript/no-implied-eval, typescript/no-unsafe-call -- evaluating the serialized installer IS the assertion.
-        new Function("document", "navigator", source)(world.document, {
-          mediaSession: world.session,
-        })
-      )
+    const execute = vi.fn<(source: string) => Promise<unknown>>(
+      (source: string) =>
+        Promise.resolve(
+          // The serialized source may only touch its parameters and globals; if it
+          // captured anything module-scoped, this would throw.
+          // oxlint-disable-next-line no-new-func, typescript/no-implied-eval, typescript/no-unsafe-call -- evaluating the serialized installer IS the assertion.
+          new Function("document", "navigator", source)(world.document, {
+            mediaSession: world.session,
+          })
+        )
     );
-    const warn = vi.fn();
+    const warn = vi.fn<(...args: unknown[]) => unknown>();
 
     installPageTransport({ execute, warn });
     await Promise.resolve();
 
-    const handler = vi.fn();
+    const handler = vi.fn<(...args: unknown[]) => unknown>();
     world.session.setActionHandler("previoustrack", handler);
 
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledOnce();
     expect(warn).not.toHaveBeenCalled();
     expect(requestTransportAction(world.document, "previoustrack")).toBe(true);
     expect(handler).toHaveBeenCalledWith({ action: "previoustrack" });
   });
 
   it("warns instead of throwing when the page cannot be reached", async () => {
-    const warn = vi.fn();
+    const warn = vi.fn<(...args: unknown[]) => unknown>();
 
     installPageTransport({ execute: unreachableExecute, warn });
     await Promise.resolve();

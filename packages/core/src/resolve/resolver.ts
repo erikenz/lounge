@@ -398,7 +398,7 @@ export const createNowPlayingResolver = (
       return [];
     }
     const videoId = heartbeatVideoId(event.requestJson);
-    if (!videoId) {
+    if (videoId === null || videoId === "") {
       return [];
     }
     const track = findTrack(videoId);

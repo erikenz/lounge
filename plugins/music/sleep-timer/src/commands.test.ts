@@ -27,7 +27,7 @@ describe("sleep-timer panel commands", () => {
 
     handlePanelCommand(ctx, START_ACTION, 15);
 
-    expect(commands).toEqual([{ action: START_ACTION, minutes: 15 }]);
+    expect(commands).toStrictEqual([{ action: START_ACTION, minutes: 15 }]);
 
     release();
     await cleanup();
@@ -40,7 +40,7 @@ describe("sleep-timer panel commands", () => {
 
     handlePanelCommand(ctx, CANCEL_ACTION, undefined);
 
-    expect(commands).toEqual([{ action: CANCEL_ACTION }]);
+    expect(commands).toStrictEqual([{ action: CANCEL_ACTION }]);
 
     release();
     await cleanup();
@@ -48,14 +48,15 @@ describe("sleep-timer panel commands", () => {
 
   it("rejects a length outside 1..480", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     const release = subscribeToCommands(ctx, listener);
 
     for (const value of [0, -1, -60, 481, 1000]) {
-      expect(() => handlePanelCommand(ctx, START_ACTION, value)).toThrow(
-        /value must be 1\.\.480 minutes/u
-      );
+      expect(() => {
+        handlePanelCommand(ctx, START_ACTION, value);
+      }).toThrow(/value must be 1\.\.480 minutes/u);
     }
+
     expect(listener).not.toHaveBeenCalled();
 
     release();
@@ -64,14 +65,15 @@ describe("sleep-timer panel commands", () => {
 
   it("rejects a length that is not a number", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     const release = subscribeToCommands(ctx, listener);
 
     for (const value of ["15", null, undefined, Number.NaN, {}]) {
-      expect(() => handlePanelCommand(ctx, START_ACTION, value)).toThrow(
-        /value must be 1\.\.480 minutes/u
-      );
+      expect(() => {
+        handlePanelCommand(ctx, START_ACTION, value);
+      }).toThrow(/value must be 1\.\.480 minutes/u);
     }
+
     expect(listener).not.toHaveBeenCalled();
 
     release();
@@ -80,12 +82,12 @@ describe("sleep-timer panel commands", () => {
 
   it("rejects an action it does not implement", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     const release = subscribeToCommands(ctx, listener);
 
-    expect(() => handlePanelCommand(ctx, "pause", 15)).toThrow(
-      /unknown action/u
-    );
+    expect(() => {
+      handlePanelCommand(ctx, "pause", 15);
+    }).toThrow(/unknown action/u);
     expect(listener).not.toHaveBeenCalled();
 
     release();
@@ -94,7 +96,7 @@ describe("sleep-timer panel commands", () => {
 
   it("stops publishing once the component releases its subscription", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     const release = subscribeToCommands(ctx, listener);
 
     release();
@@ -108,8 +110,8 @@ describe("sleep-timer panel commands", () => {
   it("publishes only to the context the command was aimed at", async () => {
     const mine = await createTestContext(plugin);
     const other = await createTestContext(plugin);
-    const forMine = vi.fn();
-    const forOther = vi.fn();
+    const forMine = vi.fn<(...args: unknown[]) => unknown>();
+    const forOther = vi.fn<(...args: unknown[]) => unknown>();
     const releaseMine = subscribeToCommands(mine.ctx, forMine);
     const releaseOther = subscribeToCommands(other.ctx, forOther);
 

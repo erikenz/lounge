@@ -14,7 +14,7 @@ describe("shortcuts definition", () => {
   it("publishes the contract id and defaults every binding to the platform media key", () => {
     expect(plugin.id).toBe("shortcuts");
     expect(plugin.name.length).toBeGreaterThan(0);
-    expect(describeSettings(plugin)).toEqual({
+    expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         { key: "playPause", label: "Play/Pause key", type: "string" },
         { key: "next", label: "Next track key", type: "string" },
@@ -29,7 +29,7 @@ describe("shortcuts definition", () => {
   });
 
   it("defaults every binding to the platform media key and the panel closed", () => {
-    expect(plugin.config?.schema?.safeParse({})).toEqual({
+    expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
       data: {
         autoOpenPanel: false,
         next: DEFAULT_NEXT,
@@ -51,7 +51,7 @@ describe("shortcut bindings", () => {
 
     ctx.set("playPause", "CommandOrControl+Alt+P");
 
-    expect(readBindings(ctx)).toEqual({
+    expect(readBindings(ctx)).toStrictEqual({
       next: DEFAULT_NEXT,
       playPause: "CommandOrControl+Alt+P",
       previous: DEFAULT_PREVIOUS,
@@ -70,7 +70,7 @@ describe("shortcut bindings", () => {
       previous: null,
     });
 
-    expect(readBindings(ctx)).toEqual({
+    expect(readBindings(ctx)).toStrictEqual({
       next: DEFAULT_NEXT,
       playPause: DEFAULT_PLAY_PAUSE,
       previous: DEFAULT_PREVIOUS,

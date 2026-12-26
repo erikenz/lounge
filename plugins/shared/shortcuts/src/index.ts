@@ -48,11 +48,11 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
     console.warn(
       "[shortcuts] host has no keyboard-shortcut seam; no keys bound"
     );
-    return;
+    return undefined;
   }
   if (transport === undefined) {
     console.warn("[shortcuts] host has no transport seam; no keys bound");
-    return;
+    return undefined;
   }
 
   const registered: string[] = [];

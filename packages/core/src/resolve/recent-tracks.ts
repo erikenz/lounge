@@ -47,7 +47,7 @@ export const createRecentTracks = (
     facts.set(fact.track.videoId, fact);
     while (facts.size > capacity) {
       const oldest = facts.keys().next();
-      if (oldest.done) {
+      if (oldest.done === true) {
         break;
       }
       facts.delete(oldest.value);

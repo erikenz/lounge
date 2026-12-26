@@ -27,7 +27,7 @@ import {
 } from "../schemas";
 import { emptySnapshot, sampleSnapshot } from "./fixtures";
 
-describe("defineChannels", () => {
+describe(defineChannels, () => {
   it("freezes a registry keyed by channel name", () => {
     const registry = defineChannels([
       {
@@ -42,7 +42,7 @@ describe("defineChannels", () => {
       },
     ]);
 
-    expect(Object.keys(registry)).toEqual(["ping", "pong"]);
+    expect(Object.keys(registry)).toStrictEqual(["ping", "pong"]);
     expect(Object.isFrozen(registry)).toBe(true);
     expect(registry.ping.direction).toBe("renderer->main");
   });
@@ -78,9 +78,10 @@ describe("defineChannels", () => {
   });
 });
 
+// oxlint-disable-next-line vitest/prefer-describe-function-title -- `loungeChannels` is not a function; the rule's fix would pass a non-function as the description title.
 describe("loungeChannels", () => {
   it("defines exactly the stage-5 channel set", () => {
-    expect(Object.keys(loungeChannels)).toEqual([
+    expect(Object.keys(loungeChannels)).toStrictEqual([
       "video-event",
       "video-health",
       "state-snapshot",
@@ -97,52 +98,46 @@ describe("loungeChannels", () => {
       "app-command",
       "subscription-command",
     ]);
-    expect(loungeChannels["video-event"].payload).toBe(videoEventSchema);
-    expect(loungeChannels["video-health"].payload).toBe(videoHealthSchema);
-    expect(loungeChannels["state-snapshot"].payload).toBe(stateSnapshotSchema);
-    expect(loungeChannels["state-snapshot"].direction).toBe("main->renderer");
-    expect(loungeChannels["playback-command"].payload).toBe(
-      playbackCommandSchema
-    );
-    expect(loungeChannels["playback-command"].direction).toBe("main->renderer");
-    expect(loungeChannels["transport-command"].payload).toBe(
-      transportCommandSchema
-    );
-    expect(loungeChannels["transport-command"].direction).toBe(
-      "main->renderer"
-    );
-    expect(loungeChannels["plugin-command"].payload).toBe(pluginCommandSchema);
-    expect(loungeChannels["plugin-command"].direction).toBe("renderer->main");
-    expect(loungeChannels["settings-command"].payload).toBe(
-      settingsCommandSchema
-    );
-    expect(loungeChannels["settings-command"].direction).toBe("renderer->main");
-    expect(loungeChannels["settings-dialog"].payload).toBe(
-      settingsDialogCommandSchema
-    );
-    expect(loungeChannels["settings-dialog"].direction).toBe("main->renderer");
-    expect(loungeChannels["plugin-state"].payload).toBe(pluginStateSchema);
-    expect(loungeChannels["plugin-state"].direction).toBe("main->renderer");
-    expect(loungeChannels["update-state"].payload).toBe(updateStateSchema);
-    expect(loungeChannels["update-state"].direction).toBe("main->renderer");
-    expect(loungeChannels["update-command"].payload).toBe(updateCommandSchema);
-    expect(loungeChannels["update-command"].direction).toBe("renderer->main");
-    expect(loungeChannels["update-toast-command"].payload).toBe(
-      updateToastCommandSchema
-    );
-    expect(loungeChannels["update-toast-command"].direction).toBe(
-      "renderer->main"
-    );
-    expect(loungeChannels["app-state"].payload).toBe(appStateSchema);
-    expect(loungeChannels["app-state"].direction).toBe("main->renderer");
-    expect(loungeChannels["app-command"].payload).toBe(appCommandSchema);
-    expect(loungeChannels["app-command"].direction).toBe("renderer->main");
-    expect(loungeChannels["subscription-command"].payload).toBe(
-      subscriptionCommandSchema
-    );
-    expect(loungeChannels["subscription-command"].direction).toBe(
-      "renderer->main"
-    );
+
+    const payloads = [
+      ["video-event", videoEventSchema],
+      ["video-health", videoHealthSchema],
+      ["state-snapshot", stateSnapshotSchema],
+      ["playback-command", playbackCommandSchema],
+      ["transport-command", transportCommandSchema],
+      ["plugin-command", pluginCommandSchema],
+      ["settings-command", settingsCommandSchema],
+      ["settings-dialog", settingsDialogCommandSchema],
+      ["plugin-state", pluginStateSchema],
+      ["update-state", updateStateSchema],
+      ["update-command", updateCommandSchema],
+      ["update-toast-command", updateToastCommandSchema],
+      ["app-state", appStateSchema],
+      ["app-command", appCommandSchema],
+      ["subscription-command", subscriptionCommandSchema],
+    ] as const;
+    for (const [channel, schema] of payloads) {
+      expect(loungeChannels[channel].payload).toBe(schema);
+    }
+
+    const directions = [
+      ["state-snapshot", "main->renderer"],
+      ["playback-command", "main->renderer"],
+      ["transport-command", "main->renderer"],
+      ["plugin-command", "renderer->main"],
+      ["settings-command", "renderer->main"],
+      ["settings-dialog", "main->renderer"],
+      ["plugin-state", "main->renderer"],
+      ["update-state", "main->renderer"],
+      ["update-command", "renderer->main"],
+      ["update-toast-command", "renderer->main"],
+      ["app-state", "main->renderer"],
+      ["app-command", "renderer->main"],
+      ["subscription-command", "renderer->main"],
+    ] as const;
+    for (const [channel, direction] of directions) {
+      expect(loungeChannels[channel].direction).toBe(direction);
+    }
   });
 });
 
@@ -151,6 +146,7 @@ describe("settings dialog commands", () => {
     expect(
       settingsDialogCommandSchema.safeParse({ action: "open" }).success
     ).toBe(true);
+
     for (const command of [
       { action: "close" },
       { action: "toggle" },
@@ -237,6 +233,7 @@ describe("app settings schemas", () => {
     expect(appStateSchema.safeParse({ menuAutoHide: false }).success).toBe(
       true
     );
+
     for (const state of [{}, { menuAutoHide: "yes" }, { autoHide: true }]) {
       expect(appStateSchema.safeParse(state).success).toBe(false);
     }
@@ -308,6 +305,7 @@ describe("playback commands", () => {
         playbackCommandSchema.safeParse({ rate, type: "speed" }).success
       ).toBe(false);
     }
+
     expect(playbackCommandSchema.safeParse({ type: "speed" }).success).toBe(
       false
     );

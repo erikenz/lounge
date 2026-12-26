@@ -218,7 +218,7 @@ const createNode = (
       }
       children.length = 0;
     },
-    scrollIntoView: () => null,
+    scrollIntoView: (): void => undefined,
     scrollTop: 0,
     setAttribute: (name, value) => {
       attributes.set(name, value);
@@ -515,7 +515,6 @@ export const runLayerScript = (
    * The `new MutationObserver(...)` stand-in: constructible like the real one,
    * and returning the handle the layer calls `observe` / `disconnect` on.
    */
-  // oxlint-disable-next-line prefer-arrow-callback -- a constructor must be a function, and `new` rejecting an arrow is the very error this guards.
   const MutationObserverStub = function MutationObserverStub(
     onMutate: () => void
   ): { disconnect: () => null; observe: () => null } {

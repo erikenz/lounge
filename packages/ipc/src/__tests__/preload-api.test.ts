@@ -77,12 +77,12 @@ const setup = () => {
   return { api, invokes, mainBridge, pair, received, renderer };
 };
 
-describe("createPreloadApi", () => {
+describe(createPreloadApi, () => {
   it("exposes exactly the registry channels and nothing else", () => {
     const { api } = setup();
 
-    expect(Object.keys(api)).toEqual(["channels", "invoke", "subscribe"]);
-    expect(api.channels).toEqual([
+    expect(Object.keys(api)).toStrictEqual(["channels", "invoke", "subscribe"]);
+    expect(api.channels).toStrictEqual([
       "video-event",
       "video-health",
       "state-snapshot",
@@ -96,7 +96,7 @@ describe("createPreloadApi", () => {
 
     await api.invoke("video-event", sampleVideoEvent);
 
-    expect(received).toEqual(["timeupdate"]);
+    expect(received).toStrictEqual(["timeupdate"]);
   });
 
   it("refuses an unknown channel without touching ipcRenderer", async () => {
@@ -111,7 +111,7 @@ describe("createPreloadApi", () => {
       channel: "delete-everything",
       code: "unknown-channel",
     });
-    expect(invokes).toEqual([]);
+    expect(invokes).toStrictEqual([]);
   });
 
   it("refuses a main->renderer channel on the invoke path", async () => {
@@ -122,7 +122,7 @@ describe("createPreloadApi", () => {
     );
 
     expect(error.failure.code).toBe("wrong-direction");
-    expect(invokes).toEqual([]);
+    expect(invokes).toStrictEqual([]);
   });
 
   it("refuses a payload that violates the zod schema before sending", async () => {
@@ -133,10 +133,10 @@ describe("createPreloadApi", () => {
     );
 
     expect(error.failure.code).toBe("invalid-payload");
-    expect(error.failure.issues).toEqual([
+    expect(error.failure.issues).toStrictEqual([
       "currentTime: Invalid input: expected number, received string",
     ]);
-    expect(invokes).toEqual([]);
+    expect(invokes).toStrictEqual([]);
   });
 
   it("refuses an answer that is not a bridge envelope", async () => {
@@ -192,29 +192,30 @@ describe("createPreloadApi", () => {
 
   it("delivers a validated state snapshot to subscribers", () => {
     const { api, mainBridge, pair } = setup();
-    const onEvent = vi.fn();
+    const onEvent = vi.fn<(...args: unknown[]) => unknown>();
 
     const unsubscribe = api.subscribe("state-snapshot", onEvent);
 
     expect(
       mainBridge.send(pair.webContents, "state-snapshot", sampleSnapshot)
-    ).toEqual({
+    ).toStrictEqual({
       ok: true,
       value: undefined,
     });
-    expect(onEvent).toHaveBeenCalledWith(sampleSnapshot);
 
     unsubscribe();
+
     expect(pair.renderer.listenerCount()).toBe(0);
 
     mainBridge.send(pair.webContents, "state-snapshot", emptySnapshot);
-    expect(onEvent).toHaveBeenCalledTimes(1);
+
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith(sampleSnapshot);
   });
 
   it("reports an invalid snapshot payload to onError instead of onEvent", () => {
     const { api, pair } = setup();
-    const onEvent = vi.fn();
-    const onError = vi.fn();
+    const onEvent = vi.fn<(...args: unknown[]) => unknown>();
+    const onError = vi.fn<(...args: unknown[]) => unknown>();
 
     api.subscribe("state-snapshot", onEvent, onError);
 
@@ -224,9 +225,10 @@ describe("createPreloadApi", () => {
     });
 
     expect(onEvent).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledOnce();
 
     const failure = onError.mock.calls[0][0] as { code: string };
+
     expect(failure.code).toBe("invalid-payload");
   });
 
@@ -290,11 +292,13 @@ describe("createPreloadApi", () => {
 
       const off = api.subscribe("state-snapshot", () => {});
 
-      expect(commands).toEqual([
+      expect(commands).toStrictEqual([
         { action: "subscribe", channel: "state-snapshot" },
       ]);
+
       off();
-      expect(commands).toEqual([
+
+      expect(commands).toStrictEqual([
         { action: "subscribe", channel: "state-snapshot" },
         { action: "unsubscribe", channel: "state-snapshot" },
       ]);
@@ -308,7 +312,7 @@ describe("createPreloadApi", () => {
       off();
 
       // The subscription itself worked; only the registration is absent.
-      expect(invokes).toEqual([]);
+      expect(invokes).toStrictEqual([]);
       expect(pair.renderer.listenerCount()).toBe(0);
     });
 
@@ -331,8 +335,11 @@ describe("createPreloadApi", () => {
 
       // The report failed; the subscription itself must still work.
       pair.webContents.send("state-snapshot", sampleSnapshot);
-      expect(delivered).toEqual(sampleSnapshot);
+
+      expect(delivered).toStrictEqual(sampleSnapshot);
+
       off();
+
       expect(pair.renderer.listenerCount()).toBe(0);
       expect(mainBridge).toBeDefined();
     });

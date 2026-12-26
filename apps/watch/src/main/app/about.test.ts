@@ -12,9 +12,10 @@ const about = {
   version: "1.2.3",
 };
 
-describe("aboutDialogOptions", () => {
+describe(aboutDialogOptions, () => {
   it("names the app and shows its version and repository", () => {
     const options = aboutDialogOptions(about);
+
     expect(options.title).toBe("About Lounge Music");
     expect(options.message).toBe("Lounge Music");
     expect(options.detail).toContain("1.2.3");
@@ -25,6 +26,7 @@ describe("aboutDialogOptions", () => {
 
   it("opens the repository and SponsorBlock pages from their buttons", () => {
     const options = aboutDialogOptions(about);
+
     expect(options.buttons?.[OPEN_REPOSITORY_BUTTON]).toBe("Open repository");
     expect(options.buttons?.[OPEN_SPONSORBLOCK_BUTTON]).toBe(
       "SponsorBlock on GitHub"
@@ -33,6 +35,7 @@ describe("aboutDialogOptions", () => {
 
   it("closes by default, so no stray click opens a browser", () => {
     const options = aboutDialogOptions(about);
+
     expect(options.buttons?.[2]).toBe("Close");
     expect(options.defaultId).toBe(2);
     expect(options.cancelId).toBe(2);

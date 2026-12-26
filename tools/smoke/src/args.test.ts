@@ -9,6 +9,7 @@ describe("smoke args", () => {
       cwd: "/cwd",
       repoRoot: "/repo",
     });
+
     expect(options.appPath).toBe("/repo/apps/music");
     expect(options.timeoutMs).toBe(DEFAULT_TIMEOUT_SECONDS * 1000);
     expect(options.settings).toBe(false);
@@ -28,6 +29,7 @@ describe("smoke args", () => {
       ]),
       { cwd: "/cwd", repoRoot: "/repo" }
     );
+
     expect(options.appPath).toBe("/cwd/custom/app");
     expect(options.timeoutMs).toBe(30_000);
     expect(options.settings).toBe(true);

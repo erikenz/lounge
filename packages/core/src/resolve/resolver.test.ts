@@ -129,6 +129,7 @@ describe("now-playing resolver: identity", () => {
     );
 
     const tracks = ofType(effects, "track");
+
     expect(tracks).toHaveLength(1);
     expect(tracks[0]?.reason).toBe("queue-anchor");
     expect(tracks[0]?.track.videoId).toBe("dQw4w9WgXcQ");
@@ -142,7 +143,7 @@ describe("now-playing resolver: identity", () => {
       response("player", URLs.player, basicPlayer)
     );
 
-    expect(ofType(effects, "track")).toEqual([]);
+    expect(ofType(effects, "track")).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBeNull();
     expect(
       resolver.getRecentTracks().get("dQw4w9WgXcQ")?.track.lengthSeconds
@@ -155,7 +156,7 @@ describe("now-playing resolver: identity", () => {
       response("next", URLs.next, initialNext)
     );
 
-    expect(effects).toEqual([]);
+    expect(effects).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 
@@ -165,10 +166,14 @@ describe("now-playing resolver: identity", () => {
       response("player", URLs.player, frameworkUpdatesPlayer)
     );
 
-    expect(ofType(resolver.handleVideoEvent(play(true)), "track")).toEqual([]);
+    expect(
+      ofType(resolver.handleVideoEvent(play(true)), "track")
+    ).toStrictEqual([]);
+
     const effects = resolver.handleVideoEvent(loadedMetadata(185));
 
     const tracks = ofType(effects, "track");
+
     expect(tracks).toHaveLength(1);
     expect(tracks[0]?.reason).toBe("duration-match");
     expect(tracks[0]?.track.videoId).toBe("kXYiU_JCYtU");
@@ -182,6 +187,7 @@ describe("now-playing resolver: identity", () => {
     );
     resolver.handleVideoEvent(play(true));
     resolver.handleVideoEvent(loadedMetadata(185));
+
     expect(resolver.getCurrentVideoId()).toBe("kXYiU_JCYtU");
 
     resolver.handleVideoEvent(play(true, 100));
@@ -194,14 +200,16 @@ describe("now-playing resolver: identity", () => {
   it("treats a repeat restart of the same track as no switch", () => {
     const resolver = createAnchored();
     resolver.handleVideoEvent(play(true));
+
     expect(
       ofType(resolver.handleVideoEvent(loadedMetadata(213)), "track")
-    ).toEqual([]);
+    ).toStrictEqual([]);
 
     resolver.handleVideoEvent(play(true, 200));
+
     expect(
       ofType(resolver.handleVideoEvent(loadedMetadata(213, 201)), "track")
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 
@@ -212,6 +220,7 @@ describe("now-playing resolver: identity", () => {
     );
 
     resolver.handleVideoEvent(play(true));
+
     expect(resolver.handleVideoEvent(loadedMetadata(213, 3))).toHaveLength(2);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
@@ -233,7 +242,7 @@ describe("now-playing resolver: identity", () => {
       paused: false,
     });
 
-    expect(ofType(effects, "track")).toEqual([]);
+    expect(ofType(effects, "track")).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 
@@ -241,15 +250,17 @@ describe("now-playing resolver: identity", () => {
     const resolver = createAnchored();
 
     resolver.handleVideoEvent(play(true));
+
     expect(
       ofType(resolver.handleVideoEvent(loadedMetadata(999, 3)), "track")
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
 
     // The fact arrives late; the next event resolves the pending match.
     resolver.handleResponse(
       response("player", URLs.player, frameworkUpdatesPlayer)
     );
+
     expect(
       ofType(resolver.handleVideoEvent(loadedMetadata(185, 4)), "track")[0]
         ?.track.videoId
@@ -258,6 +269,7 @@ describe("now-playing resolver: identity", () => {
 
   it("switches after a page reload that swallowed the play event", () => {
     const resolver = createAnchored();
+
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
 
     // The reloaded page fetches the new track's player response.
@@ -277,6 +289,7 @@ describe("now-playing resolver: identity", () => {
     });
 
     const tracks = ofType(effects, "track");
+
     expect(tracks).toHaveLength(1);
     expect(tracks[0]?.reason).toBe("duration-match");
     expect(tracks[0]?.track.videoId).toBe("kXYiU_JCYtU");
@@ -298,7 +311,7 @@ describe("now-playing resolver: identity", () => {
       paused: true,
     });
 
-    expect(ofType(effects, "track")).toEqual([]);
+    expect(ofType(effects, "track")).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 });
@@ -318,6 +331,7 @@ describe("now-playing resolver: heartbeat authority", () => {
     });
 
     const tracks = ofType(effects, "track");
+
     expect(tracks).toHaveLength(1);
     expect(tracks[0]?.reason).toBe("heartbeat");
     expect(tracks[0]?.track.videoId).toBe("kXYiU_JCYtU");
@@ -332,7 +346,7 @@ describe("now-playing resolver: heartbeat authority", () => {
       requestJson: { videoId: "dQw4w9WgXcQ", sequenceNumber: 7 },
     });
 
-    expect(effects).toEqual([]);
+    expect(effects).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 
@@ -349,7 +363,7 @@ describe("now-playing resolver: heartbeat authority", () => {
       requestJson: { videoId: "kXYiU_JCYtU" },
     });
 
-    expect(effects).toEqual([]);
+    expect(effects).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 
@@ -362,7 +376,7 @@ describe("now-playing resolver: heartbeat authority", () => {
       requestJson: { videoId: "unknown-video", sequenceNumber: 1 },
     });
 
-    expect(effects).toEqual([]);
+    expect(effects).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
   });
 
@@ -381,7 +395,7 @@ describe("now-playing resolver: heartbeat authority", () => {
 
     expect(
       ofType(resolver.handleVideoEvent(loadedMetadata(213, 3)), "track")
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBe("kXYiU_JCYtU");
   });
 });
@@ -393,9 +407,11 @@ describe("now-playing resolver: queue", () => {
       response("next", URLs.continuation, continuationNext)
     );
 
-    expect(ofType(effects, "track")).toEqual([]);
+    expect(ofType(effects, "track")).toStrictEqual([]);
+
     const queue = ofType(effects, "queue")[0]?.queue ?? [];
-    expect(queue.map((item) => item.videoId)).toEqual([
+
+    expect(queue.map((item) => item.videoId)).toStrictEqual([
       "dQw4w9WgXcQ",
       "kXYiU_JCYtU",
       "kJQP7kiw5Fk",
@@ -414,7 +430,7 @@ describe("now-playing resolver: queue", () => {
     );
 
     expect(ofType(effects, "queue")[0]?.queue).toHaveLength(3);
-    expect(ofType(effects, "track")).toEqual([]);
+    expect(ofType(effects, "track")).toStrictEqual([]);
   });
 
   it("ignores a non-continuation response with no queue items", () => {
@@ -427,7 +443,7 @@ describe("now-playing resolver: queue", () => {
 
     // Browsing emits empty queue payloads constantly; none of them may wipe a
     // populated queue or move the anchor.
-    expect(effects).toEqual([]);
+    expect(effects).toStrictEqual([]);
     expect(resolver.getQueue()).toBe(populated);
     expect(resolver.getQueue()).toHaveLength(3);
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
@@ -440,8 +456,8 @@ describe("now-playing resolver: queue", () => {
       response("next", URLs.next, { contents: {} })
     );
 
-    expect(effects).toEqual([]);
-    expect(resolver.getQueue()).toEqual([]);
+    expect(effects).toStrictEqual([]);
+    expect(resolver.getQueue()).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBeNull();
   });
 
@@ -481,6 +497,7 @@ describe("now-playing resolver: queue", () => {
     );
 
     const queue = resolver.getQueue();
+
     expect(queue).toHaveLength(MAX_QUEUE_ITEMS);
     // The head is what is playing / next up, so it is the part that survives.
     expect(queue[0]?.videoId).toBe("dQw4w9WgXcQ");
@@ -495,17 +512,20 @@ describe("now-playing resolver: lyrics", () => {
     );
 
     const lyrics = ofType(effects, "lyrics")[0]?.lyrics;
+
     expect(lyrics?.kind).toBe("timed");
+
     if (lyrics?.kind !== "timed") {
       return;
     }
-    expect(lyrics.lines[0]).toEqual({
+
+    expect(lyrics.lines[0]).toStrictEqual({
       text: "Sample lyric line one",
       startTimeMs: 0,
     });
     expect(
       resolver.handleResponse(response("browse", URLs.browse, timedLyrics))
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("emits static lyrics from get_lyrics when only a description shelf is present", () => {
@@ -514,7 +534,7 @@ describe("now-playing resolver: lyrics", () => {
       response("get_lyrics", URLs.lyrics, staticLyrics)
     );
 
-    expect(ofType(effects, "lyrics")[0]?.lyrics).toEqual({
+    expect(ofType(effects, "lyrics")[0]?.lyrics).toStrictEqual({
       kind: "static",
       text: "Static line one\nStatic line two",
     });
@@ -525,7 +545,7 @@ describe("now-playing resolver: lyrics", () => {
 
     expect(
       resolver.handleResponse(response("browse", URLs.browse, staticLyrics))
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("clears lyrics when a get_lyrics response has none", () => {
@@ -535,6 +555,7 @@ describe("now-playing resolver: lyrics", () => {
     const effects = resolver.handleResponse(
       response("get_lyrics", URLs.lyrics, noLyrics)
     );
+
     expect(ofType(effects, "lyrics")[0]?.lyrics).toBeNull();
   });
 
@@ -544,11 +565,11 @@ describe("now-playing resolver: lyrics", () => {
 
     expect(
       resolver.handleResponse(response("browse", URLs.browse, noLyrics))
-    ).toEqual([]);
+    ).toStrictEqual([]);
     // Still showing the original timed lyrics: re-applying them is a no-op.
     expect(
       resolver.handleResponse(response("browse", URLs.browse, timedLyrics))
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("treats a browse response with no body as no verdict", () => {
@@ -561,10 +582,10 @@ describe("now-playing resolver: lyrics", () => {
         requestId: "browse-missing",
         url: URLs.browse,
       })
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(
       resolver.handleResponse(response("browse", URLs.browse, timedLyrics))
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("treats a get_lyrics response with no body as no verdict", () => {
@@ -577,10 +598,10 @@ describe("now-playing resolver: lyrics", () => {
         requestId: "lyrics-missing",
         url: URLs.lyrics,
       })
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(
       resolver.handleResponse(response("get_lyrics", URLs.lyrics, timedLyrics))
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("drops a lyrics response whose request belonged to the previous track", () => {
@@ -590,7 +611,9 @@ describe("now-playing resolver: lyrics", () => {
     // after the skip, so its lyrics describe a track that is no longer current.
     resolver.handleRequest(heartbeat("kXYiU_JCYtU"));
 
-    expect(resolver.handleResponse(lyricsResponse("lyrics-1"))).toEqual([]);
+    expect(resolver.handleResponse(lyricsResponse("lyrics-1"))).toStrictEqual(
+      []
+    );
   });
 
   it("drops a browse lyrics payload issued for the previous track", () => {
@@ -600,7 +623,7 @@ describe("now-playing resolver: lyrics", () => {
 
     expect(
       resolver.handleResponse(lyricsResponse("browse-1", "browse", timedLyrics))
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("still applies lyrics requested for the track that is now current", () => {
@@ -610,6 +633,7 @@ describe("now-playing resolver: lyrics", () => {
     resolver.handleRequest(lyricsRequest("lyrics-2"));
 
     const effects = resolver.handleResponse(lyricsResponse("lyrics-2"));
+
     expect(ofType(effects, "lyrics")).toHaveLength(1);
   });
 
@@ -617,12 +641,16 @@ describe("now-playing resolver: lyrics", () => {
     const resolver = createAnchored();
     resolver.handleRequest(lyricsRequest("lyrics-1"));
     resolver.handleRequest(heartbeat("kXYiU_JCYtU"));
-    expect(resolver.handleResponse(lyricsResponse("lyrics-1"))).toEqual([]);
+
+    expect(resolver.handleResponse(lyricsResponse("lyrics-1"))).toStrictEqual(
+      []
+    );
 
     const effects = resolver.handleResponse(
       lyricsResponse("lyrics-2", "get_lyrics", staticLyrics)
     );
-    expect(ofType(effects, "lyrics")[0]?.lyrics).toEqual({
+
+    expect(ofType(effects, "lyrics")[0]?.lyrics).toStrictEqual({
       kind: "static",
       text: "Static line one\nStatic line two",
     });
@@ -636,7 +664,7 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
 
     const effects = resolver.handleResponse(transcript());
 
-    expect(timedLineTexts(effects)).toEqual([
+    expect(timedLineTexts(effects)).toStrictEqual([
       "Line one arrives last",
       "Line two, plain text",
       "Line three arrives first",
@@ -651,7 +679,7 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
       response("get_lyrics", URLs.lyrics, staticLyrics)
     );
 
-    expect(effects).toEqual([]);
+    expect(effects).toStrictEqual([]);
   });
 
   it("re-emits identical timed lyrics for a new track", () => {
@@ -667,7 +695,7 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
 
     expect(
       timedLineTexts(resolver.handleResponse(transcript("transcript-2")))
-    ).toEqual([
+    ).toStrictEqual([
       "Line one arrives last",
       "Line two, plain text",
       "Line three arrives first",
@@ -684,13 +712,13 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
       requestJson: { videoId: "kXYiU_JCYtU" },
     });
 
-    expect(resolver.handleResponse(transcript())).toEqual([]);
+    expect(resolver.handleResponse(transcript())).toStrictEqual([]);
   });
 
   it("ignores a transcript while no track is known", () => {
     const resolver = createNowPlayingResolver();
 
-    expect(resolver.handleResponse(transcript())).toEqual([]);
+    expect(resolver.handleResponse(transcript())).toStrictEqual([]);
   });
 
   it("ignores a transcript response that carries no cue", () => {
@@ -698,7 +726,7 @@ describe("now-playing resolver: timed lyrics from get_transcript", () => {
 
     expect(
       resolver.handleResponse(response("get_transcript", URLs.transcript, {}))
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 });
 
@@ -713,7 +741,7 @@ describe("now-playing resolver: playability and playback", () => {
     expect(ofType(effects, "track")).toHaveLength(1);
     expect(ofType(effects, "track")[0]?.reason).toBe("initial");
     expect(resolver.getCurrentVideoId()).toBe("dQw4w9WgXcQ");
-    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+    expect(ofType(effects, "playability")[0]?.playability).toStrictEqual({
       reason: null,
       status: "OK",
     });
@@ -726,7 +754,7 @@ describe("now-playing resolver: playability and playback", () => {
       "kXYiU_JCYtU"
     );
 
-    expect(effects).toEqual([]);
+    expect(effects).toStrictEqual([]);
     expect(resolver.getCurrentVideoId()).toBeNull();
   });
 
@@ -737,7 +765,7 @@ describe("now-playing resolver: playability and playback", () => {
     // app-level status to report yet.
     expect(
       resolver.handleResponse(response("player", URLs.player, basicPlayer))
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(
       resolver.handleResponse(response("next", URLs.next, initialNext))
     ).toContainEqual({
@@ -758,7 +786,7 @@ describe("now-playing resolver: playability and playback", () => {
         ),
         "playability"
       )
-    ).toEqual([]);
+    ).toStrictEqual([]);
 
     // It is still that track's fact, so switching to it reports its own status.
     const effects = resolver.handleRequest({
@@ -767,8 +795,9 @@ describe("now-playing resolver: playability and playback", () => {
       url: URLs.heartbeat,
       requestJson: { videoId: "kXYiU_JCYtU", sequenceNumber: 1 },
     });
+
     expect(ofType(effects, "track")[0]?.track.videoId).toBe("kXYiU_JCYtU");
-    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+    expect(ofType(effects, "playability")[0]?.playability).toStrictEqual({
       status: "UNPLAYABLE",
       reason: "This video is not available",
     });
@@ -783,12 +812,13 @@ describe("now-playing resolver: playability and playback", () => {
       resolver.handleResponse(
         response("player", URLs.player, frameworkUpdatesPlayer)
       )
-    ).toEqual([]);
+    ).toStrictEqual([]);
 
     const effects = resolver.handleResponse(
       response("player", URLs.player, basicPlayer)
     );
-    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+
+    expect(ofType(effects, "playability")[0]?.playability).toStrictEqual({
       status: "OK",
       reason: null,
     });
@@ -811,7 +841,7 @@ describe("now-playing resolver: playability and playback", () => {
       resolver.handleResponse(
         response("player", URLs.player, frameworkUpdatesPlayer)
       )
-    ).toEqual([]);
+    ).toStrictEqual([]);
 
     // Switching back promotes the first track's own status again.
     const effects = resolver.handleRequest({
@@ -820,7 +850,8 @@ describe("now-playing resolver: playability and playback", () => {
       url: URLs.heartbeat,
       requestJson: { videoId: "dQw4w9WgXcQ", sequenceNumber: 2 },
     });
-    expect(ofType(effects, "playability")[0]?.playability).toEqual({
+
+    expect(ofType(effects, "playability")[0]?.playability).toStrictEqual({
       status: "OK",
       reason: null,
     });
@@ -830,14 +861,12 @@ describe("now-playing resolver: playability and playback", () => {
     const resolver = createNowPlayingResolver();
     const first = resolver.handleVideoEvent(play(true, 500));
 
-    expect(ofType(first, "hook-health")).toEqual([
+    expect(ofType(first, "hook-health")).toStrictEqual([
       { type: "hook-health", hooked: true, lastEventAt: 500 },
     ]);
-    expect(ofType(first, "playback")[0]?.playback).toEqual({
+    expect(ofType(first, "playback")[0]?.playback).toStrictEqual({
       paused: false,
       currentTime: 0,
-      duration: undefined,
-      volume: undefined,
     });
 
     const progress = resolver.handleVideoEvent({
@@ -848,7 +877,8 @@ describe("now-playing resolver: playability and playback", () => {
       paused: false,
       volume: 0.4,
     });
-    expect(ofType(progress, "playback")[0]?.playback).toEqual({
+
+    expect(ofType(progress, "playback")[0]?.playback).toStrictEqual({
       paused: false,
       currentTime: 42.5,
       duration: 213,
@@ -857,10 +887,16 @@ describe("now-playing resolver: playability and playback", () => {
     expect(ofType(progress, "hook-health")[0]?.lastEventAt).toBe(900);
 
     const paused = resolver.handleVideoEvent({ type: "pause", at: 1000 });
-    expect(ofType(paused, "playback")[0]?.playback).toEqual({ paused: true });
+
+    expect(ofType(paused, "playback")[0]?.playback).toStrictEqual({
+      paused: true,
+    });
 
     const ended = resolver.handleVideoEvent({ type: "ended", at: 1100 });
-    expect(ofType(ended, "playback")[0]?.playback).toEqual({ paused: true });
+
+    expect(ofType(ended, "playback")[0]?.playback).toStrictEqual({
+      paused: true,
+    });
   });
 
   it("drops non-finite duration and currentTime values", () => {
@@ -872,6 +908,6 @@ describe("now-playing resolver: playability and playback", () => {
       duration: Number.POSITIVE_INFINITY,
     });
 
-    expect(ofType(effects, "playback")).toEqual([]);
+    expect(ofType(effects, "playback")).toStrictEqual([]);
   });
 });

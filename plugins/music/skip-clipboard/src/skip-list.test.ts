@@ -15,11 +15,12 @@ describe("skip list", () => {
   it("starts empty and records ids in order", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
 
-    expect(readSkipList(ctx)).toEqual([]);
+    expect(readSkipList(ctx)).toStrictEqual([]);
+
     recordSkip(ctx, "aaa");
     recordSkip(ctx, "bbb");
 
-    expect(readSkipList(ctx)).toEqual(["aaa", "bbb"]);
+    expect(readSkipList(ctx)).toStrictEqual(["aaa", "bbb"]);
     expect(isSkipped(ctx, "bbb")).toBe(true);
 
     await cleanup();
@@ -32,7 +33,7 @@ describe("skip list", () => {
     recordSkip(ctx, "bbb");
     recordSkip(ctx, "aaa");
 
-    expect(readSkipList(ctx)).toEqual(["bbb", "aaa"]);
+    expect(readSkipList(ctx)).toStrictEqual(["bbb", "aaa"]);
 
     await cleanup();
   });
@@ -45,6 +46,7 @@ describe("skip list", () => {
     }
 
     const stored = readSkipList(ctx);
+
     expect(stored).toHaveLength(SKIP_LIST_CAPACITY);
     expect(stored[0]).toBe("id5");
     expect(stored.at(-1)).toBe(`id${SKIP_LIST_CAPACITY + 4}`);
@@ -59,11 +61,12 @@ describe("skip list", () => {
     recordSkip(ctx, "bbb");
     clearSkip(ctx, "aaa");
 
-    expect(readSkipList(ctx)).toEqual(["bbb"]);
+    expect(readSkipList(ctx)).toStrictEqual(["bbb"]);
 
     // A hand-edited config file bypasses the plugin schema entirely.
     ctx.configStore.setPluginConfig(plugin.id, { skipped: "not-a-list" });
-    expect(readSkipList(ctx)).toEqual([]);
+
+    expect(readSkipList(ctx)).toStrictEqual([]);
 
     await cleanup();
   });

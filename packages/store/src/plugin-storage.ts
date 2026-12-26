@@ -131,7 +131,7 @@ export const createPluginStorage = async (
     get: (key: string): JsonValue | undefined => {
       const safeKey = assertStorageKey(key);
       if (!Object.hasOwn(entries, safeKey)) {
-        return;
+        return undefined;
       }
       return entries[safeKey];
     },

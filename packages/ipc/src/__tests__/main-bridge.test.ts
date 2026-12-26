@@ -61,16 +61,16 @@ const setup = () => {
   return { bridge, pair };
 };
 
-describe("createMainBridge", () => {
+describe(createMainBridge, () => {
   it("registers a handler for renderer->main channels only", () => {
     const { bridge, pair } = setup();
 
-    expect([...pair.main.handlers.keys()]).toEqual([
+    expect([...pair.main.handlers.keys()]).toStrictEqual([
       "video-event",
       "video-health",
       "echo",
     ]);
-    expect(bridge.registeredChannels).toEqual([
+    expect(bridge.registeredChannels).toStrictEqual([
       "video-event",
       "video-health",
       "echo",
@@ -84,8 +84,8 @@ describe("createMainBridge", () => {
     const answered = await bridge.dispatch("echo", { value: 21 });
     const noResponse = await bridge.dispatch("video-event", sampleVideoEvent);
 
-    expect(answered).toEqual({ ok: true, value: { doubled: 42 } });
-    expect(noResponse).toEqual({ ok: true, value: undefined });
+    expect(answered).toStrictEqual({ ok: true, value: { doubled: 42 } });
+    expect(noResponse).toStrictEqual({ ok: true, value: undefined });
   });
 
   it("refuses a channel the registry does not contain", async () => {
@@ -125,7 +125,7 @@ describe("createMainBridge", () => {
       throw new Error("expected a rejection");
     }
 
-    expect(result.error.issues).toEqual([
+    expect(result.error.issues).toStrictEqual([
       "hooked: Invalid input: expected boolean, received string",
     ]);
   });
@@ -177,7 +177,7 @@ describe("createMainBridge", () => {
       sampleSnapshot
     );
 
-    expect(result).toEqual({ ok: true, value: undefined });
+    expect(result).toStrictEqual({ ok: true, value: undefined });
   });
 
   it("refuses an invalid main->renderer payload before sending", () => {
@@ -223,11 +223,13 @@ describe("createMainBridge", () => {
 
     // Through the registered ipcMain listener, the way Electron delivers it.
     const listener = pair.main.handlers.get("echo");
+
     expect(listener).toBeDefined();
+
     const answered = await listener?.({ sender: "wc-1" }, { value: 2 });
 
-    expect(answered).toEqual({ ok: true, value: { doubled: 4 } });
-    expect(seen).toEqual(["wc-1"]);
+    expect(answered).toStrictEqual({ ok: true, value: { doubled: 4 } });
+    expect(seen).toStrictEqual(["wc-1"]);
     expect(bridge).toBeDefined();
   });
 
@@ -248,8 +250,8 @@ describe("createMainBridge", () => {
       sampleSnapshot
     );
 
-    expect(result).toEqual({ ok: true, value: undefined });
-    expect(second.sent).toEqual([["state-snapshot", sampleSnapshot]]);
+    expect(result).toStrictEqual({ ok: true, value: undefined });
+    expect(second.sent).toStrictEqual([["state-snapshot", sampleSnapshot]]);
   });
 
   it("delivers a rejected broadcast to no target at all", () => {

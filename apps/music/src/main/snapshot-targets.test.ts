@@ -36,7 +36,7 @@ const OVERLAY = "data:text/html;charset=utf-8,%3Cp%3Epanel%3C%2Fp%3E";
 const FOREIGN_FILE = "file:///etc/passwd";
 const PDF = "data:application/pdf;base64,JVBERi0=";
 
-describe("isSnapshotTarget", () => {
+describe(isSnapshotTarget, () => {
   it("targets the music page, our file: pages and data: overlays", () => {
     for (const url of [MUSIC, DEBUG_PAGE, OVERLAY]) {
       expect(isSnapshotTarget(fakeWindow("w", { url }), RENDERER_ROOT)).toBe(
@@ -74,7 +74,7 @@ describe("isSnapshotTarget", () => {
   });
 });
 
-describe("isMusicWindowTarget", () => {
+describe(isMusicWindowTarget, () => {
   it("accepts only the music page", () => {
     expect(isMusicWindowTarget(fakeWindow("music"))).toBe(true);
     expect(isMusicWindowTarget(fakeWindow("music", { url: MUSIC }))).toBe(true);
@@ -106,7 +106,7 @@ describe("isMusicWindowTarget", () => {
   });
 });
 
-describe("selectSnapshotTargets", () => {
+describe(selectSnapshotTargets, () => {
   it("keeps only live windows showing one of our documents, in order", () => {
     const music = fakeWindow("music");
     const overlay = fakeWindow("overlay", { url: OVERLAY });
@@ -119,16 +119,16 @@ describe("selectSnapshotTargets", () => {
         [music, foreign, overlay, gone, debug],
         RENDERER_ROOT
       ).map((window) => window.id)
-    ).toEqual(["music", "overlay", "debug"]);
+    ).toStrictEqual(["music", "overlay", "debug"]);
   });
 
   it("returns nothing when no window is a target", () => {
-    expect(selectSnapshotTargets([], RENDERER_ROOT)).toEqual([]);
+    expect(selectSnapshotTargets([], RENDERER_ROOT)).toStrictEqual([]);
     expect(
       selectSnapshotTargets(
         [fakeWindow("blank", { url: "about:blank" })],
         RENDERER_ROOT
       )
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 });

@@ -57,7 +57,6 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
         // Real Electron destroys the window, which is what reports `"closed"`;
         // the fake does the same so both close paths meet the same listener.
         for (const listener of closedSubscribers) {
-          // oxlint-disable-next-line promise/prefer-await-to-callbacks, callback-return
           listener();
         }
       },
@@ -101,7 +100,6 @@ export const createFakeOverlayFactory = (): FakeOverlayFactory => {
       closedListeners: () => closedSubscribers.size,
       emitClosed: () => {
         for (const listener of closedSubscribers) {
-          // oxlint-disable-next-line promise/prefer-await-to-callbacks, callback-return
           listener();
         }
       },

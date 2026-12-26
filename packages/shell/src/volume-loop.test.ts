@@ -94,7 +94,7 @@ const attach = (
 /** Lets the pending restore arm (it waits one microtask for the burst to end). */
 const settle = async (): Promise<void> => {};
 
-describe("attachVolumeLoop", () => {
+describe(attachVolumeLoop, () => {
   it("applies the stored volume on a track start", async () => {
     const fake = createFakeStore();
     const stop = attach(fake, 0.35);
@@ -103,7 +103,8 @@ describe("attachVolumeLoop", () => {
     await settle();
 
     expect(fake.store.get().playback.volume).toBeCloseTo(0.35, 5);
-    expect(fake.levels).toEqual([0.35]);
+    expect(fake.levels).toStrictEqual([0.35]);
+
     stop();
   });
 
@@ -115,7 +116,8 @@ describe("attachVolumeLoop", () => {
     await settle();
 
     expect(fake.store.get().playback.volume).toBeCloseTo(0.35, 5);
-    expect(fake.levels).toEqual([0.35]);
+    expect(fake.levels).toStrictEqual([0.35]);
+
     stop();
   });
 
@@ -130,7 +132,8 @@ describe("attachVolumeLoop", () => {
     fake.reportVolume(0.6);
 
     expect(fake.store.get().playback.volume).toBeCloseTo(0.35, 5);
-    expect(fake.levels).toEqual([0.35, 0.6, 0.35]);
+    expect(fake.levels).toStrictEqual([0.35, 0.6, 0.35]);
+
     stop();
   });
 
@@ -143,14 +146,18 @@ describe("attachVolumeLoop", () => {
 
     for (let index = 0; index < MAX_REASSERTS; index += 1) {
       fake.reportVolume(0.6);
+
       expect(fake.store.get().playback.volume).toBeCloseTo(0.35, 5);
     }
-    expect(fake.levels).toEqual([0.35, 0.6, 0.35, 0.6, 0.35]);
+
+    expect(fake.levels).toStrictEqual([0.35, 0.6, 0.35, 0.6, 0.35]);
 
     // Window closed: the user's own move stands.
     fake.reportVolume(0.1);
+
     expect(fake.store.get().playback.volume).toBeCloseTo(0.1, 5);
     expect(fake.levels.at(-1)).toBeCloseTo(0.1, 5);
+
     stop();
   });
 
@@ -166,7 +173,8 @@ describe("attachVolumeLoop", () => {
     fake.reportVolume(0.6);
 
     expect(fake.store.get().playback.volume).toBeCloseTo(0.6, 5);
-    expect(fake.levels).toEqual([0.35, 0.6]);
+    expect(fake.levels).toStrictEqual([0.35, 0.6]);
+
     stop();
   });
 
@@ -182,6 +190,7 @@ describe("attachVolumeLoop", () => {
     fake.reportVolume(0.6);
 
     expect(fake.store.get().playback.volume).toBeCloseTo(0.35, 5);
+
     stop();
   });
 
@@ -197,8 +206,10 @@ describe("attachVolumeLoop", () => {
 
     // The more specific intent stands, and the late restore is not fought over.
     fake.reportVolume(0.6);
+
     expect(fake.store.get().playback.volume).toBeCloseTo(0.6, 5);
-    expect(fake.levels).toEqual([0.35, 0.2, 0.6]);
+    expect(fake.levels).toStrictEqual([0.35, 0.2, 0.6]);
+
     stop();
   });
 
@@ -213,6 +224,7 @@ describe("attachVolumeLoop", () => {
     fake.clock.at = REASSERT_WINDOW_MS * 2;
     fake.reportVolume(0.5);
     await settle();
+
     expect(fake.store.get().playback.volume).toBeCloseTo(0.5, 5);
 
     fake.startTrack("two");
@@ -221,7 +233,8 @@ describe("attachVolumeLoop", () => {
     // The pre-fix bug: the restore clobbered the user's level with its stale
     // startup snapshot on every track start.
     expect(fake.store.get().playback.volume).toBeCloseTo(0.5, 5);
-    expect(fake.levels).toEqual([0.35, 0.5]);
+    expect(fake.levels).toStrictEqual([0.35, 0.5]);
+
     stop();
   });
 
@@ -246,7 +259,8 @@ describe("attachVolumeLoop", () => {
     expect(fake.store.get().playback.volume).toBeCloseTo(0.5, 5);
     // The first track start's restore (store volume 1 -> 0.35), the user's
     // move, YouTube's late restore at track two, and its re-assertion.
-    expect(fake.levels).toEqual([0.35, 0.5, 0.9, 0.5]);
+    expect(fake.levels).toStrictEqual([0.35, 0.5, 0.9, 0.5]);
+
     stop();
   });
 
@@ -258,7 +272,8 @@ describe("attachVolumeLoop", () => {
     await settle();
     fake.reportVolume(0.6);
 
-    expect(fake.levels).toEqual([0.6]);
+    expect(fake.levels).toStrictEqual([0.6]);
+
     stop();
   });
 
@@ -269,7 +284,8 @@ describe("attachVolumeLoop", () => {
     fake.startTrack("one");
     await settle();
 
-    expect(fake.levels).toEqual([]);
+    expect(fake.levels).toStrictEqual([]);
+
     stop();
   });
 
@@ -285,12 +301,15 @@ describe("attachVolumeLoop", () => {
 
     // A plugin's write through the store: forwarded once...
     fake.reportVolume(0.7);
-    expect(fake.sent).toEqual([0.35, 0.7]);
+
+    expect(fake.sent).toStrictEqual([0.35, 0.7]);
 
     // ...and the page's echo of it — same level, inside the dead band — is
     // where the loop ends.
     fake.reportVolume(0.7);
-    expect(fake.sent).toEqual([0.35, 0.7]);
+
+    expect(fake.sent).toStrictEqual([0.35, 0.7]);
+
     stop();
   });
 
@@ -304,7 +323,8 @@ describe("attachVolumeLoop", () => {
     fake.reportVolume(0.7);
     fake.reportVolume(0.7);
 
-    expect(fake.persisted).toEqual([0.35, 0.7]);
+    expect(fake.persisted).toStrictEqual([0.35, 0.7]);
+
     stop();
   });
 
@@ -323,7 +343,9 @@ describe("attachVolumeLoop", () => {
 
     fake.startTrack("two");
     await settle();
+
     expect(fake.store.get().playback.volume).toBeCloseTo(0.4, 5);
+
     stop();
   });
 
@@ -336,7 +358,8 @@ describe("attachVolumeLoop", () => {
     // this would have restored. Detached, nothing writes.
     fake.startTrack("one");
     await settle();
-    expect(fake.levels).toEqual([]);
-    expect(fake.sent).toEqual([]);
+
+    expect(fake.levels).toStrictEqual([]);
+    expect(fake.sent).toStrictEqual([]);
   });
 });

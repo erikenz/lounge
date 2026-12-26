@@ -65,11 +65,13 @@ describe("integration core", () => {
     // Video events still reach the store: the dormant core keeps every
     // subscriber (plugins, MPRIS, the volume loop) alive.
     video.emit({ type: "play", at: 0, currentTime: 5, freshStart: true });
+
     expect(core.store.get().playback.paused).toBe(false);
 
     // A retarget and a stop must not attempt a detach either.
     core.retarget(fake.webContents);
     core.stop();
+
     expect(fake.detachCalls()).toBe(0);
   });
 
@@ -87,15 +89,18 @@ describe("integration core", () => {
     video.emit({ type: "play", at: 1500, currentTime: 0, freshStart: true });
 
     const state = core.store.get();
+
     expect(state.track?.videoId).toBe("dQw4w9WgXcQ");
     expect(state.track?.title).toBe("Sample Song 1");
     expect(state.queue).toHaveLength(3);
-    expect(state.playability).toEqual({ status: "OK", reason: null });
+    expect(state.playability).toStrictEqual({ status: "OK", reason: null });
+
     const { lyrics } = state;
+
     expect(lyrics?.kind).toBe("timed");
     expect(lyrics?.kind === "timed" ? lyrics.lines : []).toHaveLength(3);
     expect(state.playback.paused).toBe(false);
-    expect(state.videoHookHealth).toEqual({
+    expect(state.videoHookHealth).toStrictEqual({
       hooked: true,
       lastEventAt: 1500,
     });
@@ -110,6 +115,7 @@ describe("integration core", () => {
     });
 
     core.ingestInitialPlayer(basicPlayer, "dQw4w9WgXcQ");
+
     expect(core.store.get().track).toMatchObject({
       author: "Example Artist 1",
       title: "Sample Song 1",
@@ -121,6 +127,7 @@ describe("integration core", () => {
       videoEvents: createVideoSource().source,
     });
     mismatch.ingestInitialPlayer(basicPlayer, "kXYiU_JCYtU");
+
     expect(mismatch.store.get().track).toBeNull();
   });
 
@@ -134,6 +141,7 @@ describe("integration core", () => {
 
     deliver(fake, "player-1", PLAYER_URL, basicPlayer);
     deliver(fake, "next-1", NEXT_URL, initialNext);
+
     expect(core.store.get().track?.videoId).toBe("dQw4w9WgXcQ");
 
     deliver(fake, "player-2", PLAYER_URL, {
@@ -145,9 +153,11 @@ describe("integration core", () => {
       },
     });
     video.emit({ type: "play", at: 2000, currentTime: 0, freshStart: true });
+
     expect(core.store.get().track?.videoId).toBe("dQw4w9WgXcQ");
 
     video.emit({ type: "loadedmetadata", at: 2100, duration: 185 });
+
     expect(core.store.get().track?.videoId).toBe("kXYiU_JCYtU");
     expect(core.store.get().lyrics).toBeNull();
   });
@@ -161,6 +171,7 @@ describe("integration core", () => {
     });
 
     expect(video.hasSubscriber()).toBe(true);
+
     core.stop();
     core.stop();
 
@@ -206,9 +217,14 @@ describe("integration core", () => {
     video.emit({ type: "timeupdate", at: 4000, currentTime: 5 });
 
     expect(notifications).toHaveLength(1);
+
     const state = core.store.get();
+
     expect(state.playback.currentTime).toBe(5);
-    expect(state.videoHookHealth).toEqual({ hooked: true, lastEventAt: 4000 });
+    expect(state.videoHookHealth).toStrictEqual({
+      hooked: true,
+      lastEventAt: 4000,
+    });
   });
 
   it("stays silent when a batch changes nothing", () => {
@@ -224,11 +240,13 @@ describe("integration core", () => {
     });
 
     video.emit({ type: "timeupdate", at: 4000, currentTime: 5 });
+
     expect(notifications).toHaveLength(1);
 
     // The identical event twice: the second batch folds to the committed
     // state and the store's own no-op keeps it silent.
     video.emit({ type: "timeupdate", at: 4000, currentTime: 5 });
+
     expect(notifications).toHaveLength(1);
     expect(core.store.get().videoHookHealth.lastEventAt).toBe(4000);
   });
@@ -244,12 +262,14 @@ describe("integration core", () => {
     deliver(fake, "player-1", PLAYER_URL, basicPlayer);
     deliver(fake, "next-1", NEXT_URL, initialNext);
     const before = core.store.get();
+
     expect(before.track?.videoId).toBe("dQw4w9WgXcQ");
 
     // The app replaces the window: the interceptor follows, the store does
     // not — it is what the plugin runtime, MPRIS and the volume loop hold.
     const next = createFakeWebContents();
     core.retarget(next.webContents);
+
     expect(fake.detachCalls()).toBe(1);
     expect(next.attachCalls()).toBe(1);
     expect(core.store.get()).toBe(before);
@@ -266,10 +286,12 @@ describe("integration core", () => {
     });
     video.emit({ type: "play", at: 5000, currentTime: 0, freshStart: true });
     video.emit({ type: "loadedmetadata", at: 5100, duration: 185 });
+
     expect(core.store.get().track?.videoId).toBe("kXYiU_JCYtU");
 
     // And stop detaches from the retargeted page, not the dead one.
     core.stop();
+
     expect(next.detachCalls()).toBe(1);
   });
 });

@@ -4,7 +4,7 @@ import { changelogUrl } from "./release-links";
 
 const repository = "https://github.com/erikenz/lounge";
 
-describe("changelogUrl", () => {
+describe(changelogUrl, () => {
   it("points at the release tag for the version", () => {
     expect(changelogUrl(repository, "0.6.0")).toBe(
       "https://github.com/erikenz/lounge/releases/tag/v0.6.0"

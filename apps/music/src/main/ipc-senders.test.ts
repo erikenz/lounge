@@ -3,7 +3,7 @@ import {
   defineChannels,
   videoEventSchema,
 } from "@lounge/ipc";
-import type { IpcInvokeListener } from "@lounge/ipc";
+import type { InvokeHandler, IpcInvokeListener } from "@lounge/ipc";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SenderFrame } from "./ipc-senders";
@@ -46,7 +46,7 @@ const MUSIC_CHANNELS = [
 /** The channels that accept both an overlay document and the music page. */
 const LOCAL_OR_MUSIC_CHANNELS = [...PANEL_CHANNELS];
 
-describe("isAllowedSender", () => {
+describe(isAllowedSender, () => {
   it("accepts each channel only from the document it belongs to", () => {
     for (const channel of LOCAL_OR_MUSIC_CHANNELS) {
       expect(isAllowedSender(channel, mainFrame(LOCAL_PAGE), options)).toBe(
@@ -150,7 +150,7 @@ describe("isAllowedSender", () => {
   });
 });
 
-describe("withSenderPolicy", () => {
+describe(withSenderPolicy, () => {
   const bridgeChannels = defineChannels([
     {
       channel: "video-event",
@@ -161,7 +161,8 @@ describe("withSenderPolicy", () => {
 
   const setup = () => {
     const registered = new Map<string, IpcInvokeListener>();
-    const handler = vi.fn();
+    const handler =
+      vi.fn<InvokeHandler<(typeof bridgeChannels)["video-event"]>>();
     const bridge = createMainBridge(
       withSenderPolicy(
         {
@@ -195,17 +196,17 @@ describe("withSenderPolicy", () => {
     // The payload, plus the invoke event the bridge now hands through for
     // handlers that read the sender.
     expect(handler).toHaveBeenCalledWith(payload, invokeEvent);
-    expect(result).toEqual({ ok: true, value: undefined });
+    expect(result).toStrictEqual({ ok: true, value: undefined });
   });
 
   it("rejects a foreign frame before the payload handler runs", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { handler, listener } = setup();
 
     const result = await listener(event(mainFrame(FOREIGN)), payload);
 
     expect(handler).not.toHaveBeenCalled();
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       error: {
         channel: "video-event",
         code: "unknown-channel",
@@ -218,11 +219,12 @@ describe("withSenderPolicy", () => {
       "video-event",
       FOREIGN
     );
+
     warn.mockRestore();
   });
 
   it("answers an invalid payload from a foreign frame as a refusal, not a validation error", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { handler, listener } = setup();
 
     const result = await listener(event(mainFrame(LOOKALIKE)), {
@@ -231,6 +233,7 @@ describe("withSenderPolicy", () => {
 
     expect(handler).not.toHaveBeenCalled();
     expect(result).toMatchObject({ error: { code: "unknown-channel" } });
+
     warn.mockRestore();
   });
 
@@ -246,7 +249,7 @@ describe("withSenderPolicy", () => {
   });
 
   it("rejects an event whose frame is gone or unreadable", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { handler, listener } = setup();
 
     const gone = await listener({ senderFrame: null }, payload);
@@ -267,11 +270,12 @@ describe("withSenderPolicy", () => {
       "video-event",
       "(no sender frame)"
     );
+
     warn.mockRestore();
   });
 
   it("rejects a data: panel iframe a page embeds", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { handler, listener } = setup();
 
     const result = await listener(
@@ -281,6 +285,7 @@ describe("withSenderPolicy", () => {
 
     expect(handler).not.toHaveBeenCalled();
     expect(result).toMatchObject({ error: { code: "unknown-channel" } });
+
     warn.mockRestore();
   });
 });

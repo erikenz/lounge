@@ -87,6 +87,19 @@ The report line (written by `apps/music/src/main/smoke.ts`, parsed by
 - The app side: grace window of 5s after first `did-finish-load`, overall cap
   of 60s. Combine with `LOUNGE_SETTINGS=1` to smoke the settings dialog.
 
+## Synced-lyrics E2E (Playwright)
+
+`pnpm -F lounge-music e2e:lyrics` builds the app and runs
+`apps/music/e2e/lyrics.e2e.ts` with Playwright's Electron support. It drives
+the real LYRICS tab, checks the layer, highlight clock, translations, provider
+switch and visible surface, and writes `/tmp/lounge-e2e-lyrics.png`.
+
+Prerequisites: close any running Lounge instance, and use a signed-in YouTube
+Music profile (`~/.config/lounge-music`, or `LOUNGE_USER_DATA=<dir>`) with the
+`synced-lyrics` plugin enabled and a track playing or queued. The test skips
+with a reason when the profile is signed out; `E2E_DEBUG=1` streams page
+console output. Playwright owns `e2e/*.e2e.ts`; Vitest owns `src/**/*.test.ts`.
+
 ## Remote debugging
 
 The app runs its own CDP interceptor against the YouTube Music page, and

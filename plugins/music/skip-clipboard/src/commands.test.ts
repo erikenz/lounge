@@ -11,7 +11,7 @@ describe("skip-clipboard panel commands", () => {
 
     handlePanelCommand(ctx, RECORD_SKIP_ACTION, "vid-one");
 
-    expect(readSkipList(ctx)).toEqual(["vid-one"]);
+    expect(readSkipList(ctx)).toStrictEqual(["vid-one"]);
 
     await cleanup();
   });
@@ -22,7 +22,7 @@ describe("skip-clipboard panel commands", () => {
     handlePanelCommand(ctx, RECORD_SKIP_ACTION, "vid-one");
     handlePanelCommand(ctx, RECORD_SKIP_ACTION, "vid-one");
 
-    expect(readSkipList(ctx)).toEqual(["vid-one"]);
+    expect(readSkipList(ctx)).toStrictEqual(["vid-one"]);
 
     await cleanup();
   });
@@ -30,10 +30,10 @@ describe("skip-clipboard panel commands", () => {
   it("rejects an action it does not implement", async () => {
     const { cleanup, ctx } = await createTestContext(plugin);
 
-    expect(() => handlePanelCommand(ctx, "clear-skips", "vid-one")).toThrow(
-      /unknown action/u
-    );
-    expect(readSkipList(ctx)).toEqual([]);
+    expect(() => {
+      handlePanelCommand(ctx, "clear-skips", "vid-one");
+    }).toThrow(/unknown action/u);
+    expect(readSkipList(ctx)).toStrictEqual([]);
 
     await cleanup();
   });
@@ -42,11 +42,12 @@ describe("skip-clipboard panel commands", () => {
     const { cleanup, ctx } = await createTestContext(plugin);
 
     for (const value of ["", "   ", 42, null, undefined, { id: "vid-one" }]) {
-      expect(() => handlePanelCommand(ctx, RECORD_SKIP_ACTION, value)).toThrow(
-        /must be a video id/u
-      );
+      expect(() => {
+        handlePanelCommand(ctx, RECORD_SKIP_ACTION, value);
+      }).toThrow(/must be a video id/u);
     }
-    expect(readSkipList(ctx)).toEqual([]);
+
+    expect(readSkipList(ctx)).toStrictEqual([]);
 
     await cleanup();
   });

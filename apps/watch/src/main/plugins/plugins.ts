@@ -273,15 +273,12 @@ const toOverlayWindow = (options: OverlayWindowOptions): OverlayWindowLike => {
     // whichever path destroyed it (the kit's `close` or the user's OS button).
     // The kit frees the overlay name on it, so a window that is already destroyed
     // has to report that on the spot instead of never reporting it at all.
-    // oxlint-disable-next-line prefer-await-to-callbacks
     onClosed: (listener) => {
       if (isGone()) {
-        // oxlint-disable-next-line promise/prefer-await-to-callbacks
         listener();
-        return () => null;
+        return (): void => undefined;
       }
       const report = (): void => {
-        // oxlint-disable-next-line promise/prefer-await-to-callbacks
         listener();
       };
       window.once("closed", report);

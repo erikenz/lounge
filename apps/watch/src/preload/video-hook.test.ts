@@ -162,7 +162,7 @@ const createVideo = (initial: Partial<FakeVideoState> = {}): FakeVideo => {
   };
 
   return {
-    // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: the hook reaches only the standard media properties, the two listener methods and `isConnected` on this fake; nothing else of `HTMLVideoElement` can be observed.
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the hook reaches only the standard media properties, the two listener methods and `isConnected` on this fake; nothing else of `HTMLVideoElement` can be observed.
     element: element as unknown as HTMLVideoElement,
     listenerCount: () => {
       let total = 0;
@@ -188,7 +188,7 @@ interface FakeDocument {
 
 /** The hook's `document` seam, built over the mutable fake above. */
 const documentSeam = (fake: FakeDocument): Document =>
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: the hook reads only `location.href` and `querySelector("video")`; any other member of this `Document` would be `undefined`, which the hook never touches.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the hook reads only `location.href` and `querySelector("video")`; any other member of this `Document` would be `undefined`, which the hook never touches.
   ({
     get location() {
       return { href: fake.href };
@@ -255,551 +255,568 @@ const createHarness = (
   };
 };
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  vi.clearAllTimers();
-  vi.useRealTimers();
-});
-
-describe("startVideoHook attach and health", () => {
-  it("hooks an element it finds on the very first poll", () => {
-    const video = createVideo();
-    const harness = createHarness(video);
-
-    // Reported synchronously at start, before any timer tick.
-    expect(harness.healths).toStrictEqual([{ hooked: true }]);
-    expect(video.listenerCount()).toBe(BOUND_EVENTS);
+describe("video hook", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
   });
 
-  it("reports an already-playing element on attach", () => {
-    const video = createVideo({ currentTime: 12, paused: false });
-    const harness = createHarness(video);
-
-    expect(harness.events).toStrictEqual([{ currentTime: 12, type: "play" }]);
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
   });
 
-  it("treats an already-playing element at the start as a fresh start", () => {
-    const video = createVideo({ currentTime: 0.4, paused: false });
-    const harness = createHarness(video);
+  describe("startVideoHook attach and health", () => {
+    it("hooks an element it finds on the very first poll", () => {
+      const video = createVideo();
+      const harness = createHarness(video);
 
-    expect(harness.events).toStrictEqual([
-      { currentTime: 0.4, type: "play" },
-      { type: "freshStart" },
-    ]);
-  });
+      // Reported synchronously at start, before any timer tick.
+      expect(harness.healths).toStrictEqual([{ hooked: true }]);
+      expect(video.listenerCount()).toBe(BOUND_EVENTS);
+    });
 
-  it("does not emit initial playback events for a paused element", () => {
-    const video = createVideo({ currentTime: 12 });
-    const harness = createHarness(video);
+    it("reports an already-playing element on attach", () => {
+      const video = createVideo({ currentTime: 12, paused: false });
+      const harness = createHarness(video);
 
-    expect(harness.events).toStrictEqual([]);
-  });
+      expect(harness.events).toStrictEqual([{ currentTime: 12, type: "play" }]);
+    });
 
-  it("reports the element going away exactly once", () => {
-    const video = createVideo();
-    const harness = createHarness(video);
+    it("treats an already-playing element at the start as a fresh start", () => {
+      const video = createVideo({ currentTime: 0.4, paused: false });
+      const harness = createHarness(video);
 
-    harness.document.video = null;
-    harness.tick();
+      expect(harness.events).toStrictEqual([
+        { currentTime: 0.4, type: "play" },
+        { type: "freshStart" },
+      ]);
+    });
 
-    expect(harness.healths).toStrictEqual([
-      { hooked: true },
-      { hooked: false, reason: "video element removed" },
-    ]);
-    expect(video.listenerCount()).toBe(0);
+    it("does not emit initial playback events for a paused element", () => {
+      const video = createVideo({ currentTime: 12 });
+      const harness = createHarness(video);
 
-    harness.tick(5);
-    expect(harness.healths).toHaveLength(2);
-  });
+      expect(harness.events).toStrictEqual([]);
+    });
 
-  it("reports a missing element once, after ten empty polls", () => {
-    const harness = createHarness(null);
+    it("reports the element going away exactly once", () => {
+      const video = createVideo();
+      const harness = createHarness(video);
 
-    // The first poll is miss #1: an SPA that is still booting stays silent.
-    expect(harness.healths).toStrictEqual([]);
-    harness.tick(8);
-    expect(harness.healths).toStrictEqual([]);
-
-    harness.tick();
-    expect(harness.healths).toStrictEqual([
-      { hooked: false, reason: "video element not found" },
-    ]);
-
-    harness.tick(5);
-    expect(harness.healths).toHaveLength(1);
-  });
-
-  it("reports a changed unhooked reason instead of deduping on the boolean", () => {
-    const video = createVideo();
-    const harness = createHarness(video);
-
-    harness.document.video = null;
-    // One tick detaches ("removed"); ten more empty polls reach the failure
-    // threshold, whose reason differs and must be delivered so main never
-    // displays a stale reason.
-    harness.tick(11);
-
-    expect(harness.healths).toStrictEqual([
-      { hooked: true },
-      { hooked: false, reason: "video element removed" },
-      { hooked: false, reason: "video element not found" },
-    ]);
-  });
-
-  it("re-hooks when the page swaps in a new element", () => {
-    const first = createVideo();
-    const harness = createHarness(first);
-    const second = createVideo();
-
-    harness.document.video = second.element;
-    harness.tick();
-
-    expect(harness.healths).toStrictEqual([
-      { hooked: true },
-      { hooked: false, reason: "video element replaced" },
-      { hooked: true },
-    ]);
-    expect(first.listenerCount()).toBe(0);
-    expect(second.listenerCount()).toBe(BOUND_EVENTS);
-  });
-
-  it("re-hooks an element that reports itself as disconnected", () => {
-    const video = createVideo();
-    const harness = createHarness(video);
-
-    video.state.isConnected = false;
-    harness.tick();
-
-    expect(harness.healths).toStrictEqual([
-      { hooked: true },
-      { hooked: false, reason: "video element replaced" },
-      { hooked: true },
-    ]);
-  });
-
-  it("detaches and re-attaches across a SPA navigation", () => {
-    const video = createVideo();
-    const harness = createHarness(video);
-
-    harness.document.href = "https://music.youtube.com/watch?v=def456";
-    harness.tick();
-
-    expect(harness.healths).toStrictEqual([
-      { hooked: true },
-      { hooked: false, reason: "navigation" },
-      { hooked: true },
-    ]);
-    expect(video.listenerCount()).toBe(BOUND_EVENTS);
-  });
-
-  it("reports a hook error instead of throwing when the document raises", () => {
-    const video = createVideo();
-    const harness = createHarness(video);
-
-    harness.document.broken = true;
-
-    expect(() => {
+      harness.document.video = null;
       harness.tick();
-    }).not.toThrow();
-    expect(harness.healths).toStrictEqual([
-      { hooked: true },
-      { hooked: false, reason: "hook error" },
-    ]);
+
+      expect(harness.healths).toStrictEqual([
+        { hooked: true },
+        { hooked: false, reason: "video element removed" },
+      ]);
+      expect(video.listenerCount()).toBe(0);
+
+      harness.tick(5);
+
+      expect(harness.healths).toHaveLength(2);
+    });
+
+    it("reports a missing element once, after ten empty polls", () => {
+      const harness = createHarness(null);
+
+      // The first poll is miss #1: an SPA that is still booting stays silent.
+      expect(harness.healths).toStrictEqual([]);
+
+      harness.tick(8);
+
+      expect(harness.healths).toStrictEqual([]);
+
+      harness.tick();
+
+      expect(harness.healths).toStrictEqual([
+        { hooked: false, reason: "video element not found" },
+      ]);
+
+      harness.tick(5);
+
+      expect(harness.healths).toHaveLength(1);
+    });
+
+    it("reports a changed unhooked reason instead of deduping on the boolean", () => {
+      const video = createVideo();
+      const harness = createHarness(video);
+
+      harness.document.video = null;
+      // One tick detaches ("removed"); ten more empty polls reach the failure
+      // threshold, whose reason differs and must be delivered so main never
+      // displays a stale reason.
+      harness.tick(11);
+
+      expect(harness.healths).toStrictEqual([
+        { hooked: true },
+        { hooked: false, reason: "video element removed" },
+        { hooked: false, reason: "video element not found" },
+      ]);
+    });
+
+    it("re-hooks when the page swaps in a new element", () => {
+      const first = createVideo();
+      const harness = createHarness(first);
+      const second = createVideo();
+
+      harness.document.video = second.element;
+      harness.tick();
+
+      expect(harness.healths).toStrictEqual([
+        { hooked: true },
+        { hooked: false, reason: "video element replaced" },
+        { hooked: true },
+      ]);
+      expect(first.listenerCount()).toBe(0);
+      expect(second.listenerCount()).toBe(BOUND_EVENTS);
+    });
+
+    it("re-hooks an element that reports itself as disconnected", () => {
+      const video = createVideo();
+      const harness = createHarness(video);
+
+      video.state.isConnected = false;
+      harness.tick();
+
+      expect(harness.healths).toStrictEqual([
+        { hooked: true },
+        { hooked: false, reason: "video element replaced" },
+        { hooked: true },
+      ]);
+    });
+
+    it("detaches and re-attaches across a SPA navigation", () => {
+      const video = createVideo();
+      const harness = createHarness(video);
+
+      harness.document.href = "https://music.youtube.com/watch?v=def456";
+      harness.tick();
+
+      expect(harness.healths).toStrictEqual([
+        { hooked: true },
+        { hooked: false, reason: "navigation" },
+        { hooked: true },
+      ]);
+      expect(video.listenerCount()).toBe(BOUND_EVENTS);
+    });
+
+    it("reports a hook error instead of throwing when the document raises", () => {
+      const video = createVideo();
+      const harness = createHarness(video);
+
+      harness.document.broken = true;
+
+      expect(() => {
+        harness.tick();
+      }).not.toThrow();
+      expect(harness.healths).toStrictEqual([
+        { hooked: true },
+        { hooked: false, reason: "hook error" },
+      ]);
+    });
   });
-});
 
-describe("startVideoHook event mapping", () => {
-  it("arms a one-shot duration probe when a fresh start reports NaN", () => {
-    const video = createVideo();
-    const harness = createHarness(video);
-
-    video.dispatch("play");
-    expect(harness.events).toStrictEqual([
-      { currentTime: 0, type: "play" },
-      { type: "freshStart" },
-    ]);
-    expect(video.listenerCount()).toBe(BOUND_EVENTS + 1);
-
-    // Metadata arrives later: the probe settles on the first durationchange.
-    video.state.duration = 231.4;
-    video.dispatch("durationchange");
-    expect(harness.events.slice(2)).toStrictEqual([
-      { duration: 231.4, type: "loadedmetadata" },
-    ]);
-    expect(video.listenerCount()).toBe(BOUND_EVENTS);
-
-    video.dispatch("durationchange");
-    expect(harness.events).toHaveLength(3);
-  });
-
-  it("reports duration immediately when the element already has it", () => {
-    const video = createVideo({ duration: 210 });
-    const harness = createHarness(video);
-
-    video.dispatch("play");
-
-    expect(harness.events).toStrictEqual([
-      { currentTime: 0, type: "play" },
-      { type: "freshStart" },
-      { duration: 210, type: "loadedmetadata" },
-    ]);
-    // Settled synchronously: no probe listener is left behind.
-    expect(video.listenerCount()).toBe(BOUND_EVENTS);
-  });
-
-  it.each([
-    { at: 0.999, freshStart: true },
-    { at: 1, freshStart: false },
-  ])(
-    "treats a play at $at seconds as a fresh start: $freshStart",
-    ({ at, freshStart }) => {
-      const video = createVideo({ currentTime: at });
+  describe("startVideoHook event mapping", () => {
+    it("arms a one-shot duration probe when a fresh start reports NaN", () => {
+      const video = createVideo();
       const harness = createHarness(video);
 
       video.dispatch("play");
 
-      expect(harness.events.map((event) => event.type)).toStrictEqual(
-        freshStart ? ["play", "freshStart"] : ["play"]
-      );
-      expect(video.listenerCount()).toBe(
-        freshStart ? BOUND_EVENTS + 1 : BOUND_EVENTS
-      );
-    }
-  );
+      expect(harness.events).toStrictEqual([
+        { currentTime: 0, type: "play" },
+        { type: "freshStart" },
+      ]);
+      expect(video.listenerCount()).toBe(BOUND_EVENTS + 1);
 
-  it("treats an unusable position at play as the start", () => {
-    const video = createVideo({ currentTime: Number.NaN });
-    const harness = createHarness(video);
+      // Metadata arrives later: the probe settles on the first durationchange.
+      video.state.duration = 231.4;
+      video.dispatch("durationchange");
 
-    video.dispatch("play");
+      expect(harness.events.slice(2)).toStrictEqual([
+        { duration: 231.4, type: "loadedmetadata" },
+      ]);
+      expect(video.listenerCount()).toBe(BOUND_EVENTS);
 
-    expect(harness.events).toStrictEqual([
-      { currentTime: 0, type: "play" },
-      { type: "freshStart" },
-    ]);
-  });
+      video.dispatch("durationchange");
 
-  it("throttles timeupdate to one report per second of the injected clock", () => {
-    const video = createVideo({ currentTime: 5, duration: 100 });
-    const harness = createHarness(video);
-
-    harness.clock.at = 1000;
-    video.dispatch("timeupdate");
-    harness.clock.at = 1500;
-    video.dispatch("timeupdate");
-    // Exactly one reporting interval later: the boundary is inclusive.
-    harness.clock.at = 2000;
-    video.dispatch("timeupdate");
-
-    expect(harness.events).toStrictEqual([
-      { currentTime: 5, duration: 100, type: "timeupdate" },
-      { currentTime: 5, duration: 100, type: "timeupdate" },
-    ]);
-  });
-
-  it("resets the timeupdate throttle window when a new element is attached", () => {
-    const first = createVideo({ currentTime: 5, duration: 100 });
-    const harness = createHarness(first);
-    const second = createVideo({ currentTime: 9, duration: 100 });
-
-    harness.clock.at = 1000;
-    first.dispatch("timeupdate");
-    // Element swap mid-window: the new element's first timeupdate must not be
-    // swallowed by the old element's throttle window.
-    harness.document.video = second.element;
-    harness.clock.at = 1300;
-    harness.tick();
-    second.dispatch("timeupdate");
-
-    expect(harness.events).toStrictEqual([
-      { currentTime: 5, duration: 100, type: "timeupdate" },
-      { currentTime: 9, duration: 100, type: "timeupdate" },
-    ]);
-  });
-
-  it("drops a timeupdate with no position but keeps the throttle window", () => {
-    const video = createVideo({ currentTime: Number.NaN, duration: 100 });
-    const harness = createHarness(video);
-
-    harness.clock.at = 1000;
-    video.dispatch("timeupdate");
-    expect(harness.events).toStrictEqual([]);
-
-    video.state.currentTime = 7;
-    harness.clock.at = 1500;
-    // Still inside the window the dropped event already consumed.
-    video.dispatch("timeupdate");
-    harness.clock.at = 2000;
-    video.dispatch("timeupdate");
-
-    expect(harness.events).toStrictEqual([
-      { currentTime: 7, duration: 100, type: "timeupdate" },
-    ]);
-  });
-
-  it("omits duration from a timeupdate when the element reports NaN", () => {
-    const video = createVideo({ currentTime: 5, duration: Number.NaN });
-    const harness = createHarness(video);
-
-    harness.clock.at = 1000;
-    video.dispatch("timeupdate");
-
-    expect(harness.events).toStrictEqual([
-      { currentTime: 5, type: "timeupdate" },
-    ]);
-  });
-
-  it("reports pause with an unusable position as zero", () => {
-    const video = createVideo({ currentTime: Number.NaN });
-    const harness = createHarness(video);
-
-    video.dispatch("pause");
-
-    expect(harness.events).toStrictEqual([{ currentTime: 0, type: "pause" }]);
-  });
-
-  it("drops a seek report with no usable position", () => {
-    const video = createVideo({ currentTime: Number.NaN });
-    const harness = createHarness(video);
-
-    video.dispatch("seeked");
-    expect(harness.events).toStrictEqual([]);
-
-    video.state.currentTime = 42;
-    video.dispatch("seeked");
-    expect(harness.events).toStrictEqual([{ currentTime: 42, type: "seeked" }]);
-  });
-
-  it("omits a volume the element cannot report", () => {
-    const video = createVideo({ volume: Number.NaN });
-    const harness = createHarness(video);
-
-    video.dispatch("volumechange");
-    expect(harness.events).toStrictEqual([{ type: "volumechange" }]);
-  });
-
-  it("omits a volume outside the element's own range", () => {
-    const video = createVideo({ volume: 1.5 });
-    const harness = createHarness(video);
-
-    video.dispatch("volumechange");
-    video.state.volume = 0.4;
-    video.dispatch("volumechange");
-
-    expect(harness.events).toStrictEqual([
-      { type: "volumechange" },
-      { type: "volumechange", volume: 0.4 },
-    ]);
-  });
-
-  it("omits duration from loadedmetadata when the element has none", () => {
-    const video = createVideo({ duration: Number.NaN });
-    const harness = createHarness(video);
-
-    video.dispatch("loadedmetadata");
-
-    expect(harness.events).toStrictEqual([{ type: "loadedmetadata" }]);
-  });
-
-  it("never throws when the bridge rejects its own payloads", () => {
-    const video = createVideo();
-    let eventCalls = 0;
-    const harness = createHarness(video, {
-      emitEvent: () => {
-        eventCalls += 1;
-        throw new Error("bridge is gone");
-      },
-      emitHealth: () => {
-        throw new Error("bridge is gone");
-      },
+      expect(harness.events).toHaveLength(3);
     });
 
-    expect(() => {
+    it("reports duration immediately when the element already has it", () => {
+      const video = createVideo({ duration: 210 });
+      const harness = createHarness(video);
+
       video.dispatch("play");
+
+      expect(harness.events).toStrictEqual([
+        { currentTime: 0, type: "play" },
+        { type: "freshStart" },
+        { duration: 210, type: "loadedmetadata" },
+      ]);
+      // Settled synchronously: no probe listener is left behind.
+      expect(video.listenerCount()).toBe(BOUND_EVENTS);
+    });
+
+    it.each([
+      { at: 0.999, freshStart: true },
+      { at: 1, freshStart: false },
+    ])(
+      "treats a play at $at seconds as a fresh start: $freshStart",
+      ({ at, freshStart }) => {
+        const video = createVideo({ currentTime: at });
+        const harness = createHarness(video);
+
+        video.dispatch("play");
+
+        expect(harness.events.map((event) => event.type)).toStrictEqual(
+          freshStart ? ["play", "freshStart"] : ["play"]
+        );
+        expect(video.listenerCount()).toBe(
+          freshStart ? BOUND_EVENTS + 1 : BOUND_EVENTS
+        );
+      }
+    );
+
+    it("treats an unusable position at play as the start", () => {
+      const video = createVideo({ currentTime: Number.NaN });
+      const harness = createHarness(video);
+
+      video.dispatch("play");
+
+      expect(harness.events).toStrictEqual([
+        { currentTime: 0, type: "play" },
+        { type: "freshStart" },
+      ]);
+    });
+
+    it("throttles timeupdate to one report per second of the injected clock", () => {
+      const video = createVideo({ currentTime: 5, duration: 100 });
+      const harness = createHarness(video);
+
+      harness.clock.at = 1000;
+      video.dispatch("timeupdate");
+      harness.clock.at = 1500;
+      video.dispatch("timeupdate");
+      // Exactly one reporting interval later: the boundary is inclusive.
+      harness.clock.at = 2000;
+      video.dispatch("timeupdate");
+
+      expect(harness.events).toStrictEqual([
+        { currentTime: 5, duration: 100, type: "timeupdate" },
+        { currentTime: 5, duration: 100, type: "timeupdate" },
+      ]);
+    });
+
+    it("resets the timeupdate throttle window when a new element is attached", () => {
+      const first = createVideo({ currentTime: 5, duration: 100 });
+      const harness = createHarness(first);
+      const second = createVideo({ currentTime: 9, duration: 100 });
+
+      harness.clock.at = 1000;
+      first.dispatch("timeupdate");
+      // Element swap mid-window: the new element's first timeupdate must not be
+      // swallowed by the old element's throttle window.
+      harness.document.video = second.element;
+      harness.clock.at = 1300;
+      harness.tick();
+      second.dispatch("timeupdate");
+
+      expect(harness.events).toStrictEqual([
+        { currentTime: 5, duration: 100, type: "timeupdate" },
+        { currentTime: 9, duration: 100, type: "timeupdate" },
+      ]);
+    });
+
+    it("drops a timeupdate with no position but keeps the throttle window", () => {
+      const video = createVideo({ currentTime: Number.NaN, duration: 100 });
+      const harness = createHarness(video);
+
+      harness.clock.at = 1000;
+      video.dispatch("timeupdate");
+
+      expect(harness.events).toStrictEqual([]);
+
+      video.state.currentTime = 7;
+      harness.clock.at = 1500;
+      // Still inside the window the dropped event already consumed.
+      video.dispatch("timeupdate");
+      harness.clock.at = 2000;
+      video.dispatch("timeupdate");
+
+      expect(harness.events).toStrictEqual([
+        { currentTime: 7, duration: 100, type: "timeupdate" },
+      ]);
+    });
+
+    it("omits duration from a timeupdate when the element reports NaN", () => {
+      const video = createVideo({ currentTime: 5, duration: Number.NaN });
+      const harness = createHarness(video);
+
+      harness.clock.at = 1000;
+      video.dispatch("timeupdate");
+
+      expect(harness.events).toStrictEqual([
+        { currentTime: 5, type: "timeupdate" },
+      ]);
+    });
+
+    it("reports pause with an unusable position as zero", () => {
+      const video = createVideo({ currentTime: Number.NaN });
+      const harness = createHarness(video);
+
+      video.dispatch("pause");
+
+      expect(harness.events).toStrictEqual([{ currentTime: 0, type: "pause" }]);
+    });
+
+    it("drops a seek report with no usable position", () => {
+      const video = createVideo({ currentTime: Number.NaN });
+      const harness = createHarness(video);
+
+      video.dispatch("seeked");
+
+      expect(harness.events).toStrictEqual([]);
+
+      video.state.currentTime = 42;
+      video.dispatch("seeked");
+
+      expect(harness.events).toStrictEqual([
+        { currentTime: 42, type: "seeked" },
+      ]);
+    });
+
+    it("omits a volume the element cannot report", () => {
+      const video = createVideo({ volume: Number.NaN });
+      const harness = createHarness(video);
+
       video.dispatch("volumechange");
-    }).not.toThrow();
-    expect(eventCalls).toBeGreaterThan(0);
-    expect(harness.healths).toStrictEqual([]);
-  });
-});
 
-describe("startVideoHook stop", () => {
-  it("detaches, unsubscribes and stops polling", () => {
-    const video = createVideo();
-    const unsubscribeCommands: () => void = vi.fn<() => void>();
-    const unsubscribeTransport: () => void = vi.fn<() => void>();
-    const harness = createHarness(video, {
-      subscribeCommands: () => unsubscribeCommands,
-      subscribeTransport: () => unsubscribeTransport,
+      expect(harness.events).toStrictEqual([{ type: "volumechange" }]);
     });
 
-    harness.hook.stop();
+    it("omits a volume outside the element's own range", () => {
+      const video = createVideo({ volume: 1.5 });
+      const harness = createHarness(video);
 
-    expect(harness.healths).toStrictEqual([
-      { hooked: true },
-      { hooked: false, reason: "stopped" },
-    ]);
-    expect(video.listenerCount()).toBe(0);
-    expect(unsubscribeCommands).toHaveBeenCalledTimes(1);
-    expect(unsubscribeTransport).toHaveBeenCalledTimes(1);
+      video.dispatch("volumechange");
+      video.state.volume = 0.4;
+      video.dispatch("volumechange");
 
-    harness.tick(3);
-    video.dispatch("play");
-    expect(harness.events).toStrictEqual([]);
+      expect(harness.events).toStrictEqual([
+        { type: "volumechange" },
+        { type: "volumechange", volume: 0.4 },
+      ]);
+    });
+
+    it("omits duration from loadedmetadata when the element has none", () => {
+      const video = createVideo({ duration: Number.NaN });
+      const harness = createHarness(video);
+
+      video.dispatch("loadedmetadata");
+
+      expect(harness.events).toStrictEqual([{ type: "loadedmetadata" }]);
+    });
+
+    it("never throws when the bridge rejects its own payloads", () => {
+      const video = createVideo();
+      let eventCalls = 0;
+      const harness = createHarness(video, {
+        emitEvent: () => {
+          eventCalls += 1;
+          throw new Error("bridge is gone");
+        },
+        emitHealth: () => {
+          throw new Error("bridge is gone");
+        },
+      });
+
+      expect(() => {
+        video.dispatch("play");
+        video.dispatch("volumechange");
+      }).not.toThrow();
+      expect(eventCalls).toBeGreaterThan(0);
+      expect(harness.healths).toStrictEqual([]);
+    });
   });
 
-  it("is safe to call more than once", () => {
-    const harness = createHarness(createVideo());
-    harness.hook.stop();
-    const reported = harness.healths.length;
+  describe("startVideoHook stop", () => {
+    it("detaches, unsubscribes and stops polling", () => {
+      const video = createVideo();
+      const unsubscribeCommands: () => void = vi.fn<() => void>();
+      const unsubscribeTransport: () => void = vi.fn<() => void>();
+      const harness = createHarness(video, {
+        subscribeCommands: () => unsubscribeCommands,
+        subscribeTransport: () => unsubscribeTransport,
+      });
 
-    expect(() => {
       harness.hook.stop();
-    }).not.toThrow();
-    expect(harness.healths).toHaveLength(reported);
-  });
-});
 
-describe("startVideoHook command seams", () => {
-  it("applies playback commands to whatever element is hooked", () => {
-    const video = createVideo({ duration: 100 });
-    let handler: ((command: PlaybackCommand) => void) | undefined;
-    const harness = createHarness(video, {
-      subscribeCommands: (next) => {
-        handler = next;
-        return noDisposer;
-      },
+      expect(harness.healths).toStrictEqual([
+        { hooked: true },
+        { hooked: false, reason: "stopped" },
+      ]);
+      expect(video.listenerCount()).toBe(0);
+      expect(unsubscribeCommands).toHaveBeenCalledOnce();
+      expect(unsubscribeTransport).toHaveBeenCalledOnce();
+
+      harness.tick(3);
+      video.dispatch("play");
+
+      expect(harness.events).toStrictEqual([]);
     });
 
-    const send = (command: PlaybackCommand): void => {
-      handler?.(command);
-    };
-
-    send({ type: "volume", value: 0.4 });
-    send({ seconds: 30, type: "seek" });
-    send({ rate: 2, type: "speed" });
-
-    expect(video.state.volume).toBe(0.4);
-    expect(video.state.currentTime).toBe(30);
-    expect(video.state.playbackRate).toBe(2);
-    expect(harness.warns).toStrictEqual([]);
-  });
-
-  it("warns and drops a command while no element is hooked", () => {
-    const video = createVideo();
-    let handler: ((command: PlaybackCommand) => void) | undefined;
-    const harness = createHarness(video, {
-      subscribeCommands: (next) => {
-        handler = next;
-        return noDisposer;
-      },
-    });
-
-    harness.document.video = null;
-    harness.tick();
-    handler?.({ type: "volume", value: 0.2 });
-
-    // The subscription outlives the element, so the command must be dropped
-    // rather than applied to a video that is no longer on the page.
-    expect(video.state.volume).toBe(1);
-    expect(harness.warns).toStrictEqual([
-      'no video element hooked; dropped "volume" command',
-    ]);
-  });
-
-  it("keeps running when a bridge refuses to subscribe", () => {
-    const harness = createHarness(createVideo(), {
-      subscribeCommands: () => {
-        throw new Error("no command bridge");
-      },
-      subscribeTransport: () => {
-        throw new Error("no transport bridge");
-      },
-    });
-
-    expect(harness.healths).toStrictEqual([{ hooked: true }]);
-    expect(() => {
+    it("is safe to call more than once", () => {
+      const harness = createHarness(createVideo());
       harness.hook.stop();
-    }).not.toThrow();
+      const reported = harness.healths.length;
+
+      expect(() => {
+        harness.hook.stop();
+      }).not.toThrow();
+      expect(harness.healths).toHaveLength(reported);
+    });
   });
 
-  it("asks the page's media session before touching the element", () => {
-    const video = createVideo();
-    const requested: MediaSessionActionName[] = [];
-    let handler: ((command: TransportCommand) => void) | undefined;
-    const harness = createHarness(video, {
-      requestTransport: (action) => {
-        requested.push(action);
-        return true;
-      },
-      subscribeTransport: (next) => {
-        handler = next;
-        return noDisposer;
-      },
+  describe("startVideoHook command seams", () => {
+    it("applies playback commands to whatever element is hooked", () => {
+      const video = createVideo({ duration: 100 });
+      let handler: ((command: PlaybackCommand) => void) | undefined;
+      const harness = createHarness(video, {
+        subscribeCommands: (next) => {
+          handler = next;
+          return noDisposer;
+        },
+      });
+
+      const send = (command: PlaybackCommand): void => {
+        handler?.(command);
+      };
+
+      send({ type: "volume", value: 0.4 });
+      send({ seconds: 30, type: "seek" });
+      send({ rate: 2, type: "speed" });
+
+      expect(video.state.volume).toBe(0.4);
+      expect(video.state.currentTime).toBe(30);
+      expect(video.state.playbackRate).toBe(2);
+      expect(harness.warns).toStrictEqual([]);
     });
 
-    handler?.({ action: "next" });
-    handler?.({ action: "previous" });
+    it("warns and drops a command while no element is hooked", () => {
+      const video = createVideo();
+      let handler: ((command: PlaybackCommand) => void) | undefined;
+      const harness = createHarness(video, {
+        subscribeCommands: (next) => {
+          handler = next;
+          return noDisposer;
+        },
+      });
 
-    expect(requested).toStrictEqual(["nexttrack", "previoustrack"]);
-    expect(video.play).not.toHaveBeenCalled();
-    expect(harness.warns).toStrictEqual([]);
-  });
+      harness.document.video = null;
+      harness.tick();
+      handler?.({ type: "volume", value: 0.2 });
 
-  it("warns when the page has no handler for a transport action", () => {
-    const video = createVideo();
-    let handler: ((command: TransportCommand) => void) | undefined;
-    const harness = createHarness(video, {
-      requestTransport: () => false,
-      subscribeTransport: (next) => {
-        handler = next;
-        return noDisposer;
-      },
+      // The subscription outlives the element, so the command must be dropped
+      // rather than applied to a video that is no longer on the page.
+      expect(video.state.volume).toBe(1);
+      expect(harness.warns).toStrictEqual([
+        'no video element hooked; dropped "volume" command',
+      ]);
     });
 
-    handler?.({ action: "next" });
+    it("keeps running when a bridge refuses to subscribe", () => {
+      const harness = createHarness(createVideo(), {
+        subscribeCommands: () => {
+          throw new Error("no command bridge");
+        },
+        subscribeTransport: () => {
+          throw new Error("no transport bridge");
+        },
+      });
 
-    expect(harness.warns).toStrictEqual([
-      'transport "next" unavailable: the page registered no media-session handler',
-    ]);
-    expect(video.play).not.toHaveBeenCalled();
-  });
-
-  it("falls back to the element for play and pause", () => {
-    const video = createVideo();
-    let handler: ((command: TransportCommand) => void) | undefined;
-    const harness = createHarness(video, {
-      subscribeTransport: (next) => {
-        handler = next;
-        return noDisposer;
-      },
+      expect(harness.healths).toStrictEqual([{ hooked: true }]);
+      expect(() => {
+        harness.hook.stop();
+      }).not.toThrow();
     });
 
-    handler?.({ action: "play" });
-    handler?.({ action: "pause" });
+    it("asks the page's media session before touching the element", () => {
+      const video = createVideo();
+      const requested: MediaSessionActionName[] = [];
+      let handler: ((command: TransportCommand) => void) | undefined;
+      const harness = createHarness(video, {
+        requestTransport: (action) => {
+          requested.push(action);
+          return true;
+        },
+        subscribeTransport: (next) => {
+          handler = next;
+          return noDisposer;
+        },
+      });
 
-    expect(video.play).toHaveBeenCalledTimes(1);
-    expect(video.pause).toHaveBeenCalledTimes(1);
-    expect(harness.warns).toStrictEqual([]);
-  });
+      handler?.({ action: "next" });
+      handler?.({ action: "previous" });
 
-  it("warns instead of throwing when no element serves play", () => {
-    let handler: ((command: TransportCommand) => void) | undefined;
-    const harness = createHarness(null, {
-      subscribeTransport: (next) => {
-        handler = next;
-        return noDisposer;
-      },
+      expect(requested).toStrictEqual(["nexttrack", "previoustrack"]);
+      expect(video.play).not.toHaveBeenCalled();
+      expect(harness.warns).toStrictEqual([]);
     });
 
-    expect(() => {
+    it("warns when the page has no handler for a transport action", () => {
+      const video = createVideo();
+      let handler: ((command: TransportCommand) => void) | undefined;
+      const harness = createHarness(video, {
+        requestTransport: () => false,
+        subscribeTransport: (next) => {
+          handler = next;
+          return noDisposer;
+        },
+      });
+
+      handler?.({ action: "next" });
+
+      expect(harness.warns).toStrictEqual([
+        'transport "next" unavailable: the page registered no media-session handler',
+      ]);
+      expect(video.play).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the element for play and pause", () => {
+      const video = createVideo();
+      let handler: ((command: TransportCommand) => void) | undefined;
+      const harness = createHarness(video, {
+        subscribeTransport: (next) => {
+          handler = next;
+          return noDisposer;
+        },
+      });
+
       handler?.({ action: "play" });
-    }).not.toThrow();
-    expect(harness.warns).toStrictEqual([
-      'no video element hooked; dropped "play" transport command',
-    ]);
+      handler?.({ action: "pause" });
+
+      expect(video.play).toHaveBeenCalledOnce();
+      expect(video.pause).toHaveBeenCalledOnce();
+      expect(harness.warns).toStrictEqual([]);
+    });
+
+    it("warns instead of throwing when no element serves play", () => {
+      let handler: ((command: TransportCommand) => void) | undefined;
+      const harness = createHarness(null, {
+        subscribeTransport: (next) => {
+          handler = next;
+          return noDisposer;
+        },
+      });
+
+      expect(() => {
+        handler?.({ action: "play" });
+      }).not.toThrow();
+      expect(harness.warns).toStrictEqual([
+        'no video element hooked; dropped "play" transport command',
+      ]);
+    });
   });
 });

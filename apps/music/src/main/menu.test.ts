@@ -18,10 +18,10 @@ const input = (overrides: Partial<AppMenuInput> = {}): AppMenuInput => ({
   // Development default: the View menu's debug entries are on unless a test
   // says otherwise, so every other expectation below reads as in dev.
   debugEntries: true,
-  installUpdate: vi.fn(),
-  openSettings: vi.fn(),
-  backToMusic: vi.fn(),
-  showAbout: vi.fn(),
+  installUpdate: vi.fn<(...args: unknown[]) => unknown>(),
+  openSettings: vi.fn<(...args: unknown[]) => unknown>(),
+  backToMusic: vi.fn<(...args: unknown[]) => unknown>(),
+  showAbout: vi.fn<(...args: unknown[]) => unknown>(),
   updateVersion: undefined,
   ...overrides,
 });
@@ -54,19 +54,20 @@ const loungeItems = (overrides: Partial<AppMenuInput> = {}): MenuLike[] => {
 const viewRoles = (debugEntries: boolean): (string | undefined)[] =>
   viewSubmenu(debugEntries).map((item) => item.role);
 
-describe("buildAppMenuTemplate", () => {
+describe(buildAppMenuTemplate, () => {
   it("has only the Lounge, Edit, View and Window menus", () => {
     const labels = buildAppMenuTemplate(input()).map(
       (item) => item.label ?? "(role)"
     );
-    expect(labels).toEqual(["&Lounge", "(role)", "&View", "(role)"]);
+
+    expect(labels).toStrictEqual(["&Lounge", "(role)", "&View", "(role)"]);
     expect(labels.some((label) => label.toLowerCase().includes("plugin"))).toBe(
       false
     );
   });
 
   it("opens the in-page settings dialog from Settings…", () => {
-    const openSettings = vi.fn();
+    const openSettings = vi.fn<(...args: unknown[]) => unknown>();
     const entry = itemWithLabel(loungeItems({ openSettings }), "&Settings…");
 
     entry?.click?.();
@@ -75,7 +76,7 @@ describe("buildAppMenuTemplate", () => {
   });
 
   it("keeps DevTools and force-reload out of a packaged menu", () => {
-    expect(viewRoles(false)).toEqual([
+    expect(viewRoles(false)).toStrictEqual([
       undefined,
       "reload",
       undefined,
@@ -88,7 +89,7 @@ describe("buildAppMenuTemplate", () => {
   });
 
   it("offers a way back to the music page", () => {
-    const backToMusic = vi.fn();
+    const backToMusic = vi.fn<(...args: unknown[]) => unknown>();
     const entry = itemWithLabel(
       viewSubmenu(false, { backToMusic }) as MenuLike[],
       "Back to YouTube Music"
@@ -101,13 +102,14 @@ describe("buildAppMenuTemplate", () => {
 
   it("leaves no separator gap where the debug entries were", () => {
     const submenu = viewSubmenu(false);
+
     expect(submenu.at(0)?.type).not.toBe("separator");
     expect(submenu.at(-1)?.type).not.toBe("separator");
     expect(submenu.filter((item) => item.type === "separator")).toHaveLength(2);
   });
 
   it("includes DevTools and force-reload when the debug entries are on", () => {
-    expect(viewRoles(true)).toEqual([
+    expect(viewRoles(true)).toStrictEqual([
       undefined,
       "reload",
       "forceReload",
@@ -125,7 +127,7 @@ describe("buildAppMenuTemplate", () => {
 
 describe("the Lounge menu", () => {
   it("carries an About entry that opens the About dialog", () => {
-    const showAbout = vi.fn();
+    const showAbout = vi.fn<(...args: unknown[]) => unknown>();
     const entry = itemWithLabel(
       loungeItems({ showAbout }),
       "About Lounge Music"
@@ -143,7 +145,7 @@ describe("the Lounge menu", () => {
   });
 
   it("offers the restart, naming the version, once one is downloaded", () => {
-    const installUpdate = vi.fn();
+    const installUpdate = vi.fn<(...args: unknown[]) => unknown>();
     const entry = itemWithLabel(
       loungeItems({ installUpdate, updateVersion: "0.6.0" }),
       "Restart to update to 0.6.0"

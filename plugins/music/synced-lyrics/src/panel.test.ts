@@ -72,11 +72,12 @@ const timedSnapshot = (currentTime: number): PanelSnapshot => ({
   track: { author: "Artist", title: "Song" },
 });
 
-describe("renderSyncedLyricsPanelHtml", () => {
+describe(renderSyncedLyricsPanelHtml, () => {
   it("renders the document the runtime binds to", () => {
     const html = renderSyncedLyricsPanelHtml(translating);
 
     expect(html.startsWith("<!doctype html>")).toBe(true);
+
     for (const marker of [
       'id="lines"',
       'id="status"',
@@ -141,7 +142,7 @@ describe("renderSyncedLyricsPanelHtml", () => {
   });
 });
 
-describe("renderPanelScript", () => {
+describe(renderPanelScript, () => {
   it("is JavaScript a document can parse", () => {
     // Parsed, never run: this is the check that the serialised functions are
     // still valid code after the bundler's transform.
@@ -174,7 +175,10 @@ describe("renderPanelScript", () => {
     const script = renderPanelScript(translating);
 
     expect(script).toContain("https://translate.googleapis.com");
-    expect(script.match(/https:\/\//gu)).toEqual(["https://", "https://"]);
+    expect(script.match(/https:\/\//gu)).toStrictEqual([
+      "https://",
+      "https://",
+    ]);
   });
 
   it("escapes config values that could close the inline script", () => {
@@ -188,6 +192,7 @@ describe("renderPanelScript", () => {
     expect(() => new Script(script)).not.toThrow();
   });
 });
+
 describe("panel runtime", () => {
   it("says so when the track has no lyrics", async () => {
     const panel = runPanelScript(renderPanelScript(untranslated));
@@ -208,16 +213,16 @@ describe("panel runtime", () => {
 
     await panel.push(timedSnapshot(6));
 
-    expect(panel.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(panel.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
     // No translation on screen means the source line stands alone: no secondary
     // block, the same single-text row the panel has always rendered.
-    expect(panel.translationTexts()).toEqual([null, null, null]);
+    expect(panel.translationTexts()).toStrictEqual([null, null, null]);
     expect(
       panel.rows().filter((row) => row.classList.contains("active"))
     ).toHaveLength(1);
     expect(panel.rows()[1]?.classList.contains("active")).toBe(true);
     expect(panel.rows()[1]?.scrollCount).toBe(1);
-    expect(panel.texts()).toEqual({ subtitle: "Artist", title: "Song" });
+    expect(panel.texts()).toStrictEqual({ subtitle: "Artist", title: "Song" });
   });
 
   it("moves the highlight only when the active line changes", async () => {
@@ -257,7 +262,7 @@ describe("panel runtime", () => {
       track: null,
     });
 
-    expect(panel.lyricsTexts()).toEqual(["first", "", "third"]);
+    expect(panel.lyricsTexts()).toStrictEqual(["first", "", "third"]);
     expect(
       panel.rows().filter((row) => row.classList.contains("active"))
     ).toHaveLength(0);
@@ -268,7 +273,7 @@ describe("panel runtime", () => {
 
     await panel.push(timedSnapshot(1));
 
-    expect(panel.fetchCalls).toEqual([]);
+    expect(panel.fetchCalls).toStrictEqual([]);
   });
 
   it("sends one batched request and shows the translated lines", async () => {
@@ -279,13 +284,15 @@ describe("panel runtime", () => {
     await panel.push(timedSnapshot(1));
 
     expect(panel.fetchCalls).toHaveLength(1);
+
     const url = new URL(panel.fetchCalls[0] ?? "");
+
     expect(url.origin).toBe("https://translate.googleapis.com");
     expect(url.searchParams.get("tl")).toBe("pt-BR");
     expect(url.searchParams.get("q")).toBe("one\ntwo\nthree");
     // Both texts in one row: the original is primary, the translation beneath.
-    expect(panel.lyricsTexts()).toEqual(["one", "two", "three"]);
-    expect(panel.translationTexts()).toEqual(["uno", "dos", "tres"]);
+    expect(panel.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
+    expect(panel.translationTexts()).toStrictEqual(["uno", "dos", "tres"]);
     expect(panel.status()).toBe("");
   });
 
@@ -309,10 +316,10 @@ describe("panel runtime", () => {
     await panel.push(timedSnapshot(1));
 
     expect(panel.fetchCalls).toHaveLength(1);
-    expect(panel.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(panel.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
     // No translation on screen means the source line stands alone: no secondary
     // block, the same single-text row the panel has always rendered.
-    expect(panel.translationTexts()).toEqual([null, null, null]);
+    expect(panel.translationTexts()).toStrictEqual([null, null, null]);
     expect(panel.status()).toBe("Already in en");
   });
 
@@ -325,10 +332,10 @@ describe("panel runtime", () => {
     await panel.push(timedSnapshot(7));
 
     expect(panel.fetchCalls).toHaveLength(1);
-    expect(panel.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(panel.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
     // No translation on screen means the source line stands alone: no secondary
     // block, the same single-text row the panel has always rendered.
-    expect(panel.translationTexts()).toEqual([null, null, null]);
+    expect(panel.translationTexts()).toStrictEqual([null, null, null]);
     expect(panel.status()).toBe("Already in en");
   });
 
@@ -340,8 +347,8 @@ describe("panel runtime", () => {
     await panel.push(timedSnapshot(1));
 
     // Both texts in one row: the original is primary, the translation beneath.
-    expect(panel.lyricsTexts()).toEqual(["one", "two", "three"]);
-    expect(panel.translationTexts()).toEqual(["uno", "dos", "tres"]);
+    expect(panel.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
+    expect(panel.translationTexts()).toStrictEqual(["uno", "dos", "tres"]);
     expect(panel.status()).toBe("");
   });
 
@@ -353,10 +360,10 @@ describe("panel runtime", () => {
 
     await panel.push(timedSnapshot(1));
 
-    expect(panel.lyricsTexts()).toEqual(["one", "two", "three"]);
+    expect(panel.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
     // No translation on screen means the source line stands alone: no secondary
     // block, the same single-text row the panel has always rendered.
-    expect(panel.translationTexts()).toEqual([null, null, null]);
+    expect(panel.translationTexts()).toStrictEqual([null, null, null]);
     expect(panel.status()).toContain("did not line up");
   });
 
@@ -372,8 +379,9 @@ describe("panel runtime", () => {
     const active = panel
       .rows()
       .filter((row) => row.classList.contains("active"));
+
     expect(active).toHaveLength(1);
-    expect(active[0]?.children.map((child) => child.className)).toEqual([
+    expect(active[0]?.children.map((child) => child.className)).toStrictEqual([
       "lyrics",
       "translation",
     ]);

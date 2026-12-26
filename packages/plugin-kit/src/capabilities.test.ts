@@ -66,7 +66,11 @@ describe("plugin capabilities", () => {
       capabilities: { network: true },
     } as unknown as PluginDefinition;
 
-    expect(codeOf(() => registry.register(unknown))).toBe("unknown-capability");
+    expect(
+      codeOf(() => {
+        registry.register(unknown);
+      })
+    ).toBe("unknown-capability");
     expect(registry.list()).toStrictEqual([]);
   });
 

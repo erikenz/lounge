@@ -10,11 +10,11 @@ describe("debloat", () => {
   it("declares a DOM-injecting plugin with the Shorts switch", () => {
     expect(plugin.id).toBe("debloat");
     expect(plugin.name).toBe("Debloat");
-    expect(plugin.capabilities).toEqual({ dom: true });
-    expect((plugin.settings?.fields ?? []).map((field) => field.key)).toEqual([
-      "hideShortsShelf",
-    ]);
-    expect(DEFAULT_CONFIG).toEqual({ hideShortsShelf: true });
+    expect(plugin.capabilities).toStrictEqual({ dom: true });
+    expect(
+      (plugin.settings?.fields ?? []).map((field) => field.key)
+    ).toStrictEqual(["hideShortsShelf"]);
+    expect(DEFAULT_CONFIG).toStrictEqual({ hideShortsShelf: true });
   });
 
   it("serialises the shelf selector and configured action", () => {

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 // window.
 const electron = vi.hoisted(() => ({ windows: [] as unknown[] }));
 
+// oxlint-disable-next-line vitest/prefer-import-in-mock -- partial module double: the `import()` form types the factory against the full module and rejects these intentional partial mocks.
 vi.mock("electron", () => {
   const reason = "this test never creates a window";
   const BrowserWindow = () => {
@@ -80,6 +81,7 @@ describe("plugin DOM-capability honesty", () => {
   it("every plugin whose source uses inject.page declares capabilities.dom", () => {
     for (const definition of firstPartyPluginDefinitions) {
       const injects = sourceUsesPageInjection(definition.id);
+
       expect(
         injectsIntoPage(definition),
         `${definition.id} ${injects ? "calls inject.page but does not declare capabilities.dom" : "declares capabilities.dom without calling inject.page in its source"}`

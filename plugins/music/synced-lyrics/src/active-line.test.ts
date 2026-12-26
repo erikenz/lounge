@@ -4,7 +4,7 @@ import { computeActiveLineIndex } from "./active-line";
 
 const starts = [0, 5000, 12_500, 30_000];
 
-describe("computeActiveLineIndex", () => {
+describe(computeActiveLineIndex, () => {
   it("reports nothing before the first line", () => {
     expect(computeActiveLineIndex([10_000, 20_000], 0)).toBe(-1);
     expect(computeActiveLineIndex([10_000, 20_000], 9999)).toBe(-1);

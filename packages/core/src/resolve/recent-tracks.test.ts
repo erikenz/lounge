@@ -52,7 +52,10 @@ describe("recent tracks facts store", () => {
     facts.record(fact("a", 201));
 
     expect(facts.size()).toBe(2);
-    expect(facts.all().map((item) => item.track.videoId)).toEqual(["b", "a"]);
+    expect(facts.all().map((item) => item.track.videoId)).toStrictEqual([
+      "b",
+      "a",
+    ]);
     expect(facts.get("a")?.track.lengthSeconds).toBe(201);
   });
 
@@ -61,14 +64,18 @@ describe("recent tracks facts store", () => {
     facts.record(fact("a", 200, { status: "OK", reason: null }));
     facts.record(fact("b", 300, { status: "UNPLAYABLE", reason: "nope" }));
 
-    expect(facts.get("a")?.playability).toEqual({ status: "OK", reason: null });
-    expect(facts.get("b")?.playability).toEqual({
+    expect(facts.get("a")?.playability).toStrictEqual({
+      status: "OK",
+      reason: null,
+    });
+    expect(facts.get("b")?.playability).toStrictEqual({
       status: "UNPLAYABLE",
       reason: "nope",
     });
 
     // A later fact for the same video replaces both halves together.
     facts.record(fact("a", 201));
+
     expect(facts.get("a")?.playability).toBeNull();
   });
 
@@ -77,16 +84,16 @@ describe("recent tracks facts store", () => {
     facts.record(fact("a", 213));
     facts.record(fact("b", 185));
 
-    expect(facts.matchDuration(213).map((item) => item.track.videoId)).toEqual([
-      "a",
-    ]);
+    expect(
+      facts.matchDuration(213).map((item) => item.track.videoId)
+    ).toStrictEqual(["a"]);
     expect(
       facts.matchDuration(212.4).map((item) => item.track.videoId)
-    ).toEqual(["a"]);
-    expect(facts.matchDuration(214.01)).toEqual([]);
+    ).toStrictEqual(["a"]);
+    expect(facts.matchDuration(214.01)).toStrictEqual([]);
     expect(
       facts.matchDuration(213, 0.5).map((item) => item.track.videoId)
-    ).toEqual(["a"]);
+    ).toStrictEqual(["a"]);
   });
 
   it("never matches on non-finite or non-positive durations", () => {
@@ -94,9 +101,9 @@ describe("recent tracks facts store", () => {
     facts.record(fact("a", 0));
     facts.record(fact("b", 100));
 
-    expect(facts.matchDuration(Number.NaN)).toEqual([]);
-    expect(facts.matchDuration(Number.POSITIVE_INFINITY)).toEqual([]);
-    expect(facts.matchDuration(0)).toEqual([]);
-    expect(facts.matchDuration(-100)).toEqual([]);
+    expect(facts.matchDuration(Number.NaN)).toStrictEqual([]);
+    expect(facts.matchDuration(Number.POSITIVE_INFINITY)).toStrictEqual([]);
+    expect(facts.matchDuration(0)).toStrictEqual([]);
+    expect(facts.matchDuration(-100)).toStrictEqual([]);
   });
 });

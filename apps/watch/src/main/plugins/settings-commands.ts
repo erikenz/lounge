@@ -96,13 +96,15 @@ const applySetConfig = (
   const { path: configPath, pluginId, value } = command;
 
   if (configPath === undefined || value === undefined) {
-    return rejectCommand(`action "${SET_CONFIG_ACTION}" needs { path, value }`);
+    rejectCommand(`action "${SET_CONFIG_ACTION}" needs { path, value }`);
+    return;
   }
 
   const ctx = targets.context(pluginId);
 
   if (ctx === undefined) {
-    return rejectCommand(`plugin "${pluginId}" has no active context`);
+    rejectCommand(`plugin "${pluginId}" has no active context`);
+    return;
   }
 
   // `ctx.set` re-validates the path and the merged config against the plugin's
@@ -126,7 +128,8 @@ const applyResetConfig = (
   pluginId: string
 ): void => {
   if (definition.config?.schema === undefined) {
-    return rejectCommand(`plugin "${pluginId}" declares no config schema`);
+    rejectCommand(`plugin "${pluginId}" declares no config schema`);
+    return;
   }
 
   const defaults = readSettingsDefaults(definition);

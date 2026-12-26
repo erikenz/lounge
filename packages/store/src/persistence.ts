@@ -182,7 +182,6 @@ export const createJsonWriter = (options: JsonWriterOptions): JsonWriter => {
 
     // A timer is inherently callback-based; the callback only starts the same
     // promise chain that `flush()` uses.
-    // oxlint-disable-next-line promise/prefer-await-to-callbacks
     timer = setTimeout(() => {
       timer = undefined;
       void flushAndLog();

@@ -44,6 +44,7 @@ describe("vim engine: scrolling", () => {
     expect(page.scrollY()).toBe(60);
 
     page.press("k");
+
     expect(page.scrollY()).toBe(0);
   });
 
@@ -51,10 +52,13 @@ describe("vim engine: scrolling", () => {
     const page = runVimEngine();
 
     expect(page.press("5")).toBe(true);
+
     page.press("j");
+
     expect(page.scrollY()).toBe(300);
 
     page.press("j");
+
     expect(page.scrollY()).toBe(360);
   });
 
@@ -62,10 +66,12 @@ describe("vim engine: scrolling", () => {
     const page = runVimEngine({ innerHeight: 800 });
 
     page.press("d");
+
     expect(page.scrollY()).toBe(400);
 
     page.press("2");
     page.press("u");
+
     expect(page.scrollY()).toBe(-400);
   });
 
@@ -73,11 +79,14 @@ describe("vim engine: scrolling", () => {
     const page = runVimEngine({ scrollHeight: 2000 });
 
     page.press("G");
+
     expect(page.scrollY()).toBe(2000);
 
     expect(page.press("g")).toBe(true);
     expect(page.scrollY()).toBe(2000);
+
     page.press("g");
+
     expect(page.scrollY()).toBe(0);
   });
 
@@ -85,7 +94,7 @@ describe("vim engine: scrolling", () => {
     const page = runVimEngine();
 
     expect(page.press("x")).toBe(false);
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.scrollCalls()).toStrictEqual([]);
   });
 
   it("adds quick presses up instead of racing", () => {
@@ -115,7 +124,7 @@ describe("vim engine: insert mode", () => {
 
     expect(page.hud()?.textContent).toBe("INSERT");
     expect(page.press("j")).toBe(false);
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.scrollCalls()).toStrictEqual([]);
   });
 
   it("leaves insert mode on Escape and blurs the field", () => {
@@ -128,6 +137,7 @@ describe("vim engine: insert mode", () => {
     expect(page.hud()?.textContent).toBe("NORMAL");
 
     page.press("j");
+
     expect(page.scrollY()).toBe(60);
   });
 
@@ -138,7 +148,7 @@ describe("vim engine: insert mode", () => {
     page.focus(editor);
 
     expect(page.press("j")).toBe(false);
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.scrollCalls()).toStrictEqual([]);
   });
 });
 
@@ -152,7 +162,7 @@ describe("vim engine: focus search", () => {
     expect(page.press("/")).toBe(true);
 
     expect(visible.focusCount).toBe(1);
-    expect(visible.selection).toEqual({ end: 5, start: 5 });
+    expect(visible.selection).toStrictEqual({ end: 5, start: 5 });
     expect(hidden.focusCount).toBe(0);
     expect(page.hud()?.textContent).toBe("INSERT");
   });
@@ -162,7 +172,7 @@ describe("vim engine: focus search", () => {
     page.setCandidates(SEARCH_SELECTOR, []);
 
     expect(() => page.press("/")).not.toThrow();
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.scrollCalls()).toStrictEqual([]);
   });
 });
 
@@ -216,7 +226,7 @@ describe("vim engine: hints", () => {
 
     expect(page.hud()?.textContent).toBe("HINT");
     expect(page.markers()).toHaveLength(2);
-    expect(page.markers().map((marker) => marker.textContent)).toEqual([
+    expect(page.markers().map((marker) => marker.textContent)).toStrictEqual([
       "a",
       "s",
     ]);
@@ -235,6 +245,7 @@ describe("vim engine: hints", () => {
 
     page.press("f");
     const [firstMarker] = page.markers();
+
     expect(firstMarker?.textContent).toBe("a");
 
     page.press("a");
@@ -248,6 +259,7 @@ describe("vim engine: hints", () => {
     const { page, targets } = withTargets(HINT_LIMIT);
 
     page.press("f");
+
     expect(page.press("s")).toBe(true);
     expect(page.markers()).toHaveLength(HINT_LIMIT);
 
@@ -314,15 +326,18 @@ describe("vim engine: hint action", () => {
 
     page.press("f");
     page.press("a");
+
     expect(link.clickCount).toBe(1);
     expect(link.focusCount).toBe(1);
 
     page.press("f");
     page.press("s");
+
     expect(button.clickCount).toBe(1);
 
     page.press("f");
     page.press("d");
+
     expect(roleButton.clickCount).toBe(1);
   });
 
@@ -383,7 +398,7 @@ describe("vim engine: modified keys", () => {
       expect(page.press("j", modifiers)).toBe(false);
     }
 
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.scrollCalls()).toStrictEqual([]);
     expect(page.hud()?.textContent).toBe("NORMAL");
   });
 
@@ -425,7 +440,7 @@ describe("vim engine: key swallowing", () => {
 
     expect(page.hud()?.textContent).toBe("HINT");
     expect(page.markers()).toHaveLength(1);
-    expect(page.pageKeys()).toEqual([]);
+    expect(page.pageKeys()).toStrictEqual([]);
   });
 
   it("swallows every handled normal-mode key", () => {
@@ -434,11 +449,12 @@ describe("vim engine: key swallowing", () => {
     for (const key of ["j", "k", "d", "u", "G", "?", "5", "0"]) {
       expect(page.press(key)).toBe(true);
     }
+
     // The first half of `gg` is a prefix and is ours just as much as the match.
     expect(page.press("g")).toBe(true);
     expect(page.press("g")).toBe(true);
 
-    expect(page.pageKeys()).toEqual([]);
+    expect(page.pageKeys()).toStrictEqual([]);
   });
 
   it("swallows / and focuses the field without a second page handler reacting", () => {
@@ -449,7 +465,7 @@ describe("vim engine: key swallowing", () => {
     expect(page.press("/")).toBe(true);
 
     expect(field.focusCount).toBe(1);
-    expect(page.pageKeys()).toEqual([]);
+    expect(page.pageKeys()).toStrictEqual([]);
   });
 
   it("leaves an unhandled key and a bare Escape to the page", () => {
@@ -459,7 +475,7 @@ describe("vim engine: key swallowing", () => {
     expect(page.press(" ")).toBe(false);
     expect(page.press("Escape")).toBe(false);
 
-    expect(page.pageKeys()).toEqual(["x", " ", "Escape"]);
+    expect(page.pageKeys()).toStrictEqual(["x", " ", "Escape"]);
   });
 
   it("leaves chords to the page, modified or not", () => {
@@ -473,8 +489,8 @@ describe("vim engine: key swallowing", () => {
       expect(page.press("j", modifiers)).toBe(false);
     }
 
-    expect(page.pageKeys()).toEqual(["j", "j", "j"]);
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.pageKeys()).toStrictEqual(["j", "j", "j"]);
+    expect(page.scrollCalls()).toStrictEqual([]);
   });
 
   it("swallows a typed hint label, so its page shortcut cannot also fire", () => {
@@ -485,12 +501,13 @@ describe("vim engine: key swallowing", () => {
     page.setCandidates(HINT_SELECTOR, targets);
 
     page.press("f");
+
     // `d` is half-page-down in NORMAL mode and a seek shortcut on YouTube.
     expect(page.press("d")).toBe(true);
 
     expect(targets[2]?.focusCount).toBe(1);
-    expect(page.pageKeys()).toEqual([]);
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.pageKeys()).toStrictEqual([]);
+    expect(page.scrollCalls()).toStrictEqual([]);
   });
 
   it("swallows Escape in hint mode but not a modifier-only press", () => {
@@ -501,10 +518,11 @@ describe("vim engine: key swallowing", () => {
     ]);
 
     page.press("f");
+
     expect(page.press("Shift")).toBe(false);
     expect(page.press("Escape")).toBe(true);
 
-    expect(page.pageKeys()).toEqual(["Shift"]);
+    expect(page.pageKeys()).toStrictEqual(["Shift"]);
     expect(page.markers()).toHaveLength(0);
     expect(page.hud()?.textContent).toBe("NORMAL");
   });
@@ -518,8 +536,8 @@ describe("vim engine: key swallowing", () => {
       expect(page.press(key)).toBe(false);
     }
 
-    expect(page.pageKeys()).toEqual(["j", "f", "/", "?", "5", "Escape"]);
-    expect(page.scrollCalls()).toEqual([]);
+    expect(page.pageKeys()).toStrictEqual(["j", "f", "/", "?", "5", "Escape"]);
+    expect(page.scrollCalls()).toStrictEqual([]);
     expect(page.hud()?.textContent).toBe("NORMAL");
     expect(field.focusCount).toBe(1);
   });
@@ -530,9 +548,11 @@ describe("vim engine: HUD", () => {
     const page = runVimEngine();
 
     page.press("?");
+
     expect(page.hud()?.style.display).toBe("none");
 
     page.press("?");
+
     expect(page.hud()?.style.display).toBe("block");
   });
 
@@ -553,8 +573,10 @@ describe("vim engine: teardown", () => {
 
     expect(page.installed()).toBe(false);
     expect(page.hud()).toBeUndefined();
+
     page.press("j");
-    expect(page.scrollCalls()).toEqual([]);
+
+    expect(page.scrollCalls()).toStrictEqual([]);
   });
 
   it("is what the plugin's disable path runs", () => {
@@ -562,7 +584,9 @@ describe("vim engine: teardown", () => {
 
     // The teardown script is a separate injection; it must reach the same hook.
     expect(renderVimEngineTeardownScript()).toContain("__loungeVimTeardown");
+
     page.teardown();
+
     expect(page.installed()).toBe(false);
   });
 });

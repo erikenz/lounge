@@ -105,7 +105,7 @@ const toErrorOf = (spy: Mock<DebuggerCallback>): Error | undefined => {
   return first instanceof Error ? first : undefined;
 };
 
-describe("createDebuggerLike", () => {
+describe(createDebuggerLike, () => {
   it("maps an attach and calls back without an error", () => {
     const fake = createFakeDebugger();
     const debuggerLike = createDebuggerLike(fake.api);
@@ -113,7 +113,7 @@ describe("createDebuggerLike", () => {
 
     debuggerLike.attach("1.3", callback);
 
-    expect(fake.attached()).toEqual(["1.3"]);
+    expect(fake.attached()).toStrictEqual(["1.3"]);
     expect(callback).toHaveBeenCalledWith(null);
   });
 
@@ -122,9 +122,11 @@ describe("createDebuggerLike", () => {
     const debuggerLike = createDebuggerLike(fake.api);
     const callback = vi.fn<DebuggerCallback>();
 
-    expect(() => debuggerLike.attach("1.3", callback)).not.toThrow();
+    expect(() => {
+      debuggerLike.attach("1.3", callback);
+    }).not.toThrow();
 
-    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledOnce();
     expect(toErrorOf(callback)).toBeInstanceOf(Error);
     expect(toErrorOf(callback)?.message).toBe("no target");
   });
@@ -153,7 +155,7 @@ describe("createDebuggerLike", () => {
     debuggerLike.send("Network.getResponseBody", { requestId: "1" }, callback);
     await Promise.resolve();
 
-    expect(fake.sent).toEqual([
+    expect(fake.sent).toStrictEqual([
       { method: "Network.getResponseBody", params: { requestId: "1" } },
     ]);
     expect(callback).toHaveBeenCalledWith(null, {
@@ -172,7 +174,7 @@ describe("createDebuggerLike", () => {
     debuggerLike.send("Network.getResponseBody", { requestId: "1" }, callback);
     await Promise.resolve();
 
-    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledOnce();
     expect(toErrorOf(callback)?.message).toBe("no data found");
   });
 
@@ -182,7 +184,10 @@ describe("createDebuggerLike", () => {
     });
     const debuggerLike = createDebuggerLike(fake.api);
 
-    expect(() => debuggerLike.send("Network.enable")).not.toThrow();
+    expect(() => {
+      debuggerLike.send("Network.enable");
+    }).not.toThrow();
+
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -197,9 +202,9 @@ describe("createDebuggerLike", () => {
     });
     const callback = vi.fn<DebuggerCallback>();
 
-    expect(() =>
-      debuggerLike.send("Network.enable", {}, callback)
-    ).not.toThrow();
+    expect(() => {
+      debuggerLike.send("Network.enable", {}, callback);
+    }).not.toThrow();
     expect(toErrorOf(callback)?.message).toBe("detached");
   });
 
@@ -207,7 +212,9 @@ describe("createDebuggerLike", () => {
     const fake = createFakeDebugger({ detachError: new Error("not attached") });
     const debuggerLike = createDebuggerLike(fake.api);
 
-    expect(() => debuggerLike.detach()).not.toThrow();
+    expect(() => {
+      debuggerLike.detach();
+    }).not.toThrow();
     expect(fake.detachCalls()).toBe(1);
   });
 
@@ -224,7 +231,7 @@ describe("createDebuggerLike", () => {
   it("delegates message listeners to the underlying debugger", () => {
     const fake = createFakeDebugger();
     const debuggerLike = createDebuggerLike(fake.api);
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
 
     debuggerLike.on("message", listener);
     fake.listeners.message[0]?.({}, "Network.requestWillBeSent", {
@@ -240,13 +247,13 @@ describe("createDebuggerLike", () => {
   it("delegates detach listeners and listener removal", () => {
     const fake = createFakeDebugger();
     const debuggerLike = createDebuggerLike(fake.api);
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
 
     debuggerLike.on("detach", listener);
     fake.listeners.detach[0]?.({}, "target closed");
     debuggerLike.removeAllListeners?.("message");
 
     expect(listener).toHaveBeenCalledWith({}, "target closed");
-    expect(fake.removedEvents).toEqual(["message"]);
+    expect(fake.removedEvents).toStrictEqual(["message"]);
   });
 });

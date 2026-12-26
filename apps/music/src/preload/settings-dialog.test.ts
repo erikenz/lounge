@@ -408,708 +408,767 @@ const createHarness = (
 
 /** One cast at the seam, with the safety argument stated once. */
 const canonicalDocument = (fake: FakeDocument): Document =>
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- SAFETY: the dialog only calls createElement, add/removeEventListener, activeElement, body and documentElement on this fake; every member it touches is modeled above.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: the dialog only calls createElement, add/removeEventListener, activeElement, body and documentElement on this fake; every member it touches is modeled above.
   fake as unknown as Document;
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-describe("startSettingsDialog", () => {
-  it("adds nothing to the page until main sends the open command", () => {
-    const harness = createHarness();
-
-    expect(hostOf(harness.document)).toBeUndefined();
-
-    harness.open();
-
-    const host = hostOf(harness.document);
-    expect(host?.shadow).toBeDefined();
-    expect(findByText(harness.document, "h1", "Settings")).toBeDefined();
-    expect(findByText(harness.document, "h2", "App")).toBeDefined();
-    expect(findByText(harness.document, "h2", "Plugins")).toBeDefined();
-    expect(findByText(harness.document, "p", "connecting…")).toBeDefined();
-    expect(host?.shadow?.children[0]?.tagName).toBe("style");
+describe("settings dialog", () => {
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it("closes with its close button and with Esc, and not on a click outside", () => {
-    const harness = createHarness();
-    harness.open();
+  describe(startSettingsDialog, () => {
+    it("adds nothing to the page until main sends the open command", () => {
+      const harness = createHarness();
 
-    expect(harness.document.listenerCount("click")).toBe(0);
-    harness.document.body.dispatch("click");
-    expect(hostOf(harness.document)).toBeDefined();
+      expect(hostOf(harness.document)).toBeUndefined();
 
-    button(harness.document, "×").dispatch("click");
-    expect(hostOf(harness.document)).toBeUndefined();
-
-    harness.open();
-    harness.document.dispatchKey("Escape");
-    expect(hostOf(harness.document)).toBeUndefined();
-  });
-
-  it("ignores Esc while closed and reopens a single dialog element", () => {
-    const harness = createHarness();
-
-    harness.document.dispatchKey("Escape");
-    expect(hostOf(harness.document)).toBeUndefined();
-
-    harness.open();
-    harness.open();
-    expect(
-      harness.document.body.children.filter(
-        (child) => child.id === "lounge-settings-dialog"
-      )
-    ).toHaveLength(1);
-  });
-
-  it("renders cards with effective defaults, warning, failed badge and panel rules", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          defaults: { minutes: 30 },
-          description: "Pauses playback at zero",
-          enabled: true,
-          failedToStart: "setup threw",
-          hasPanel: true,
-          id: "sleep-timer",
-          name: "Sleep timer",
-          settings: {
-            fields: [
-              {
-                key: "minutes",
-                label: "Default minutes",
-                type: "number",
-              },
-            ],
-          },
-          warning: "Injects into the page",
-        }),
-        plugin({
-          enabled: false,
-          hasPanel: true,
-          id: "disabled-panel",
-          name: "Disabled panel",
-          settings: {
-            fields: [{ key: "minutes", label: "Minutes", type: "number" }],
-          },
-        }),
-        plugin({
-          defaults: { flag: true },
-          enabled: true,
-          id: "no-panel",
-          name: "No panel",
-          settings: {
-            fields: [{ key: "flag", label: "Flag", type: "boolean" }],
-          },
-          values: { flag: false },
-        }),
-      ],
-    });
-
-    expect(findByText(harness.document, "span", "Sleep timer")).toBeDefined();
-    expect(
-      findByText(harness.document, "p", "Pauses playback at zero")
-    ).toBeDefined();
-    expect(
-      findByText(harness.document, "p", "Failed to start: setup threw")
-    ).toBeDefined();
-    expect(
-      findByText(harness.document, "p", "Injects into the page")
-    ).toBeDefined();
-
-    // Effective value: no stored minutes, so the schema default shows.
-    const minutes = fieldControl(harness.document, "sleep-timer::minutes");
-    expect(minutes.value).toBe("30");
-    expect(minutes.disabled).toBe(false);
-    // Stored false beats the schema default true on the boolean control.
-    const flag = fieldControl(harness.document, "no-panel::flag");
-    expect(flag.checked).toBe(false);
-
-    // Disabled plugin: fields inert, but still visible; no Open panel button.
-    const offField = fieldControl(harness.document, "disabled-panel::minutes");
-    expect(offField.disabled).toBe(true);
-    expect(
-      dialogElements(harness.document).filter(
-        (element) =>
-          element.tagName === "section" && element.className === "plugin off"
-      )
-    ).toHaveLength(1);
-
-    // Only the enabled panel owner gets "Open panel".
-    expect(maybeButton(harness.document, "Open panel")).toBeDefined();
-    expect(
-      dialogElements(harness.document).filter(
-        (element) =>
-          element.tagName === "button" && element.textContent === "Open panel"
-      )
-    ).toHaveLength(1);
-
-    expect(
-      findByText(harness.document, "p", "3 plugins · 2 enabled")
-    ).toBeDefined();
-  });
-
-  it("hides Open panel for a disabled plugin and for one with no panel", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          enabled: false,
-          hasPanel: true,
-          id: "off-panel",
-          name: "Off panel",
-        }),
-        plugin({ enabled: true, id: "no-panel", name: "No panel" }),
-      ],
-    });
-
-    expect(maybeButton(harness.document, "Open panel")).toBeUndefined();
-  });
-
-  it("arms the first click for an injecting plugin and confirms on the second", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          enabled: false,
-          id: "lyrics",
-          name: "Lyrics",
-          warning: "Injects into the page",
-        }),
-      ],
-    });
-
-    button(harness.document, "Disabled").dispatch("click");
-
-    expect(harness.handlers.settings).toStrictEqual([]);
-    const armed = button(harness.document, "Confirm enable");
-    expect(armed.className).toContain("armed");
-
-    armed.dispatch("click");
-
-    expect(harness.handlers.settings).toStrictEqual([
-      { action: "enable", confirmedWarning: true, pluginId: "lyrics" },
-    ]);
-  });
-
-  it("enables a plain plugin on the first click and disables without confirmation", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({ enabled: false, id: "plain", name: "Plain" }),
-        plugin({ enabled: true, id: "on", name: "On" }),
-      ],
-    });
-
-    button(harness.document, "Disabled").dispatch("click");
-    button(harness.document, "Enabled").dispatch("click");
-
-    expect(harness.handlers.settings).toStrictEqual([
-      { action: "enable", pluginId: "plain" },
-      { action: "disable", pluginId: "on" },
-    ]);
-  });
-
-  it("sends set-config through debounced fields, immediate toggles and actions", () => {
-    vi.useFakeTimers();
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          enabled: true,
-          id: "precise-volume",
-          name: "Precise volume",
-          settings: {
-            fields: [
-              { key: "step", label: "Step", type: "number" },
-              { key: "remember", label: "Remember", type: "boolean" },
-              { key: "label", label: "Label", type: "string" },
-            ],
-          },
-        }),
-      ],
-    });
-
-    const number = fieldControl(harness.document, "precise-volume::step");
-    number.value = "0.02";
-    number.dispatch("input");
-    // Debounced: nothing leaves until the timer fires.
-    expect(harness.handlers.settings).toStrictEqual([]);
-    vi.advanceTimersByTime(250);
-    expect(harness.handlers.settings).toStrictEqual([
-      {
-        action: "set-config",
-        path: "step",
-        pluginId: "precise-volume",
-        value: 0.02,
-      },
-    ]);
-
-    const text = fieldControl(harness.document, "precise-volume::label");
-    text.value = "main";
-    text.dispatch("input");
-    vi.advanceTimersByTime(250);
-    expect(harness.handlers.settings).toContainEqual({
-      action: "set-config",
-      path: "label",
-      pluginId: "precise-volume",
-      value: "main",
-    });
-
-    const checkbox = fieldControl(harness.document, "precise-volume::remember");
-    checkbox.checked = true;
-    checkbox.dispatch("change");
-    expect(harness.handlers.settings).toContainEqual({
-      action: "set-config",
-      path: "remember",
-      pluginId: "precise-volume",
-      value: true,
-    });
-
-    button(harness.document, "Reset to defaults").dispatch("click");
-    expect(harness.handlers.settings).toContainEqual({
-      action: "reset-config",
-      pluginId: "precise-volume",
-    });
-  });
-
-  it("renders a multi-select as a searchable combobox that sends the picked set", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          enabled: true,
-          id: "synced-lyrics",
-          name: "Synced lyrics",
-          settings: {
-            fields: [
-              {
-                key: "knownLanguages",
-                label: "Languages you speak",
-                options: [
-                  { label: "English", value: "en" },
-                  { label: "Spanish", value: "es" },
-                  { label: "German", value: "de" },
-                ],
-                type: "multi-select",
-              },
-            ],
-          },
-          values: { knownLanguages: ["es", "de"] },
-        }),
-      ],
-    });
-
-    const box = comboboxRoot(harness.document, "synced-lyrics::knownLanguages");
-
-    // Every choice is offered, as data the element renders into its list.
-    // SAFETY: the fake element stores what the factory assigned; the shape is
-    // this test's own input reflected back.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const options = box.items as { label: string; value: string }[] | undefined;
-    expect(options?.map((option) => option.value)).toStrictEqual([
-      "en",
-      "es",
-      "de",
-    ]);
-    // The stored set is what the element holds: two chips, "en" not picked.
-    expect(box.value).toStrictEqual(["es", "de"]);
-
-    // Pick one more: the event's array goes out as the stored array, in pick
-    // order — the element reports the user's sequence, and the plugin's schema
-    // owns any ordering beyond it.
-    box.dispatch("valuechange", { detail: { value: ["es", "de", "en"] } });
-    expect(harness.handlers.settings).toContainEqual({
-      action: "set-config",
-      path: "knownLanguages",
-      pluginId: "synced-lyrics",
-      value: ["es", "de", "en"],
-    });
-
-    // Clear everything: still a write, not a skipped send.
-    box.dispatch("valuechange", { detail: { value: [] } });
-    expect(harness.handlers.settings).toContainEqual({
-      action: "set-config",
-      path: "knownLanguages",
-      pluginId: "synced-lyrics",
-      value: [],
-    });
-  });
-
-  it("renders a searchable select as a combobox that sends the picked value", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          enabled: true,
-          id: "synced-lyrics",
-          name: "Synced lyrics",
-          settings: {
-            fields: [
-              {
-                key: "targetLang",
-                label: "Translation target language",
-                options: [
-                  { label: "English", value: "en" },
-                  { label: "German", value: "de" },
-                  { label: "Portuguese", value: "pt" },
-                ],
-                searchable: true,
-                type: "select",
-              },
-            ],
-          },
-          values: { targetLang: "pt" },
-        }),
-      ],
-    });
-
-    const box = comboboxRoot(harness.document, "synced-lyrics::targetLang");
-    expect(box.tagName).toBe("ui-combobox");
-    // The stored value is what the input shows: searchable over 249 options.
-    expect(box.value).toBe("pt");
-
-    // Pick another: a discrete choice writes immediately, no debounce.
-    box.dispatch("valuechange", { detail: { value: "de" } });
-    expect(harness.handlers.settings).toContainEqual({
-      action: "set-config",
-      path: "targetLang",
-      pluginId: "synced-lyrics",
-      value: "de",
-    });
-
-    // Clearing the input sends nothing: the field has no meaningful empty
-    // state, so the stored value stands until a real choice is made.
-    const sent = harness.handlers.settings.filter(
-      (command) => command.action === "set-config"
-    );
-    box.dispatch("valuechange", { detail: { value: null } });
-    expect(
-      harness.handlers.settings.filter(
-        (command) => command.action === "set-config"
-      )
-    ).toHaveLength(sent.length);
-  });
-
-  it("falls back to the first choice when a searchable select holds an unknown value", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          enabled: true,
-          id: "synced-lyrics",
-          name: "Synced lyrics",
-          settings: {
-            fields: [
-              {
-                key: "targetLang",
-                label: "Translation target language",
-                options: [
-                  { label: "English", value: "en" },
-                  { label: "German", value: "de" },
-                ],
-                searchable: true,
-                type: "select",
-              },
-            ],
-          },
-          values: { targetLang: "xx" },
-        }),
-      ],
-    });
-
-    // Same rule as the native select: the control never hides a config the
-    // plugin still holds behind an unfindable value.
-    expect(
-      comboboxRoot(harness.document, "synced-lyrics::targetLang").value
-    ).toBe("en");
-  });
-
-  it("prefills a multi-select combobox from the schema default and reuses the control", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          defaults: { knownLanguages: ["en"] },
-          enabled: true,
-          id: "synced-lyrics",
-          name: "Synced lyrics",
-          settings: {
-            fields: [
-              {
-                key: "knownLanguages",
-                label: "Languages you speak",
-                options: [
-                  { label: "English", value: "en" },
-                  { label: "Spanish", value: "es" },
-                ],
-                type: "multi-select",
-              },
-            ],
-          },
-        }),
-      ],
-    });
-
-    expect(
-      comboboxRoot(harness.document, "synced-lyrics::knownLanguages").value
-    ).toStrictEqual(["en"]);
-
-    // A push that arrives while the control holds focus must not restomp the
-    // picked set, like the other controls.
-    fieldControl(harness.document, "synced-lyrics::knownLanguages").focus();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          defaults: { knownLanguages: ["en"] },
-          enabled: true,
-          id: "synced-lyrics",
-          name: "Synced lyrics",
-          settings: {
-            fields: [
-              {
-                key: "knownLanguages",
-                label: "Languages you speak",
-                options: [
-                  { label: "English", value: "en" },
-                  { label: "Spanish", value: "es" },
-                ],
-                type: "multi-select",
-              },
-            ],
-          },
-        }),
-      ],
-    });
-    expect(
-      comboboxRoot(harness.document, "synced-lyrics::knownLanguages").value
-    ).toStrictEqual(["en"]);
-  });
-
-  it("opens a panel and sends the update toggle on its respective channels", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushPluginState({
-      plugins: [
-        plugin({
-          enabled: true,
-          hasPanel: true,
-          id: "sleep-timer",
-          name: "Sleep timer",
-        }),
-      ],
-    });
-
-    button(harness.document, "Open panel").dispatch("click");
-    expect(harness.handlers.settings).toStrictEqual([
-      { action: "open-panel", pluginId: "sleep-timer" },
-    ]);
-
-    const box = fieldControl(harness.document, "lounge-check-on-start");
-    box.checked = true;
-    box.dispatch("change");
-    expect(harness.handlers.updates).toStrictEqual([
-      { action: "set-check-on-start", value: true },
-    ]);
-  });
-
-  it("sends the menu auto-hide toggle on the app channel", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushAppState({ menuAutoHide: false });
-
-    const box = fieldControl(harness.document, "lounge-menu-auto-hide");
-    expect(box.checked).toBe(false);
-    box.checked = true;
-    box.dispatch("change");
-
-    expect(harness.handlers.appCommands).toStrictEqual([
-      { action: "set-menu-auto-hide", value: true },
-    ]);
-  });
-
-  it("renders the pushed menu auto-hide state on open and while open", () => {
-    const harness = createHarness();
-    harness.pushAppState({ menuAutoHide: true });
-    harness.open();
-
-    const box = fieldControl(harness.document, "lounge-menu-auto-hide");
-    expect(box.checked).toBe(true);
-
-    harness.pushAppState({ menuAutoHide: false });
-    expect(box.checked).toBe(false);
-  });
-
-  it("keeps the menu checkbox unchanged while it holds focus", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushAppState({ menuAutoHide: true });
-
-    const box = fieldControl(harness.document, "lounge-menu-auto-hide");
-    expect(box.checked).toBe(true);
-    box.checked = false;
-    box.focus();
-
-    // The user's click sent false and main pushes the true value it still held:
-    // the focused control is not rewritten mid-interaction.
-    harness.pushAppState({ menuAutoHide: true });
-    expect(box.checked).toBe(false);
-
-    box.remove();
-    // Detaching the focused box already cleared the shadow's focus track;
-    // this is the state the next push must read.
-    expect(harness.shadowRoot().activeElement).toBeNull();
-    harness.pushAppState({ menuAutoHide: false });
-    expect(box.checked).toBe(false);
-  });
-
-  it("shows the update state and a downloaded version line", () => {
-    const harness = createHarness();
-    harness.pushUpdateState({
-      checkOnStart: false,
-      ready: {
-        changelogUrl: "https://github.com/erikenz/lounge/releases/tag/v1.0.0",
-        version: "1.0.0",
-      },
-    });
-    harness.open();
-
-    const box = fieldControl(harness.document, "lounge-check-on-start");
-    expect(box.checked).toBe(false);
-    expect(
-      findByText(
-        harness.document,
-        "p",
-        "Version 1.0.0 is downloaded and installs when the app quits."
-      )
-    ).toBeDefined();
-  });
-
-  it("reports a rejected command in the status line", async () => {
-    const harness = createHarness({
-      rejectSettings: (command) =>
-        command.action === "enable"
-          ? new Error("injects and needs warning")
-          : undefined,
-    });
-    harness.open();
-    harness.pushPluginState({
-      plugins: [plugin({ enabled: false, id: "plain", name: "Plain" })],
-    });
-
-    button(harness.document, "Disabled").dispatch("click");
-    await Promise.resolve();
-
-    expect(
-      findByText(
-        harness.document,
-        "p",
-        "enable rejected: injects and needs warning"
-      )
-    ).toBeDefined();
-  });
-
-  it("signature-guards identical pushes and preserves the focused control's typing", () => {
-    const harness = createHarness();
-    harness.open();
-    const state: PluginState = {
-      plugins: [
-        plugin({
-          enabled: true,
-          id: "channel",
-          name: "Channel",
-          settings: {
-            fields: [{ key: "name", label: "Channel name", type: "string" }],
-          },
-          values: { name: "old" },
-        }),
-      ],
-    };
-    harness.pushPluginState(state);
-
-    const control = fieldControl(harness.document, "channel::name");
-    control.focus();
-    control.value = "typing";
-
-    // Identical snapshot: skipped entirely, so the same node is still there.
-    harness.pushPluginState(structuredClone(state));
-    expect(fieldControl(harness.document, "channel::name")).toBe(control);
-    expect(control.value).toBe("typing");
-
-    // A changed snapshot rebuilds, but reuses the focused control and keeps the
-    // in-progress text and caret.
-    harness.pushPluginState({
-      plugins: state.plugins.map((current) => ({
-        ...current,
-        values: { name: "server-value" },
-      })),
-    });
-
-    expect(fieldControl(harness.document, "channel::name")).toBe(control);
-    expect(control.value).toBe("typing");
-    // The rebuild restores focus through the dialog's shadow root — reading
-    // `document.activeElement` here would report the host and lose it.
-    expect(harness.shadowRoot().activeElement).toBe(control);
-  });
-
-  it("keeps the updates checkbox unchanged while it holds focus", () => {
-    const harness = createHarness();
-    harness.open();
-    harness.pushUpdateState({ checkOnStart: true, ready: null });
-
-    const box = fieldControl(harness.document, "lounge-check-on-start");
-    expect(box.checked).toBe(true);
-    box.checked = false;
-    box.focus();
-
-    // The user's click sent false and main pushes the true value it still held:
-    // the focused control is not rewritten mid-interaction.
-    harness.pushUpdateState({ checkOnStart: true, ready: null });
-    expect(box.checked).toBe(false);
-
-    box.remove();
-    // Detaching the focused box already cleared the shadow's focus track.
-    expect(harness.shadowRoot().activeElement).toBeNull();
-    harness.pushUpdateState({ checkOnStart: false, ready: null });
-    expect(box.checked).toBe(false);
-  });
-
-  it("renders state pushed while closed on the next open", () => {
-    const harness = createHarness();
-    harness.pushPluginState({
-      plugins: [plugin({ enabled: true, id: "late", name: "Late plugin" })],
-    });
-
-    harness.open();
-
-    expect(findByText(harness.document, "span", "Late plugin")).toBeDefined();
-  });
-
-  it("stop removes the dialog, unsubscribes and stops listening for Escape", () => {
-    const harness = createHarness();
-    harness.open();
-    expect(harness.document.listenerCount("keydown")).toBe(1);
-
-    harness.dialog.stop();
-
-    expect(hostOf(harness.document)).toBeUndefined();
-    expect(harness.document.listenerCount("keydown")).toBe(0);
-    expect(harness.handlers.appStates).toStrictEqual([]);
-    expect(harness.handlers.pluginStates).toStrictEqual([]);
-    expect(harness.handlers.updateStates).toStrictEqual([]);
-    expect(() => {
       harness.open();
-    }).toThrow("did not subscribe");
+
+      const host = hostOf(harness.document);
+
+      expect(host?.shadow).toBeDefined();
+      expect(findByText(harness.document, "h1", "Settings")).toBeDefined();
+      expect(findByText(harness.document, "h2", "App")).toBeDefined();
+      expect(findByText(harness.document, "h2", "Plugins")).toBeDefined();
+      expect(findByText(harness.document, "p", "connecting…")).toBeDefined();
+      expect(host?.shadow?.children[0]?.tagName).toBe("style");
+    });
+
+    it("closes with its close button and with Esc, and not on a click outside", () => {
+      const harness = createHarness();
+      harness.open();
+
+      expect(harness.document.listenerCount("click")).toBe(0);
+
+      harness.document.body.dispatch("click");
+
+      expect(hostOf(harness.document)).toBeDefined();
+
+      button(harness.document, "×").dispatch("click");
+
+      expect(hostOf(harness.document)).toBeUndefined();
+
+      harness.open();
+      harness.document.dispatchKey("Escape");
+
+      expect(hostOf(harness.document)).toBeUndefined();
+    });
+
+    it("ignores Esc while closed and reopens a single dialog element", () => {
+      const harness = createHarness();
+
+      harness.document.dispatchKey("Escape");
+
+      expect(hostOf(harness.document)).toBeUndefined();
+
+      harness.open();
+      harness.open();
+
+      expect(
+        harness.document.body.children.filter(
+          (child) => child.id === "lounge-settings-dialog"
+        )
+      ).toHaveLength(1);
+    });
+
+    it("renders cards with effective defaults, warning, failed badge and panel rules", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            defaults: { minutes: 30 },
+            description: "Pauses playback at zero",
+            enabled: true,
+            failedToStart: "setup threw",
+            hasPanel: true,
+            id: "sleep-timer",
+            name: "Sleep timer",
+            settings: {
+              fields: [
+                {
+                  key: "minutes",
+                  label: "Default minutes",
+                  type: "number",
+                },
+              ],
+            },
+            warning: "Injects into the page",
+          }),
+          plugin({
+            enabled: false,
+            hasPanel: true,
+            id: "disabled-panel",
+            name: "Disabled panel",
+            settings: {
+              fields: [{ key: "minutes", label: "Minutes", type: "number" }],
+            },
+          }),
+          plugin({
+            defaults: { flag: true },
+            enabled: true,
+            id: "no-panel",
+            name: "No panel",
+            settings: {
+              fields: [{ key: "flag", label: "Flag", type: "boolean" }],
+            },
+            values: { flag: false },
+          }),
+        ],
+      });
+
+      expect(findByText(harness.document, "span", "Sleep timer")).toBeDefined();
+      expect(
+        findByText(harness.document, "p", "Pauses playback at zero")
+      ).toBeDefined();
+      expect(
+        findByText(harness.document, "p", "Failed to start: setup threw")
+      ).toBeDefined();
+      expect(
+        findByText(harness.document, "p", "Injects into the page")
+      ).toBeDefined();
+
+      // Effective value: no stored minutes, so the schema default shows.
+      const minutes = fieldControl(harness.document, "sleep-timer::minutes");
+
+      expect(minutes.value).toBe("30");
+      expect(minutes.disabled).toBe(false);
+
+      // Stored false beats the schema default true on the boolean control.
+      const flag = fieldControl(harness.document, "no-panel::flag");
+
+      expect(flag.checked).toBe(false);
+
+      // Disabled plugin: fields inert, but still visible; no Open panel button.
+      const offField = fieldControl(
+        harness.document,
+        "disabled-panel::minutes"
+      );
+
+      expect(offField.disabled).toBe(true);
+      expect(
+        dialogElements(harness.document).filter(
+          (element) =>
+            element.tagName === "section" && element.className === "plugin off"
+        )
+      ).toHaveLength(1);
+
+      // Only the enabled panel owner gets "Open panel".
+      expect(maybeButton(harness.document, "Open panel")).toBeDefined();
+      expect(
+        dialogElements(harness.document).filter(
+          (element) =>
+            element.tagName === "button" && element.textContent === "Open panel"
+        )
+      ).toHaveLength(1);
+
+      expect(
+        findByText(harness.document, "p", "3 plugins · 2 enabled")
+      ).toBeDefined();
+    });
+
+    it("hides Open panel for a disabled plugin and for one with no panel", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: false,
+            hasPanel: true,
+            id: "off-panel",
+            name: "Off panel",
+          }),
+          plugin({ enabled: true, id: "no-panel", name: "No panel" }),
+        ],
+      });
+
+      expect(maybeButton(harness.document, "Open panel")).toBeUndefined();
+    });
+
+    it("arms the first click for an injecting plugin and confirms on the second", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: false,
+            id: "lyrics",
+            name: "Lyrics",
+            warning: "Injects into the page",
+          }),
+        ],
+      });
+
+      button(harness.document, "Disabled").dispatch("click");
+
+      expect(harness.handlers.settings).toStrictEqual([]);
+
+      const armed = button(harness.document, "Confirm enable");
+
+      expect(armed.className).toContain("armed");
+
+      armed.dispatch("click");
+
+      expect(harness.handlers.settings).toStrictEqual([
+        { action: "enable", confirmedWarning: true, pluginId: "lyrics" },
+      ]);
+    });
+
+    it("enables a plain plugin on the first click and disables without confirmation", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({ enabled: false, id: "plain", name: "Plain" }),
+          plugin({ enabled: true, id: "on", name: "On" }),
+        ],
+      });
+
+      button(harness.document, "Disabled").dispatch("click");
+      button(harness.document, "Enabled").dispatch("click");
+
+      expect(harness.handlers.settings).toStrictEqual([
+        { action: "enable", pluginId: "plain" },
+        { action: "disable", pluginId: "on" },
+      ]);
+    });
+
+    it("sends set-config through debounced fields, immediate toggles and actions", () => {
+      vi.useFakeTimers();
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: true,
+            id: "precise-volume",
+            name: "Precise volume",
+            settings: {
+              fields: [
+                { key: "step", label: "Step", type: "number" },
+                { key: "remember", label: "Remember", type: "boolean" },
+                { key: "label", label: "Label", type: "string" },
+              ],
+            },
+          }),
+        ],
+      });
+
+      const number = fieldControl(harness.document, "precise-volume::step");
+      number.value = "0.02";
+      number.dispatch("input");
+
+      // Debounced: nothing leaves until the timer fires.
+      expect(harness.handlers.settings).toStrictEqual([]);
+
+      vi.advanceTimersByTime(250);
+
+      expect(harness.handlers.settings).toStrictEqual([
+        {
+          action: "set-config",
+          path: "step",
+          pluginId: "precise-volume",
+          value: 0.02,
+        },
+      ]);
+
+      const text = fieldControl(harness.document, "precise-volume::label");
+      text.value = "main";
+      text.dispatch("input");
+      vi.advanceTimersByTime(250);
+
+      expect(harness.handlers.settings).toContainEqual({
+        action: "set-config",
+        path: "label",
+        pluginId: "precise-volume",
+        value: "main",
+      });
+
+      const checkbox = fieldControl(
+        harness.document,
+        "precise-volume::remember"
+      );
+      checkbox.checked = true;
+      checkbox.dispatch("change");
+
+      expect(harness.handlers.settings).toContainEqual({
+        action: "set-config",
+        path: "remember",
+        pluginId: "precise-volume",
+        value: true,
+      });
+
+      button(harness.document, "Reset to defaults").dispatch("click");
+
+      expect(harness.handlers.settings).toContainEqual({
+        action: "reset-config",
+        pluginId: "precise-volume",
+      });
+    });
+
+    it("renders a multi-select as a searchable combobox that sends the picked set", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: true,
+            id: "synced-lyrics",
+            name: "Synced lyrics",
+            settings: {
+              fields: [
+                {
+                  key: "knownLanguages",
+                  label: "Languages you speak",
+                  options: [
+                    { label: "English", value: "en" },
+                    { label: "Spanish", value: "es" },
+                    { label: "German", value: "de" },
+                  ],
+                  type: "multi-select",
+                },
+              ],
+            },
+            values: { knownLanguages: ["es", "de"] },
+          }),
+        ],
+      });
+
+      const box = comboboxRoot(
+        harness.document,
+        "synced-lyrics::knownLanguages"
+      );
+
+      // Every choice is offered, as data the element renders into its list.
+      // SAFETY: the fake element stores what the factory assigned; the shape is
+      // this test's own input reflected back.
+      const options = box.items as
+        | { label: string; value: string }[]
+        | undefined;
+
+      expect(options?.map((option) => option.value)).toStrictEqual([
+        "en",
+        "es",
+        "de",
+      ]);
+      // The stored set is what the element holds: two chips, "en" not picked.
+      expect(box.value).toStrictEqual(["es", "de"]);
+
+      // Pick one more: the event's array goes out as the stored array, in pick
+      // order — the element reports the user's sequence, and the plugin's schema
+      // owns any ordering beyond it.
+      box.dispatch("valuechange", { detail: { value: ["es", "de", "en"] } });
+
+      expect(harness.handlers.settings).toContainEqual({
+        action: "set-config",
+        path: "knownLanguages",
+        pluginId: "synced-lyrics",
+        value: ["es", "de", "en"],
+      });
+
+      // Clear everything: still a write, not a skipped send.
+      box.dispatch("valuechange", { detail: { value: [] } });
+
+      expect(harness.handlers.settings).toContainEqual({
+        action: "set-config",
+        path: "knownLanguages",
+        pluginId: "synced-lyrics",
+        value: [],
+      });
+    });
+
+    it("renders a searchable select as a combobox that sends the picked value", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: true,
+            id: "synced-lyrics",
+            name: "Synced lyrics",
+            settings: {
+              fields: [
+                {
+                  key: "targetLang",
+                  label: "Translation target language",
+                  options: [
+                    { label: "English", value: "en" },
+                    { label: "German", value: "de" },
+                    { label: "Portuguese", value: "pt" },
+                  ],
+                  searchable: true,
+                  type: "select",
+                },
+              ],
+            },
+            values: { targetLang: "pt" },
+          }),
+        ],
+      });
+
+      const box = comboboxRoot(harness.document, "synced-lyrics::targetLang");
+
+      expect(box.tagName).toBe("ui-combobox");
+      // The stored value is what the input shows: searchable over 249 options.
+      expect(box.value).toBe("pt");
+
+      // Pick another: a discrete choice writes immediately, no debounce.
+      box.dispatch("valuechange", { detail: { value: "de" } });
+
+      expect(harness.handlers.settings).toContainEqual({
+        action: "set-config",
+        path: "targetLang",
+        pluginId: "synced-lyrics",
+        value: "de",
+      });
+
+      // Clearing the input sends nothing: the field has no meaningful empty
+      // state, so the stored value stands until a real choice is made.
+      const sent = harness.handlers.settings.filter(
+        (command) => command.action === "set-config"
+      );
+      box.dispatch("valuechange", { detail: { value: null } });
+
+      expect(
+        harness.handlers.settings.filter(
+          (command) => command.action === "set-config"
+        )
+      ).toHaveLength(sent.length);
+    });
+
+    it("falls back to the first choice when a searchable select holds an unknown value", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: true,
+            id: "synced-lyrics",
+            name: "Synced lyrics",
+            settings: {
+              fields: [
+                {
+                  key: "targetLang",
+                  label: "Translation target language",
+                  options: [
+                    { label: "English", value: "en" },
+                    { label: "German", value: "de" },
+                  ],
+                  searchable: true,
+                  type: "select",
+                },
+              ],
+            },
+            values: { targetLang: "xx" },
+          }),
+        ],
+      });
+
+      // Same rule as the native select: the control never hides a config the
+      // plugin still holds behind an unfindable value.
+      expect(
+        comboboxRoot(harness.document, "synced-lyrics::targetLang").value
+      ).toBe("en");
+    });
+
+    it("prefills a multi-select combobox from the schema default and reuses the control", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            defaults: { knownLanguages: ["en"] },
+            enabled: true,
+            id: "synced-lyrics",
+            name: "Synced lyrics",
+            settings: {
+              fields: [
+                {
+                  key: "knownLanguages",
+                  label: "Languages you speak",
+                  options: [
+                    { label: "English", value: "en" },
+                    { label: "Spanish", value: "es" },
+                  ],
+                  type: "multi-select",
+                },
+              ],
+            },
+          }),
+        ],
+      });
+
+      expect(
+        comboboxRoot(harness.document, "synced-lyrics::knownLanguages").value
+      ).toStrictEqual(["en"]);
+
+      // A push that arrives while the control holds focus must not restomp the
+      // picked set, like the other controls.
+      fieldControl(harness.document, "synced-lyrics::knownLanguages").focus();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            defaults: { knownLanguages: ["en"] },
+            enabled: true,
+            id: "synced-lyrics",
+            name: "Synced lyrics",
+            settings: {
+              fields: [
+                {
+                  key: "knownLanguages",
+                  label: "Languages you speak",
+                  options: [
+                    { label: "English", value: "en" },
+                    { label: "Spanish", value: "es" },
+                  ],
+                  type: "multi-select",
+                },
+              ],
+            },
+          }),
+        ],
+      });
+
+      expect(
+        comboboxRoot(harness.document, "synced-lyrics::knownLanguages").value
+      ).toStrictEqual(["en"]);
+    });
+
+    it("opens a panel and sends the update toggle on its respective channels", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: true,
+            hasPanel: true,
+            id: "sleep-timer",
+            name: "Sleep timer",
+          }),
+        ],
+      });
+
+      button(harness.document, "Open panel").dispatch("click");
+
+      expect(harness.handlers.settings).toStrictEqual([
+        { action: "open-panel", pluginId: "sleep-timer" },
+      ]);
+
+      const box = fieldControl(harness.document, "lounge-check-on-start");
+      box.checked = true;
+      box.dispatch("change");
+
+      expect(harness.handlers.updates).toStrictEqual([
+        { action: "set-check-on-start", value: true },
+      ]);
+    });
+
+    it("sends the menu auto-hide toggle on the app channel", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushAppState({ menuAutoHide: false });
+
+      const box = fieldControl(harness.document, "lounge-menu-auto-hide");
+
+      expect(box.checked).toBe(false);
+
+      box.checked = true;
+      box.dispatch("change");
+
+      expect(harness.handlers.appCommands).toStrictEqual([
+        { action: "set-menu-auto-hide", value: true },
+      ]);
+    });
+
+    it("renders the pushed menu auto-hide state on open and while open", () => {
+      const harness = createHarness();
+      harness.pushAppState({ menuAutoHide: true });
+      harness.open();
+
+      const box = fieldControl(harness.document, "lounge-menu-auto-hide");
+
+      expect(box.checked).toBe(true);
+
+      harness.pushAppState({ menuAutoHide: false });
+
+      expect(box.checked).toBe(false);
+    });
+
+    it("keeps the menu checkbox unchanged while it holds focus", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushAppState({ menuAutoHide: true });
+
+      const box = fieldControl(harness.document, "lounge-menu-auto-hide");
+
+      expect(box.checked).toBe(true);
+
+      box.checked = false;
+      box.focus();
+
+      // The user's click sent false and main pushes the true value it still held:
+      // the focused control is not rewritten mid-interaction.
+      harness.pushAppState({ menuAutoHide: true });
+
+      expect(box.checked).toBe(false);
+
+      box.remove();
+
+      // Detaching the focused box already cleared the shadow's focus track;
+      // this is the state the next push must read.
+      expect(harness.shadowRoot().activeElement).toBeNull();
+
+      harness.pushAppState({ menuAutoHide: false });
+
+      expect(box.checked).toBe(false);
+    });
+
+    it("shows the update state and a downloaded version line", () => {
+      const harness = createHarness();
+      harness.pushUpdateState({
+        checkOnStart: false,
+        ready: {
+          changelogUrl: "https://github.com/erikenz/lounge/releases/tag/v1.0.0",
+          version: "1.0.0",
+        },
+      });
+      harness.open();
+
+      const box = fieldControl(harness.document, "lounge-check-on-start");
+
+      expect(box.checked).toBe(false);
+      expect(
+        findByText(
+          harness.document,
+          "p",
+          "Version 1.0.0 is downloaded and installs when the app quits."
+        )
+      ).toBeDefined();
+    });
+
+    it("reports a rejected command in the status line", async () => {
+      const harness = createHarness({
+        rejectSettings: (command) =>
+          command.action === "enable"
+            ? new Error("injects and needs warning")
+            : undefined,
+      });
+      harness.open();
+      harness.pushPluginState({
+        plugins: [plugin({ enabled: false, id: "plain", name: "Plain" })],
+      });
+
+      button(harness.document, "Disabled").dispatch("click");
+      await Promise.resolve();
+
+      expect(
+        findByText(
+          harness.document,
+          "p",
+          "enable rejected: injects and needs warning"
+        )
+      ).toBeDefined();
+    });
+
+    it("signature-guards identical pushes and preserves the focused control's typing", () => {
+      const harness = createHarness();
+      harness.open();
+      const state: PluginState = {
+        plugins: [
+          plugin({
+            enabled: true,
+            id: "channel",
+            name: "Channel",
+            settings: {
+              fields: [{ key: "name", label: "Channel name", type: "string" }],
+            },
+            values: { name: "old" },
+          }),
+        ],
+      };
+      harness.pushPluginState(state);
+
+      const control = fieldControl(harness.document, "channel::name");
+      control.focus();
+      control.value = "typing";
+
+      // Identical snapshot: skipped entirely, so the same node is still there.
+      harness.pushPluginState(structuredClone(state));
+
+      expect(fieldControl(harness.document, "channel::name")).toBe(control);
+      expect(control.value).toBe("typing");
+
+      // A changed snapshot rebuilds, but reuses the focused control and keeps the
+      // in-progress text and caret.
+      harness.pushPluginState({
+        plugins: state.plugins.map((current) => ({
+          ...current,
+          values: { name: "server-value" },
+        })),
+      });
+
+      expect(fieldControl(harness.document, "channel::name")).toBe(control);
+      expect(control.value).toBe("typing");
+      // The rebuild restores focus through the dialog's shadow root — reading
+      // `document.activeElement` here would report the host and lose it.
+      expect(harness.shadowRoot().activeElement).toBe(control);
+    });
+
+    it("keeps the updates checkbox unchanged while it holds focus", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushUpdateState({ checkOnStart: true, ready: null });
+
+      const box = fieldControl(harness.document, "lounge-check-on-start");
+
+      expect(box.checked).toBe(true);
+
+      box.checked = false;
+      box.focus();
+
+      // The user's click sent false and main pushes the true value it still held:
+      // the focused control is not rewritten mid-interaction.
+      harness.pushUpdateState({ checkOnStart: true, ready: null });
+
+      expect(box.checked).toBe(false);
+
+      box.remove();
+
+      // Detaching the focused box already cleared the shadow's focus track.
+      expect(harness.shadowRoot().activeElement).toBeNull();
+
+      harness.pushUpdateState({ checkOnStart: false, ready: null });
+
+      expect(box.checked).toBe(false);
+    });
+
+    it("renders state pushed while closed on the next open", () => {
+      const harness = createHarness();
+      harness.pushPluginState({
+        plugins: [plugin({ enabled: true, id: "late", name: "Late plugin" })],
+      });
+
+      harness.open();
+
+      expect(findByText(harness.document, "span", "Late plugin")).toBeDefined();
+    });
+
+    it("stop removes the dialog, unsubscribes and stops listening for Escape", () => {
+      const harness = createHarness();
+      harness.open();
+
+      expect(harness.document.listenerCount("keydown")).toBe(1);
+
+      harness.dialog.stop();
+
+      expect(hostOf(harness.document)).toBeUndefined();
+      expect(harness.document.listenerCount("keydown")).toBe(0);
+      expect(harness.handlers.appStates).toStrictEqual([]);
+      expect(harness.handlers.pluginStates).toStrictEqual([]);
+      expect(harness.handlers.updateStates).toStrictEqual([]);
+      expect(() => {
+        harness.open();
+      }).toThrow("did not subscribe");
+    });
   });
 });

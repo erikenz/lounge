@@ -40,16 +40,14 @@ const toThumbnails = (record: UntrustedRecord): Thumbnail[] => {
     if (!isRecord(entry)) {
       continue;
     }
-    const candidates = Array.isArray(entry["thumbnails"])
-      ? entry["thumbnails"]
-      : [];
+    const candidates = Array.isArray(entry.thumbnails) ? entry.thumbnails : [];
     const before = thumbnails.length;
     for (const candidate of candidates) {
       if (!isRecord(candidate)) {
         continue;
       }
       const url = readString(candidate, "url");
-      if (!url) {
+      if (url === null || url === "") {
         continue;
       }
       thumbnails.push({
@@ -74,7 +72,7 @@ const readLengthSeconds = (record: UntrustedRecord): number => {
   if (numeric !== null) {
     return numeric;
   }
-  const fromText = parseClockDuration(readText(record["lengthText"]));
+  const fromText = parseClockDuration(readText(record.lengthText));
   return fromText ?? 0;
 };
 
@@ -84,16 +82,15 @@ const toTrack = (renderer: unknown): Track | null => {
   }
   const videoId =
     readString(renderer, "videoId") ??
-    readString(safeRecord(renderer["navigationEndpoint"]), "videoId");
-  if (!videoId) {
+    readString(safeRecord(renderer.navigationEndpoint), "videoId");
+  if (videoId === null || videoId === "") {
     return null;
   }
   const author =
-    readText(renderer["shortBylineText"]) ||
-    readText(renderer["longBylineText"]);
+    readText(renderer.shortBylineText) || readText(renderer.longBylineText);
   return {
     videoId,
-    title: readText(renderer["title"]),
+    title: readText(renderer.title),
     author,
     lengthSeconds: readLengthSeconds(renderer),
     thumbnails: toThumbnails(renderer),

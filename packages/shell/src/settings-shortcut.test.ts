@@ -12,7 +12,7 @@ const key = (overrides: Partial<ShortcutInput> = {}): ShortcutInput => ({
   ...overrides,
 });
 
-describe("settingsShortcutAction", () => {
+describe(settingsShortcutAction, () => {
   it("opens and prevents the canonical keyDown path", () => {
     expect(settingsShortcutAction(key({ control: true }), false)).toBe(
       "open-prevented"

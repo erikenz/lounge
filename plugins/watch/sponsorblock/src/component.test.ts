@@ -57,8 +57,11 @@ describe("sponsorblock component consent and install flow", () => {
     const load = vi.fn<NonNullable<PluginContextDeps["extensions"]>["load"]>(
       () => Promise.resolve({ id: "extension-id", ok: true })
     );
-    const reload = vi.fn();
-    const unload = vi.fn(() => true);
+    const reload =
+      vi.fn<NonNullable<PluginContextDeps["extensions"]>["reload"]>();
+    const unload = vi.fn<
+      NonNullable<PluginContextDeps["extensions"]>["unload"]
+    >(() => true);
     const harness = await createHarness({
       dialogs: { message, openExternal: () => Promise.resolve() },
       extensions: { load, reload, unload },
@@ -68,6 +71,7 @@ describe("sponsorblock component consent and install flow", () => {
       await vi.waitFor(() => {
         expect(load).toHaveBeenCalledOnce();
       });
+
       expect(message).toHaveBeenCalledOnce();
       expect(harness.ctx.get("consentGiven")).toBe(true);
       expect(load).toHaveBeenCalledWith(
@@ -76,6 +80,7 @@ describe("sponsorblock component consent and install flow", () => {
       expect(reload).toHaveBeenCalledOnce();
 
       dispose?.();
+
       expect(unload).toHaveBeenCalledWith("extension-id");
       expect(reload).toHaveBeenCalledTimes(2);
     } finally {
@@ -90,10 +95,14 @@ describe("sponsorblock component consent and install flow", () => {
     const load = vi.fn<NonNullable<PluginContextDeps["extensions"]>["load"]>(
       () => Promise.resolve({ id: "extension-id", ok: true })
     );
-    const disableSelf = vi.fn();
+    const disableSelf = vi.fn<(...args: unknown[]) => unknown>();
     const harness = await createHarness({
       dialogs: { message, openExternal: () => Promise.resolve() },
-      extensions: { load, reload: vi.fn(), unload: () => true },
+      extensions: {
+        load,
+        reload: vi.fn<NonNullable<PluginContextDeps["extensions"]>["reload"]>(),
+        unload: () => true,
+      },
       disableSelf,
     });
     try {
@@ -101,6 +110,7 @@ describe("sponsorblock component consent and install flow", () => {
       await vi.waitFor(() => {
         expect(disableSelf).toHaveBeenCalledOnce();
       });
+
       expect(load).not.toHaveBeenCalled();
       expect(harness.ctx.get("consentGiven")).toBeUndefined();
     } finally {
@@ -117,7 +127,8 @@ describe("sponsorblock component consent and install flow", () => {
       .fn<NonNullable<PluginContextDeps["extensions"]>["load"]>()
       .mockResolvedValueOnce({ failure: "download", ok: false })
       .mockResolvedValueOnce({ id: "extension-id", ok: true });
-    const reload = vi.fn();
+    const reload =
+      vi.fn<NonNullable<PluginContextDeps["extensions"]>["reload"]>();
     const harness = await createHarness({
       dialogs: { message, openExternal: () => Promise.resolve() },
       extensions: { load, reload, unload: () => true },
@@ -127,6 +138,7 @@ describe("sponsorblock component consent and install flow", () => {
       await vi.waitFor(() => {
         expect(load).toHaveBeenCalledTimes(2);
       });
+
       expect(message).toHaveBeenCalledTimes(2);
       expect(reload).toHaveBeenCalledOnce();
     } finally {

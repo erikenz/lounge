@@ -31,7 +31,7 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
     console.info(
       "[notifications] this host provides no notification seam; track toasts stay off"
     );
-    return;
+    return undefined;
   }
 
   let lastVideoId = ctx.stateStore.get().track?.videoId ?? null;

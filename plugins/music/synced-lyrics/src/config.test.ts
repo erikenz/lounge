@@ -7,12 +7,13 @@ const readerWith = (stored: StoredConfig): ConfigReader => ({
   get: (path: string): unknown => stored[path],
 });
 
+// oxlint-disable-next-line vitest/prefer-describe-function-title -- `configSchema` is not a function; the rule's fix would pass a non-function as the description title.
 describe("configSchema", () => {
   it("defaults to LRCLIB, translation off, English and no known languages", () => {
     const parsed = configSchema.safeParse({});
 
     expect(parsed.success).toBe(true);
-    expect(parsed.data).toEqual({
+    expect(parsed.data).toStrictEqual({
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
@@ -33,7 +34,7 @@ describe("configSchema", () => {
       translate: true,
     });
 
-    expect(parsed.data).toEqual({
+    expect(parsed.data).toStrictEqual({
       display: "tab",
       fontSize: 20,
       knownLanguages: ["en", "es"],
@@ -48,7 +49,7 @@ describe("configSchema", () => {
     const parsed = configSchema.safeParse({ knownLanguages: "en, es, DE" });
 
     expect(parsed.success).toBe(true);
-    expect(parsed.data?.knownLanguages).toEqual(["en", "es", "de"]);
+    expect(parsed.data?.knownLanguages).toStrictEqual(["en", "es", "de"]);
   });
 
   it("rejects known languages that are not lowercase two-letter codes", () => {
@@ -88,11 +89,9 @@ describe("configSchema", () => {
     // real provider now, and a v0.10.1 file's value — whose meaning was the
     // automatic choice — parses to the same behavior either way, because the
     // automatic order already asks LRCLIB first.
-    const parsed = configSchema.safeParse({ provider: "lrclib" });
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.provider).toBe("lrclib");
-    }
+    const parsed = configSchema.parse({ provider: "lrclib" });
+
+    expect(parsed.provider).toBe("lrclib");
   });
 
   it("rejects a target language the request could not use", () => {
@@ -107,6 +106,7 @@ describe("configSchema", () => {
 
   it("shows the lyrics in YouTube's lyrics tab unless another surface is asked for", () => {
     expect(configSchema.safeParse({}).data?.display).toBe("tab");
+
     for (const display of ["page", "window"]) {
       expect(configSchema.safeParse({ display }).data?.display).toBe(display);
     }
@@ -125,20 +125,20 @@ describe("configSchema", () => {
   });
 });
 
-describe("parseKnownLanguages", () => {
+describe(parseKnownLanguages, () => {
   it("splits, lowercases and trims the codes of one settings string", () => {
-    expect(parseKnownLanguages("en, es, DE")).toEqual(["en", "es", "de"]);
+    expect(parseKnownLanguages("en, es, DE")).toStrictEqual(["en", "es", "de"]);
   });
 
   it("keeps only two-letter codes, dropping everything else", () => {
-    expect(parseKnownLanguages("en, , english, en_US, x, es")).toEqual([
+    expect(parseKnownLanguages("en, , english, en_US, x, es")).toStrictEqual([
       "en",
       "es",
     ]);
   });
 
   it("normalises an array the same way and drops duplicates", () => {
-    expect(parseKnownLanguages([" ES ", "es", 42, null, "de"])).toEqual([
+    expect(parseKnownLanguages([" ES ", "es", 42, null, "de"])).toStrictEqual([
       "es",
       "de",
     ]);
@@ -152,14 +152,14 @@ describe("parseKnownLanguages", () => {
 
   it("reads anything unreadable as no known languages", () => {
     for (const value of [undefined, null, 42, {}, true]) {
-      expect(parseKnownLanguages(value)).toEqual([]);
+      expect(parseKnownLanguages(value)).toStrictEqual([]);
     }
   });
 });
 
-describe("readConfig", () => {
+describe(readConfig, () => {
   it("applies the defaults when nothing was ever stored", () => {
-    expect(readConfig(readerWith({}))).toEqual({
+    expect(readConfig(readerWith({}))).toStrictEqual({
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
@@ -182,7 +182,7 @@ describe("readConfig", () => {
           translate: true,
         })
       )
-    ).toEqual({
+    ).toStrictEqual({
       display: "tab",
       fontSize: 18,
       knownLanguages: ["es"],
@@ -194,7 +194,7 @@ describe("readConfig", () => {
   });
 
   it("accepts the settings string form of the known languages", () => {
-    expect(readConfig(readerWith({ knownLanguages: "en, es" }))).toEqual({
+    expect(readConfig(readerWith({ knownLanguages: "en, es" }))).toStrictEqual({
       display: "tab",
       fontSize: 16,
       knownLanguages: ["en", "es"],
@@ -216,7 +216,7 @@ describe("readConfig", () => {
           translate: true,
         })
       )
-    ).toEqual({
+    ).toStrictEqual({
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
@@ -231,7 +231,7 @@ describe("readConfig", () => {
     for (const stored of [42, {}, true]) {
       expect(
         readConfig(readerWith({ knownLanguages: stored })).knownLanguages
-      ).toEqual([]);
+      ).toStrictEqual([]);
     }
   });
 

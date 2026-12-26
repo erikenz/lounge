@@ -5,7 +5,7 @@ import { createInitialState, createLoungeStore } from "./store";
 
 describe("lounge store", () => {
   it("starts with a complete idle snapshot", () => {
-    expect(createInitialState()).toEqual({
+    expect(createInitialState()).toStrictEqual({
       track: null,
       playability: null,
       playback: { paused: true, currentTime: 0, duration: 0, volume: 1 },
@@ -13,7 +13,7 @@ describe("lounge store", () => {
       lyrics: null,
       videoHookHealth: { hooked: false, lastEventAt: null },
     });
-    expect(createLoungeStore().get()).toEqual(createInitialState());
+    expect(createLoungeStore().get()).toStrictEqual(createInitialState());
   });
 
   it("returns immutable replacement snapshots", () => {
@@ -32,27 +32,27 @@ describe("lounge store", () => {
     store.update({ queue });
 
     expect(store.get()).not.toBe(before);
-    expect(before.queue).toEqual([]);
+    expect(before.queue).toStrictEqual([]);
     expect(store.get().queue).toBe(queue);
   });
 
   it("notifies subscribers with the new snapshot", () => {
     const store = createLoungeStore();
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     store.subscribe(listener);
 
     store.update({
       playback: { paused: false, currentTime: 3, duration: 10, volume: 1 },
     });
 
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledOnce();
     expect(listener.mock.calls[0]?.[0]).toBe(store.get());
     expect(store.get().playback.paused).toBe(false);
   });
 
   it("does not notify when a patch changes nothing", () => {
     const store = createLoungeStore();
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     store.subscribe(listener);
 
     store.update({ track: null });
@@ -65,24 +65,27 @@ describe("lounge store", () => {
 
   it("compares nested objects field by field", () => {
     const store = createLoungeStore();
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     store.subscribe(listener);
     const playback = { paused: true, currentTime: 0, duration: 0, volume: 1 };
 
     store.update({ playback });
+
     expect(listener).not.toHaveBeenCalled();
 
     store.update({ playback: { ...playback, volume: 0.5 } });
-    expect(listener).toHaveBeenCalledTimes(1);
+
+    expect(listener).toHaveBeenCalledOnce();
     expect(store.get().playback.volume).toBe(0.5);
 
     store.update({ playback: { ...playback, volume: 0.5 } });
-    expect(listener).toHaveBeenCalledTimes(1);
+
+    expect(listener).toHaveBeenCalledOnce();
   });
 
   it("stops notifying after unsubscribe and tolerates double unsubscribe", () => {
     const store = createLoungeStore();
-    const listener = vi.fn();
+    const listener = vi.fn<(...args: unknown[]) => unknown>();
     const unsubscribe = store.subscribe(listener);
     unsubscribe();
     unsubscribe();
@@ -94,8 +97,8 @@ describe("lounge store", () => {
 
   it("notifies every subscriber and keeps them independent", () => {
     const store = createLoungeStore();
-    const first = vi.fn();
-    const second = vi.fn();
+    const first = vi.fn<(...args: unknown[]) => unknown>();
+    const second = vi.fn<(...args: unknown[]) => unknown>();
     store.subscribe(first);
     const unsubscribeSecond = store.subscribe(second);
 
@@ -104,8 +107,8 @@ describe("lounge store", () => {
     store.update({ playability: { status: "UNPLAYABLE", reason: "nope" } });
 
     expect(first).toHaveBeenCalledTimes(2);
-    expect(second).toHaveBeenCalledTimes(1);
-    expect(store.get().playability).toEqual({
+    expect(second).toHaveBeenCalledOnce();
+    expect(store.get().playability).toStrictEqual({
       status: "UNPLAYABLE",
       reason: "nope",
     });
@@ -131,11 +134,10 @@ describe("lounge store", () => {
 
     store.update({ playability: triggering });
 
-    expect(observed.mock.calls.map(([state]) => state.playability)).toEqual([
-      triggering,
-      reentrant,
-    ]);
-    expect(late.mock.calls.map(([state]) => state.playability)).toEqual([
+    expect(
+      observed.mock.calls.map(([state]) => state.playability)
+    ).toStrictEqual([triggering, reentrant]);
+    expect(late.mock.calls.map(([state]) => state.playability)).toStrictEqual([
       reentrant,
       triggering,
     ]);
@@ -143,18 +145,20 @@ describe("lounge store", () => {
 
   it("survives a subscriber that unsubscribes during notification", () => {
     const store = createLoungeStore();
-    const second = vi.fn();
-    const unsubscribeFirst = store.subscribe(() => unsubscribeFirst());
+    const second = vi.fn<(...args: unknown[]) => unknown>();
+    const unsubscribeFirst = store.subscribe(() => {
+      unsubscribeFirst();
+    });
 
     store.subscribe(second);
     store.update({ playability: { status: "OK", reason: null } });
 
-    expect(second).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledOnce();
   });
 
   it("continues notifying when a listener throws", () => {
     const store = createLoungeStore();
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => null);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const later = vi.fn<(state: LoungeState) => void>();
     const bomb = new Error("listener bomb");
     store.subscribe(() => {
@@ -162,15 +166,17 @@ describe("lounge store", () => {
     });
     store.subscribe(later);
 
-    expect(() =>
-      store.update({ playability: { status: "OK", reason: null } })
-    ).not.toThrow();
+    expect(() => {
+      store.update({ playability: { status: "OK", reason: null } });
+    }).not.toThrow();
 
-    expect(later).toHaveBeenCalledTimes(1);
+    expect(later).toHaveBeenCalledOnce();
+
     // The snapshot is committed before anyone is called, so the throw changes
     // nothing about what the surviving listener sees.
     const [snapshot] = later.mock.calls[0] ?? [];
-    expect(snapshot?.playability).toEqual({
+
+    expect(snapshot?.playability).toStrictEqual({
       reason: null,
       status: "OK",
     });

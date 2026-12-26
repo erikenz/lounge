@@ -100,6 +100,7 @@ const fakeUi = (
 describe("watch-later page script", () => {
   it("serialises the engine and its localized strings self-contained", () => {
     const script = renderWatchLaterScript(engineConfig, readPageStrings());
+
     expect(script).toContain("__loungeWatchLaterTeardown");
     expect(script).toContain('"savedOpacity":0.7');
     expect(script).toContain("Save to Watch Later");
@@ -171,6 +172,7 @@ describe("watch-later page script", () => {
       lounge: {
         invoke: (channel: string, payload: { method?: string }) => {
           expect(channel).toBe("plugin-page-request");
+
           if (payload.method === "state") {
             return Promise.resolve({
               accounts: [],
@@ -225,9 +227,12 @@ describe("watch-later page script", () => {
       URL,
       window: fakeWindow,
     });
-    expect(typeof fakeWindow.__loungeWatchLaterTeardown).toBe("function");
+
+    expect(fakeWindow.__loungeWatchLaterTeardown).toBeTypeOf("function");
+
     const teardown = renderWatchLaterTeardownScript();
     vm.runInNewContext(teardown, { window: fakeWindow });
+
     expect(fakeWindow.__loungeWatchLaterTeardown).toBeUndefined();
     expect(listeners).toContain("yt-navigate-finish");
   });
@@ -325,6 +330,7 @@ describe("watch-later toolbar data loading", () => {
           payload: { method?: string; params?: unknown }
         ) => {
           expect(channel).toBe("plugin-page-request");
+
           if (hasUndefined(payload)) {
             return Promise.reject(new Error("Payload failed validation."));
           }
@@ -403,12 +409,17 @@ describe("watch-later toolbar data loading", () => {
     const queryPayload = invokePayloads.find(
       (payload) => payload.method === "query"
     );
-    expect(queryPayload?.params).toEqual({ limit: 5000 });
+
+    expect(structuredClone(queryPayload?.params)).toStrictEqual({
+      limit: 5000,
+    });
+
     const status = created.find(
       (element) => element.className === "lounge-wl-status"
     );
+
     expect(status?.textContent).toBe("3940 of 4051 mirrored");
-    expect(selectOptions.at(-1)).toEqual([
+    expect(structuredClone(selectOptions.at(-1))).toStrictEqual([
       { label: "All (1)", value: "all" },
       { label: "Continue watching (0)", value: "in-progress" },
       { label: "Watched (0)", value: "watched" },
