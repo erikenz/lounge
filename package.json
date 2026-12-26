@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "pnpm -F lounge-music exec install-electron",
     "build": "turbo run build",
     "dev:music": "pnpm -F lounge-music dev",
     "start:music": "pnpm -F lounge-music start",

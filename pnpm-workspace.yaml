@@ -40,10 +40,8 @@ permissions:
   usocket:
     build: false
 
-# Packages allowed to run their install/postinstall build scripts.
-onlyBuiltDependencies:
-  - electron
-
+# Electron >= 42 has no postinstall build script; the root postinstall runs
+# install-electron for the workspace, so pnpm needs no build approval.
 patchedDependencies:
   dbus-next@0.10.2: patches/dbus-next@0.10.2.patch
 
