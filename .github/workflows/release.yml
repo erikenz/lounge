@@ -52,13 +52,10 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            artifact: lounge-linux
           - os: macos-latest
             platform: mac
-            artifact: lounge-mac
           - os: windows-latest
             platform: win
-            artifact: lounge-win
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -145,10 +142,10 @@ jobs:
         shell: bash
         run: ls -la apps/music/release apps/watch/release
 
-      - name: Upload packaged artifacts
+      - name: Upload music artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # yamllint disable-line rule:line-length
         with:
-          name: ${{ matrix.artifact }}
+          name: lounge-music-${{ matrix.platform }}
           if-no-files-found: error
           retention-days: 5
           path: |
@@ -160,6 +157,14 @@ jobs:
             apps/music/release/*.exe
             apps/music/release/*.blockmap
             apps/music/release/latest*.yml
+
+      - name: Upload watch artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # yamllint disable-line rule:line-length
+        with:
+          name: lounge-watch-${{ matrix.platform }}
+          if-no-files-found: error
+          retention-days: 5
+          path: |
             apps/watch/release/*.AppImage
             apps/watch/release/*.deb
             apps/watch/release/*.pacman
