@@ -13,6 +13,7 @@ import {
   createNetworkInterceptor,
 } from "./cdp/interceptor";
 import type { NetworkInterceptor } from "./cdp/interceptor";
+import type { JsonValue } from "./json";
 import { createNowPlayingResolver } from "./resolve/resolver";
 import type { ResolverEffect, VideoEventSource } from "./resolve/resolver";
 import { createLoungeStore } from "./state/store";
@@ -46,6 +47,16 @@ export interface IntegrationCore {
    * loop) — live. For a window the app has replaced.
    */
   retarget: (webContentsLike: WebContentsLike) => void;
+  /**
+   * Absorbs the watch page's embedded initial `/player` payload, which YouTube
+   * ships in the document instead of fetching over the network. The optional
+   * expected id comes from the page URL and prevents a stale read from
+   * switching the store after navigation.
+   */
+  ingestInitialPlayer: (
+    responseJson: JsonValue,
+    expectedVideoId?: string
+  ) => void;
   /** Idempotent: unsubscribes everything and detaches the debugger. */
   stop: () => void;
 }
@@ -168,5 +179,14 @@ export const createIntegrationCore = (
     interceptor.retarget(webContentsLike);
   };
 
-  return { retarget, store, interceptor, stop };
+  const ingestInitialPlayer = (
+    responseJson: JsonValue,
+    expectedVideoId?: string
+  ): void => {
+    applyEffects(
+      resolver.handleInitialPlayerResponse(responseJson, expectedVideoId)
+    );
+  };
+
+  return { ingestInitialPlayer, retarget, store, interceptor, stop };
 };

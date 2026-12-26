@@ -2,7 +2,7 @@
 packages:
   - "apps/*"
   - "packages/*"
-  - "plugins/*"
+  - "plugins/*/*"
   - "tools/*"
 
 # Supply-chain hardening: refuse dependency versions published < 1 day ago and

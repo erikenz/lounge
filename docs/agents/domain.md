@@ -17,9 +17,9 @@ Single-context repo with no ADR directory:
 /
 ├── GLOSSARY.md          (lazy — may not exist yet)
 ├── docs/agents/         (skill configuration)
-├── apps/                (Electron music app)
-├── packages/            (workspace packages: core, ipc, plugin-kit, store, testing)
-├── plugins/             (first-party plugins)
+├── apps/                (Electron apps: music, watch)
+├── packages/            (workspace packages: core, i18n, ipc, plugin-kit, shell, store, testing, ui)
+├── plugins/             (first-party plugins: shared, music, watch)
 └── tools/               (fixture-recorder CLI)
 ```
 

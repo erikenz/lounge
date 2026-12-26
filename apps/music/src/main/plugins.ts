@@ -67,6 +67,7 @@ import sleepTimer from "@lounge/plugin-sleep-timer";
 import syncedLyrics from "@lounge/plugin-synced-lyrics";
 import vimMode from "@lounge/plugin-vim-mode";
 import volumeStep from "@lounge/plugin-volume-step";
+import { attachVolumeLoop } from "@lounge/shell/volume-loop";
 import type { ConfigStore } from "@lounge/store";
 import { BrowserWindow, globalShortcut, Notification } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
@@ -80,7 +81,6 @@ import { createRequestBlocker } from "./request-block";
 import { dispatchSettingsCommand as applySettingsCommand } from "./settings-commands";
 import type { SettingsCommandTargets } from "./settings-commands";
 import { isTransportTarget, sendTransportCommand } from "./transport";
-import { attachVolumeLoop } from "./volume-loop";
 
 /**
  * First-party plugin definitions, in registration (dependency) order.

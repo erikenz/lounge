@@ -41,6 +41,7 @@ import type {
 
 /** Compiled-time allow-list of readable/writable config paths. */
 export type ConfigPath =
+  | "language"
   | "menu"
   | "menu.autoHide"
   | "plugins"
@@ -68,11 +69,13 @@ type PathValue<P extends ConfigPath> = P extends `window.${infer K}`
             ? MenuConfig
             : P extends "menu.autoHide"
               ? boolean
-              : P extends "volume" | "version"
-                ? number
-                : P extends "plugins"
-                  ? Record<string, JsonValue>
-                  : never;
+              : P extends "language"
+                ? string
+                : P extends "volume" | "version"
+                  ? number
+                  : P extends "plugins"
+                    ? Record<string, JsonValue>
+                    : never;
 
 export interface ConfigStoreOptions {
   /** Directory holding the config file; created on first write. */

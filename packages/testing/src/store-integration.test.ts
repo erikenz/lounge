@@ -221,6 +221,7 @@ describe("exported API drift", () => {
     expect(Object.keys(storeApi).toSorted()).toEqual([
       "CONFIG_VERSION",
       "DEFAULT_CHECK_ON_START",
+      "DEFAULT_LANGUAGE",
       "DEFAULT_MENU_AUTO_HIDE",
       "DEFAULT_VOLUME",
       "PLUGIN_STORAGE_DIRECTORY",
@@ -233,6 +234,7 @@ describe("exported API drift", () => {
       "createDefaultConfig",
       "createPluginStorage",
       "createSilentLogger",
+      "languageSchema",
       "menuSchema",
       "migrateConfig",
       "pluginStorageFilePath",

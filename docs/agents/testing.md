@@ -6,7 +6,7 @@ the real app, and remote debugging when a unit test cannot see the problem.
 ## The one rule this doc exists for
 
 **A green unit suite does not mean the app works.** Vitest runs through Vite's
-SSR transform, which resolves CJS/ESM interop *correctly* — the real Electron
+SSR transform, which resolves CJS/ESM interop _correctly_ — the real Electron
 runtime does not. The auto-update path shipped dead in v0.9.0–v0.10.0 with every
 test green, for exactly this reason. After any change that touches launch,
 packaging, updater, IPC wiring or anything that only executes in the real app:
@@ -33,7 +33,7 @@ Test layout:
 | `packages/plugin-kit` | Plugin runtime, settings, overlays                                      |
 | `packages/store`      | Persistence, migration                                                  |
 | `apps/music`          | Main-process modules and preload DOM code, against hand-built fakes     |
-| `plugins/*`           | Each plugin's own logic                                                 |
+| `plugins/*/*`         | Each plugin's own logic                                                 |
 | `tools/*`             | CLI arg parsing and launch contracts (injectable spawn, no GUI)         |
 
 Two deliberate choices that surprise people:
@@ -59,8 +59,9 @@ exits with the verdict as its status code. No sign-in, no playback, works
 headless under `xvfb-run`, works on packaged builds too.
 
 ```sh
-pnpm smoke                 # builds the app, then smokes it (turbo: build → smoke)
-pnpm -F @lounge/smoke-runner smoke   # the runner alone (app must already be built)
+pnpm smoke                 # builds the music app, then smokes it (turbo: build → smoke)
+pnpm smoke:watch           # builds Lounge Watch, then smokes it (--app apps/watch)
+pnpm -F @lounge/smoke-runner smoke   # the runner alone (defaults to apps/music; pass --app apps/watch)
 pnpm -F @lounge/smoke-runner smoke -- --settings   # also open the settings dialog
 pnpm -F @lounge/smoke-runner smoke -- --debug-state --keep-user-data
 ```
@@ -78,8 +79,8 @@ The report line (written by `apps/music/src/main/smoke.ts`, parsed by
 [lounge-smoke] {"ok":true,"loaded":true,"loadedAtMs":1234,"mainErrors":[],"rendererErrors":[],"rendererCrashes":[]}
 ```
 
-- `ok` = loaded ∧ no renderer crash ∧ no main errors. Renderer *console
-  errors* are reported as data, not verdict: the YouTube Music page owns most
+- `ok` = loaded ∧ no renderer crash ∧ no main errors. Renderer _console
+  errors_ are reported as data, not verdict: the YouTube Music page owns most
   of its own scripts, so a page error is not attributable the way a crash is.
   Assert on `rendererErrors` yourself when you need page health.
 - Exit codes: 0 pass, 1 fail (including timeout or a missing report), 2 usage.
@@ -99,6 +100,7 @@ through its own Network domain, which is usually what you wanted anyway.
 
 ```sh
 pnpm dev:music   # dev server (watch), CDP on 9222 — nothing extra to pass
+pnpm dev:watch   # Lounge Watch instead (same CDP defaults)
 LOUNGE_REMOTE_DEBUGGING=0 pnpm dev:music          # opt out
 LOUNGE_REMOTE_DEBUGGING_PORT=9333 pnpm dev:music  # different port (also: second concurrent instance)
 ```
@@ -127,7 +129,7 @@ cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9222 \
   is the fallback.
 - Headless: `xvfb-run -a` in front of the launch command.
 - Attaching to the page target while the interceptor is active fails with
-  *"Another debugger is already attached"* — that is the
+  _"Another debugger is already attached"_ — that is the
   one-client-per-target rule, not a bug.
 - Smoke and fixture-recording runs close the default port
   (`LOUNGE_REMOTE_DEBUGGING=0` in their child env, so parallel runs cannot
@@ -139,18 +141,18 @@ cd apps/music && env -u ELECTRON_RUN_AS_NODE LOUNGE_REMOTE_DEBUGGING_PORT=9222 \
 All applied by the main process (`apps/music/src/main/index.ts`). No flag
 here is set in normal use.
 
-| Flag                            | Builds       | Effect                                                                       |
-| ------------------------------- | ------------ | ---------------------------------------------------------------------------- |
-| `LOUNGE_SMOKE=1`                | all          | Smoke protocol: JSON report + exit code (see above)                          |
-| `LOUNGE_REMOTE_DEBUGGING=0`     | all          | Dev builds expose CDP 9222 by default; this opts out. `=1` opts a packaged build in |
-| `LOUNGE_REMOTE_DEBUGGING_PORT`  | all          | Expose the CDP port on an explicit port; wins over the enable switch         |
-| `LOUNGE_USER_DATA=<dir>`        | unpackaged   | Redirect the user-data directory — isolation for agent runs                  |
-| `LOUNGE_SETTINGS=1`             | all          | Open the in-page settings dialog at startup                                  |
-| `LOUNGE_DEBUG_STATE=1`          | all          | Open the debug state overlay window                                          |
-| `LOUNGE_FAKE_UPDATE=<version>`  | all          | Preview the update toast/state without contacting GitHub                     |
-| `LOUNGE_DEBUG_MENU=1`           | packaged     | Show the dev entries (DevTools, force-reload) in the View menu               |
-| `LOUNGE_RECORD_FIXTURES=<dir>`  | unpackaged   | Record InnerTube traffic as JSON fixtures (needs sign-in; agents cannot log in) |
-| `LOUNGE_LOAD_EXTENSIONS=<dirs>` | unpackaged   | Load unpacked Chrome extensions into the session                             |
+| Flag                            | Builds     | Effect                                                                              |
+| ------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
+| `LOUNGE_SMOKE=1`                | all        | Smoke protocol: JSON report + exit code (see above)                                 |
+| `LOUNGE_REMOTE_DEBUGGING=0`     | all        | Dev builds expose CDP 9222 by default; this opts out. `=1` opts a packaged build in |
+| `LOUNGE_REMOTE_DEBUGGING_PORT`  | all        | Expose the CDP port on an explicit port; wins over the enable switch                |
+| `LOUNGE_USER_DATA=<dir>`        | unpackaged | Redirect the user-data directory — isolation for agent runs                         |
+| `LOUNGE_SETTINGS=1`             | all        | Open the in-page settings dialog at startup                                         |
+| `LOUNGE_DEBUG_STATE=1`          | all        | Open the debug state overlay window                                                 |
+| `LOUNGE_FAKE_UPDATE=<version>`  | all        | Preview the update toast/state without contacting GitHub                            |
+| `LOUNGE_DEBUG_MENU=1`           | packaged   | Show the dev entries (DevTools, force-reload) in the View menu                      |
+| `LOUNGE_RECORD_FIXTURES=<dir>`  | unpackaged | Record InnerTube traffic as JSON fixtures (needs sign-in; agents cannot log in)     |
+| `LOUNGE_LOAD_EXTENSIONS=<dirs>` | unpackaged | Load unpacked Chrome extensions into the session                                    |
 
 ## Tooling traps
 

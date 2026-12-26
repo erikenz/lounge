@@ -21,13 +21,16 @@
 
 import type { LoungeStore } from "@lounge/core";
 import type { PlaybackCommand, TransportAction } from "@lounge/ipc";
+import type {
+  MprisMetadata,
+  MprisProperties,
+} from "@lounge/shell/mpris-mapping";
+import { clampLevel, toMprisProperties } from "@lounge/shell/mpris-mapping";
+import type { PlayerHost } from "@lounge/shell/mpris-player";
 // Type-only on purpose: `dbus-next` is loaded dynamically inside `startMpris`,
 // on Linux only, so a non-Linux launch never requires it.
 import type { MessageBus, Variant } from "dbus-next";
 
-import type { MprisMetadata, MprisProperties } from "./mpris-mapping";
-import { clampLevel, toMprisProperties } from "./mpris-mapping";
-import type { PlayerHost } from "./mpris-player";
 import type { RootHost } from "./mpris-root";
 
 /** The `dbus-next` module, as the dynamic loader hands it over. */
@@ -169,7 +172,7 @@ export const startMpris = async (
   // reference `dbus-next` at module-eval time, so they cannot be imported
   // before it.
   const { MprisPlayerInterface, toMetadataDict } =
-    await import("./mpris-player");
+    await import("@lounge/shell/mpris-player");
   const { MprisRootInterface } = await import("./mpris-root");
 
   let bus: MessageBus;

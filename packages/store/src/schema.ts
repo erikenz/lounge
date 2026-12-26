@@ -22,6 +22,9 @@ export type JsonValue =
 /** Default output volume (0..1), conservative on first launch. */
 export const DEFAULT_VOLUME = 0.8;
 
+/** UI language tag the app falls back to before the user picks one. */
+export const DEFAULT_LANGUAGE = "en";
+
 /**
  * Whether the music window hides its menu bar until Alt is pressed.
  *
@@ -33,6 +36,15 @@ export const DEFAULT_MENU_AUTO_HIDE = false;
 export const menuSchema = z.object({
   autoHide: z.boolean().default(DEFAULT_MENU_AUTO_HIDE),
 });
+
+/**
+ * Preferred UI language, as a BCP 47 tag (`"en"`, `"es"`).
+ *
+ * Stored as a plain non-empty string because the store is shared by every app and
+ * does not own the supported-language list; an app resolves an unsupported tag to
+ * its fallback instead of the store rejecting a document the user can still open.
+ */
+export const languageSchema = z.string().min(1).default(DEFAULT_LANGUAGE);
 
 export type MenuConfig = z.infer<typeof menuSchema>;
 
@@ -72,6 +84,7 @@ export const configSchema = z.object({
   // key parses to the default, so no migration step is needed.
   updates: updatesSchema.default({ checkOnStart: DEFAULT_CHECK_ON_START }),
   menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
+  language: languageSchema,
 });
 
 export type LoungeConfig = z.infer<typeof configSchema>;
@@ -87,4 +100,5 @@ export const createDefaultConfig = (): LoungeConfig => ({
   plugins: {},
   updates: { checkOnStart: DEFAULT_CHECK_ON_START },
   menu: { autoHide: DEFAULT_MENU_AUTO_HIDE },
+  language: DEFAULT_LANGUAGE,
 });

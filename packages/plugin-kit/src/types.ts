@@ -1,7 +1,7 @@
 /**
  * The plugin contract (§3.6 of the spec).
  *
- * A plugin is a source-only ESM TypeScript package under `plugins/<id>` whose
+ * A plugin is a source-only ESM TypeScript package under `plugins/<group>/<id>` whose
  * default export is a `PluginDefinition`.
  *
  * Ownership rules, in one place:
@@ -274,6 +274,11 @@ export interface PlaybackSeam {
   setSpeed: (rate: number) => void;
   /** Asks the element for picture-in-picture. */
   enterPip: () => void;
+  /**
+   * Seeks the hooked video element to an absolute position in seconds.
+   * Optional: hosts without a playback path may omit it.
+   */
+  seek?: (seconds: number) => void;
 }
 
 /**
@@ -286,14 +291,117 @@ export interface PlaybackSeam {
  * extraction: page state flows to the integration layer exclusively through the
  * CDP network layer and standard `<video>` events.
  *
- * The app targets the music window only and never throws at the caller: a script
- * that fails to run, or a moment with no music window at all, is reported in the
+ * The app targets the watch page only and never throws at the caller: a script
+ * that fails to run, or a moment with no watch window at all, is reported in the
  * app log. A plugin therefore cannot treat a resolved promise as proof that its
  * script did anything — it observes the page's own answer, if any, the same way
  * the page does.
+ *
+ * On hosts that provide the Lounge page UI runtime (Lounge Watch), the page has
+ * `window.loungeUi` installed before this script runs; plugin UI should build
+ * its controls from those factories and styles instead of hand-rolling them.
  */
 export interface PageInjectSeam {
   page: (script: string) => Promise<void>;
+}
+
+/**
+ * Optional app-provided page-request/event seam (extension beyond §3.6).
+ *
+ * A page-world script is serialised source, so it cannot import a module; when
+ * a plugin's page UI needs to ask its main-process component questions or hear
+ * state pushes, this seam is that conversation. `handle` registers one method
+ * under this plugin's id; the app dispatches `plugin-page-request` calls from
+ * the watch page to it and validates the JSON response. `push` sends one
+ * `plugin-page-event` to every watch page for this plugin. Both sides carry
+ * JSON values only.
+ *
+ * Optional for the same reason as the other host seams: a bare kit host and
+ * unit tests have no watch page to talk to, so a component must feature-detect
+ * it and stay inert when it is absent.
+ */
+export type PageRequestHandler = (
+  params: JsonValue | undefined
+) => JsonValue | Promise<JsonValue>;
+
+export interface PageBridgeSeam {
+  /** Registers one method for this plugin; the returned function unregisters it. */
+  readonly handle: (method: string, handler: PageRequestHandler) => () => void;
+  /** Pushes one event to the watch page; fire-and-forget. */
+  readonly push: (event: string, payload?: JsonValue) => void;
+}
+
+/** One cookie as the session jar holds it. */
+export interface SessionCookie {
+  readonly name: string;
+  readonly value: string;
+}
+
+/**
+ * Optional app-provided session-cookie seam (extension beyond §3.6).
+ *
+ * A plugin never imports Electron, so it cannot read the session jar itself.
+ * `read` answers the cookies for one URL; the app supplies the session that
+ * holds the signed-in page. Optional because a bare kit host has no session.
+ */
+export interface SessionCookiesSeam {
+  readonly read: (url: string) => Promise<readonly SessionCookie[]>;
+}
+
+/**
+ * One published web-extension release the app may download and load into a
+ * session. A plugin supplies the spec; the host owns fetching, verification,
+ * unpacking, shim patching and asking Chromium to load it.
+ */
+export interface WebExtensionSpec {
+  readonly installName: string;
+  readonly legacyNames?: readonly string[];
+  readonly releaseUrl: string;
+  readonly pinnedTag?: string;
+  readonly sha256?: string;
+  readonly assetName: string;
+  readonly shim?: string;
+  readonly shimVersion?: number;
+  readonly userAgent?: string;
+}
+
+export type ExtensionInstallFailure = "download" | "hash" | "unpack";
+export type ExtensionLoadFailure = ExtensionInstallFailure | "load";
+
+export type WebExtensionLoadResult =
+  | { readonly id: string; readonly ok: true }
+  | { readonly failure: ExtensionLoadFailure; readonly ok: false };
+
+/** Optional app-provided web-extension loader seam. */
+export interface WebExtensionSeam {
+  readonly load: (spec: WebExtensionSpec) => Promise<WebExtensionLoadResult>;
+  readonly unload: (extensionId: string) => boolean;
+  readonly reload: () => void;
+}
+
+export type DialogMessageType =
+  | "error"
+  | "info"
+  | "none"
+  | "question"
+  | "warning";
+
+/** Plain-data options for one native message dialog. */
+export interface DialogMessageOptions {
+  readonly title: string;
+  readonly message: string;
+  readonly detail?: string;
+  readonly buttons: readonly string[];
+  readonly defaultId?: number;
+  readonly cancelId?: number;
+  readonly type?: DialogMessageType;
+  readonly noLink?: boolean;
+}
+
+/** Optional app-provided native-dialog seam. */
+export interface DialogsSeam {
+  readonly message: (options: DialogMessageOptions) => Promise<number>;
+  readonly openExternal: (url: string) => Promise<void>;
 }
 
 /**
@@ -380,4 +488,23 @@ export interface PluginContext {
    * assuming toasts are available.
    */
   readonly notify?: NotifySeam;
+  /**
+   * Page-request/event seam, when the host app provides one.
+   *
+   * Optional for the same reason as the other seams: a page script needs a
+   * window to run in, and a bare kit host has none.
+   */
+  readonly pageBridge?: PageBridgeSeam;
+  /**
+   * Session-cookie seam, when the host app provides one.
+   *
+   * Optional for the same reason: reading the signed-in jar is the app's job.
+   */
+  readonly cookies?: SessionCookiesSeam;
+  /** Web-extension loader seam, when the host app provides one. */
+  readonly extensions?: WebExtensionSeam;
+  /** Native-dialog seam, when the host app provides one. */
+  readonly dialogs?: DialogsSeam;
+  /** Ask the host runtime to disable this plugin, when it allows that. */
+  readonly disableSelf?: () => void;
 }

@@ -1,0 +1,931 @@
+import path from "node:path";
+
+import { createIntegrationCore } from "@lounge/core";
+import type { IntegrationCore } from "@lounge/core";
+import { getLanguage, resolveLanguage, setLanguage } from "@lounge/i18n";
+import { createMainBridge } from "@lounge/ipc";
+import type {
+  IpcInvokeEvent,
+  MainBridge,
+  PluginCommand,
+  SettingsCommand,
+  VideoEvent,
+  VideoHealth,
+} from "@lounge/ipc";
+import type {
+  DialogMessageOptions,
+  DialogsSeam,
+  WebExtensionSeam,
+} from "@lounge/plugin-kit";
+import { toWebContentsLike } from "@lounge/shell/cdp-adapter";
+import { isPermissionGranted } from "@lounge/shell/permissions";
+import { createPushService } from "@lounge/shell/push-service";
+import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
+import { settingsShortcutAction } from "@lounge/shell/settings-shortcut";
+import {
+  createSmokeRun,
+  SMOKE_DEADLINE_MS,
+  SMOKE_GRACE_MS,
+  SMOKE_REPORT_PREFIX,
+} from "@lounge/shell/smoke";
+import type { SmokeRun } from "@lounge/shell/smoke";
+import { toStateSnapshot } from "@lounge/shell/state-snapshot";
+import { createVideoEventBus } from "@lounge/shell/video-event-bus";
+import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
+import { createConfigStore, DEFAULT_MENU_AUTO_HIDE } from "@lounge/store";
+import type { ConfigStore, WindowState } from "@lounge/store";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  session,
+  shell,
+} from "electron";
+
+import { watchChannels } from "../shared/channels";
+import type {
+  PluginPageEvent,
+  PluginPageRequest,
+  WatchAppCommand,
+  WatchAppState,
+  WatchChannels,
+  WatchSubscriptionCommand,
+} from "../shared/channels";
+import { isSignInUrl } from "../shared/sign-in-origin";
+import { isYouTubeUrl, YOUTUBE_ORIGIN } from "../shared/youtube-origin";
+import {
+  aboutDialogOptions,
+  OPEN_REPOSITORY_BUTTON,
+  OPEN_SPONSORBLOCK_BUTTON,
+  SPONSOR_BLOCK_REPOSITORY,
+} from "./app/about";
+import type { AboutInfo } from "./app/about";
+import { createAppWindow } from "./app/app-window";
+import { mayNavigate } from "./app/navigation-policy";
+import {
+  createWindowGeometryBinder,
+  MIN_HEIGHT,
+  MIN_WIDTH,
+  windowOptionsFrom,
+} from "./app/window-state";
+import { loadInto, unloadFrom } from "./extensions/web-extension";
+import { withSenderPolicy } from "./ipc/ipc-senders";
+import { createSnapshotSubscriptions } from "./ipc/snapshot-subscriptions";
+import {
+  isWatchWindowTarget,
+  selectSnapshotTargets,
+} from "./ipc/snapshot-targets";
+import { isTransportTarget, sendTransportCommand } from "./ipc/transport";
+import { ensurePageUi, resetPageUi } from "./page/page-ui";
+import { injectSettingsPage } from "./page/settings-page";
+import { ingestInitialPlayer } from "./playback/initial-player";
+import { startMpris } from "./playback/mpris";
+import type { MprisService } from "./playback/mpris";
+import {
+  createWatchPluginRuntime,
+  disposePluginRuntime,
+  enablePersistedPlugins,
+  firstPartyPluginDefinitions,
+} from "./plugins/plugins";
+import { sendPlaybackCommand } from "./plugins/seams";
+import { buildContextMenuTemplate } from "./shell/context-menu";
+import { buildAppMenuTemplate } from "./shell/menu";
+
+// NOTE on window positioning: on native Wayland, Electron cannot position,
+// move or resize windows (xdg-shell has no global coordinates). Remembered
+// geometry therefore activates only where the platform allows it.
+
+// App identity on Linux: the XDG app_id (Wayland) / WM_CLASS (X11) desktop
+// window rules key on. Must run before `app` is ready and match the installed
+// .desktop file.
+if (!app) {
+  console.error(
+    "Lounge Watch must start under Electron, but ELECTRON_RUN_AS_NODE is set in this shell.\n" +
+      "Unset it and retry: env -u ELECTRON_RUN_AS_NODE pnpm -F lounge-watch dev"
+  );
+  process.exit(1);
+}
+app.setDesktopName("com.loungewatch.app");
+// userData resolves to ~/.config/lounge-watch (not the dev default "Electron").
+app.setName("lounge-watch");
+
+/**
+ * Lounge Watch shell: the YouTube window plus the integration layer.
+ *
+ * Privileged work stays in the main process. The page only sees the
+ * whitelisted preload bridge; the integration core learns about video state
+ * from standard `<video>` events forwarded by that bridge and about YouTube
+ * facts from CDP network traffic.
+ */
+
+const APP_ID = "com.loungewatch.app";
+const CONFIG_FILE_NAME = "config.json";
+const APP_NAME = "Lounge Watch";
+const REPOSITORY_URL = "https://github.com/erikenz/lounge";
+const FORCE_EXIT_TIMEOUT_MS = 4000;
+const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
+const DEBUG_MENU_ENV = "LOUNGE_DEBUG_MENU";
+const SETTINGS_ENV = "LOUNGE_SETTINGS";
+const SMOKE_ENV = "LOUNGE_SMOKE";
+const REMOTE_DEBUGGING_PORT_ENV = "LOUNGE_REMOTE_DEBUGGING_PORT";
+const REMOTE_DEBUGGING_ENV = "LOUNGE_REMOTE_DEBUGGING";
+const USER_DATA_ENV = "LOUNGE_USER_DATA";
+
+/** Development-only env switch lookup; packaged builds ignore it. */
+const devEnv = (name: string): string | undefined =>
+  app.isPackaged ? undefined : process.env[name];
+
+const userDataOverride = devEnv(USER_DATA_ENV);
+if (userDataOverride !== undefined) {
+  const resolved = path.resolve(userDataOverride);
+  app.setPath("userData", resolved);
+  console.info(`[lounge-watch] userData redirected to ${resolved}`);
+}
+
+try {
+  const debuggingPlan = resolveRemoteDebuggingPlan({
+    enabled: process.env[REMOTE_DEBUGGING_ENV],
+    isPackaged: app.isPackaged,
+    port: process.env[REMOTE_DEBUGGING_PORT_ENV],
+  });
+  if (debuggingPlan !== undefined) {
+    app.commandLine.appendSwitch(
+      "remote-debugging-port",
+      String(debuggingPlan.port)
+    );
+    app.commandLine.appendSwitch("remote-allow-origins", "*");
+    console.info(
+      `[lounge-watch] remote debugging on ${debuggingPlan.connectUrl} (the app's own interceptor stays attached; wait for Chromium's "DevTools listening" line)`
+    );
+  }
+} catch (error: unknown) {
+  console.error(
+    "[lounge-watch]",
+    error instanceof Error ? error.message : error
+  );
+}
+
+const smokeEnabled = process.env[SMOKE_ENV] === "1";
+
+const DEBUG_OVERLAY_WIDTH = 400;
+const DEBUG_OVERLAY_HEIGHT = 420;
+
+// The main process is bundled to CommonJS (electron-vite's default for a
+// non-ESM package), so `__dirname` is the real runtime global here.
+// oxlint-disable-next-line unicorn/prefer-module
+const RENDERER_ROOT = path.join(__dirname, "../renderer");
+const DEBUG_OVERLAY_PATH = path.join(RENDERER_ROOT, "debug/index.html");
+
+let activeCore: IntegrationCore | undefined;
+let activeBridge: MainBridge<WatchChannels> | undefined;
+let configStore: ConfigStore | undefined;
+let pluginRuntime: ReturnType<typeof createWatchPluginRuntime> | undefined;
+/** The exported MPRIS player; undefined when the session bus is unavailable. */
+let mprisService: MprisService | undefined;
+/** The watch window, for menu entries and MPRIS's raise action. */
+let watchWindow: BrowserWindow | undefined;
+let shuttingDown = false;
+let smokeRun: SmokeRun | undefined;
+
+/** The page-world settings bundle injection for the current watch document. */
+const settingsPageInjections = new WeakMap<object, Promise<boolean>>();
+
+const videoEvents = createVideoEventBus();
+
+const pushService = createPushService<WatchChannels>({
+  bridge: () => activeBridge,
+  warn: (channel, code, message) => {
+    console.warn("[lounge-watch] push rejected", channel, code, message);
+  },
+  windows: () => BrowserWindow.getAllWindows(),
+});
+
+const subscriptions = createSnapshotSubscriptions({
+  prime: (sender) => {
+    const window = BrowserWindow.getAllWindows().find(
+      (candidate) => candidate.webContents === sender
+    );
+    if (window !== undefined) {
+      pushService.pushTo(window, "state-snapshot");
+    }
+  },
+  rendererRoot: RENDERER_ROOT,
+});
+
+pushService.register("state-snapshot", {
+  payload: () => {
+    const core = activeCore;
+    return core === undefined ? undefined : toStateSnapshot(core.store.get());
+  },
+  select: (windows) =>
+    selectSnapshotTargets(windows, RENDERER_ROOT).filter((window) =>
+      subscriptions.subscribed(window.webContents)
+    ),
+});
+
+pushService.register("plugin-state", {
+  payload: () => pluginRuntime?.pluginState(),
+  primeOnLoad: true,
+  select: (windows) => windows.filter((window) => isWatchWindowTarget(window)),
+});
+
+pushService.register("settings-dialog", {
+  payload: () => ({ action: "open" as const }),
+  select: (windows) => windows.filter((window) => isWatchWindowTarget(window)),
+});
+
+pushService.register("app-state", {
+  payload: (): WatchAppState => ({
+    language: getLanguage(),
+    menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
+  }),
+  primeOnLoad: true,
+  select: (windows) => windows.filter((window) => isWatchWindowTarget(window)),
+});
+
+/** A target URL the watch window may steer into itself. */
+const toSteerableUrl = (candidate: string): string | undefined => {
+  if (isYouTubeUrl(candidate) || isSignInUrl(candidate)) {
+    return candidate;
+  }
+  return undefined;
+};
+
+const loadInWindow = async (
+  window: BrowserWindow,
+  url: string
+): Promise<void> => {
+  try {
+    await window.loadURL(url);
+  } catch (error: unknown) {
+    console.error("[lounge-watch] failed to load", url, error);
+  }
+};
+
+/** Sends the watch window back to YouTube's home page. */
+const steerBackToYouTube = (): void => {
+  const window = watchWindow;
+  if (window === undefined || window.isDestroyed()) {
+    return;
+  }
+  void loadInWindow(window, YOUTUBE_ORIGIN);
+};
+
+const applyMenuAutoHide = (
+  window: BrowserWindow | undefined,
+  autoHide: boolean
+): void => {
+  if (window === undefined || window.isDestroyed()) {
+    return;
+  }
+  window.setAutoHideMenuBar(autoHide);
+  window.setMenuBarVisibility(!autoHide);
+};
+
+const createMainWindow = (
+  geometry: WindowState,
+  menuAutoHide: boolean
+): BrowserWindow => {
+  const window = createAppWindow("watch", {
+    ...windowOptionsFrom(geometry),
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
+    autoHideMenuBar: menuAutoHide,
+    backgroundColor: "#030303",
+    show: false,
+  });
+
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    const target = toSteerableUrl(url);
+    if (target !== undefined) {
+      void loadInWindow(window, target);
+      return { action: "deny" };
+    }
+    if (/^https?:/u.test(url)) {
+      void shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
+
+  window.webContents.on("will-navigate", (event) => {
+    if (mayNavigate(window.webContents.getURL(), event.url)) {
+      return;
+    }
+    event.preventDefault();
+    console.warn("[lounge-watch] blocked navigation to", event.url);
+  });
+
+  window.webContents.on("will-redirect", (event) => {
+    if (!event.isMainFrame) {
+      return;
+    }
+    if (mayNavigate(window.webContents.getURL(), event.url)) {
+      return;
+    }
+    event.preventDefault();
+    console.warn("[lounge-watch] blocked redirect to", event.url);
+  });
+
+  window.webContents.on("will-prevent-unload", (event) => {
+    if (!shuttingDown) {
+      return;
+    }
+    console.info("[lounge-watch] ignoring page unload veto during shutdown");
+    event.preventDefault();
+  });
+
+  window.webContents.on(
+    "did-start-navigation",
+    (_event, _url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace) {
+        resetPageUi(window.webContents);
+        settingsPageInjections.delete(window.webContents);
+      }
+    }
+  );
+
+  window.webContents.on("did-finish-load", () => {
+    if (!isYouTubeUrl(window.webContents.getURL())) {
+      return;
+    }
+    // A new document needs its own page-world UI runtime and settings
+    // component; SPA route changes keep the existing document and its
+    // subscriptions.
+    resetPageUi(window.webContents);
+    settingsPageInjections.delete(window.webContents);
+    void injectSettingsPageInto(window);
+  });
+
+  window.webContents.on("context-menu", (_event, params) => {
+    const menu = Menu.buildFromTemplate(
+      buildContextMenuTemplate({
+        backToWatch: steerBackToYouTube,
+        definitions: firstPartyPluginDefinitions,
+        editFlags: params.editFlags,
+        enabledIds: () => pluginRuntime?.enabled() ?? [],
+        isEditable: params.isEditable,
+        openPanel: (pluginId) => {
+          pluginRuntime?.openPluginPanel(pluginId);
+        },
+        openSettings: openSettingsDialog,
+      })
+    );
+    menu.popup({ frame: params.frame ?? undefined, window });
+  });
+
+  window.once("ready-to-show", () => {
+    if (geometry.maximized === true) {
+      window.maximize();
+    }
+    window.show();
+  });
+
+  // Every page sets its own title ("YouTube"); keep the window titled after the app.
+  window.on("page-title-updated", (event) => {
+    event.preventDefault();
+    window.setTitle(APP_NAME);
+  });
+
+  return window;
+};
+
+/** Local debug state overlay, fed by the same preload bridge. */
+const createDebugOverlay = async (): Promise<BrowserWindow> => {
+  const overlay = createAppWindow("debug-overlay", {
+    width: DEBUG_OVERLAY_WIDTH,
+    height: DEBUG_OVERLAY_HEIGHT,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    backgroundColor: "#101014",
+    title: "Lounge Watch state",
+  });
+  overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  try {
+    await overlay.loadFile(DEBUG_OVERLAY_PATH);
+  } catch (error: unknown) {
+    console.error("[lounge-watch] debug overlay failed to load", error);
+  }
+  return overlay;
+};
+
+const aboutInfo = (): AboutInfo => ({
+  name: APP_NAME,
+  repository: REPOSITORY_URL,
+  version: app.getVersion(),
+});
+
+const showAboutDialog = async (): Promise<void> => {
+  const { response } = await dialog.showMessageBox(
+    aboutDialogOptions(aboutInfo())
+  );
+  if (response === OPEN_REPOSITORY_BUTTON) {
+    await shell.openExternal(REPOSITORY_URL);
+  } else if (response === OPEN_SPONSORBLOCK_BUTTON) {
+    await shell.openExternal(SPONSOR_BLOCK_REPOSITORY);
+  }
+};
+
+const refreshAppMenu = (): void => {
+  const menu = Menu.buildFromTemplate(
+    buildAppMenuTemplate({
+      about: aboutInfo(),
+      backToWatch: steerBackToYouTube,
+      debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
+      openSettings: () => {
+        openSettingsDialog();
+      },
+      showAbout: () => {
+        void showAboutDialog();
+      },
+    })
+  );
+  Menu.setApplicationMenu(menu);
+};
+
+/**
+ * Injects the page UI runtime and settings bundle once per watch document and
+ * remembers the in-flight promise, so opening settings while the page is
+ * loading waits for the component to be installed before main pushes its open
+ * command.
+ */
+const injectSettingsPageInto = (window: BrowserWindow): Promise<boolean> => {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    return Promise.resolve(false);
+  }
+  const contents = window.webContents;
+  const existing = settingsPageInjections.get(contents);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const pending = ensurePageUi(contents).then(async (ready) => {
+    if (!ready) {
+      return false;
+    }
+    return await injectSettingsPage(contents);
+  });
+  settingsPageInjections.set(contents, pending);
+  return pending;
+};
+
+const pushSettingsDialogState = (): void => {
+  for (const channel of [
+    "app-state",
+    "plugin-state",
+    "settings-dialog",
+  ] as const) {
+    pushService.push(channel);
+  }
+};
+
+/** Tells the watch page's injected settings dialog to open. */
+const openSettingsDialog = (): void => {
+  const window = watchWindow;
+  if (
+    window === undefined ||
+    window.isDestroyed() ||
+    window.webContents.isDestroyed()
+  ) {
+    return;
+  }
+  // The component subscribes through `window.lounge`; wait until its bundle
+  // has run, then push the current state and the open command together.
+  void injectSettingsPageInto(window).finally(pushSettingsDialogState);
+};
+
+const openEnvironmentWindows = async (): Promise<void> => {
+  if (process.env[DEBUG_STATE_ENV] === "1") {
+    await createDebugOverlay();
+    pushService.push("state-snapshot");
+  }
+  if (process.env[SETTINGS_ENV] === "1") {
+    openSettingsDialog();
+  }
+};
+
+/** Ctrl+, (Cmd+, on macOS) opens the settings dialog. */
+const attachSettingsShortcut = (window: BrowserWindow): void => {
+  window.webContents.on("before-input-event", (event, input) => {
+    const action = settingsShortcutAction(input, process.platform === "darwin");
+    if (action === "ignore") {
+      return;
+    }
+    if (action === "open-prevented") {
+      event.preventDefault();
+    }
+    openSettingsDialog();
+  });
+};
+
+const geometryBinder = createWindowGeometryBinder(() => configStore);
+
+const attachCoreToWindow = (window: BrowserWindow): IntegrationCore => {
+  const core = createIntegrationCore({
+    videoEvents: videoEvents.source,
+    webContentsLike: toWebContentsLike(window.webContents),
+    intercept: true,
+  });
+  const previous = activeCore;
+  activeCore = core;
+
+  window.webContents.on("did-finish-load", () => {
+    void ingestInitialPlayer(window.webContents, core);
+  });
+
+  const bridge = activeBridge;
+  if (bridge !== undefined) {
+    core.store.subscribe(() => {
+      pushService.push("state-snapshot");
+    });
+    pushService.push("state-snapshot");
+  }
+
+  if (previous !== undefined) {
+    try {
+      previous.stop();
+    } catch (error: unknown) {
+      console.warn("[lounge-watch] old core shutdown failed", error);
+    }
+  }
+
+  return core;
+};
+
+const raiseMainWindow = (window: BrowserWindow): void => {
+  if (window.isDestroyed()) {
+    return;
+  }
+  if (window.isMinimized()) {
+    window.restore();
+  }
+  window.show();
+  window.focus();
+};
+
+const beginSmokeRun = (window: BrowserWindow): void => {
+  const run = createSmokeRun();
+  smokeRun = run;
+  let finished = false;
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  const finish = (): void => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    graceTimer?.unref();
+    const report = run.report();
+    console.log(SMOKE_REPORT_PREFIX + JSON.stringify(report));
+    app.exit(report.ok ? 0 : 1);
+  };
+  window.webContents.on("did-finish-load", () => {
+    if (run.report().loaded) {
+      return;
+    }
+    run.noteLoaded();
+    graceTimer = setTimeout(finish, SMOKE_GRACE_MS);
+  });
+  window.webContents.on("console-message", (details) => {
+    run.noteRendererConsole({
+      level: details.level,
+      lineNumber: details.lineNumber,
+      message: details.message,
+      sourceUrl: details.sourceId,
+    });
+  });
+  window.webContents.on("render-process-gone", (_event, details) => {
+    run.noteRendererGone(details.reason);
+  });
+  process.on("uncaughtException", (error) => {
+    run.noteMainError(error);
+  });
+  process.on("unhandledRejection", (reason) => {
+    run.noteMainError(reason);
+  });
+  setTimeout(finish, SMOKE_DEADLINE_MS).unref();
+};
+
+const handleAppCommand = (payload: WatchAppCommand): void => {
+  const store = configStore;
+  if (store === undefined) {
+    throw new Error("the config store is not running");
+  }
+  switch (payload.action) {
+    case "set-menu-auto-hide": {
+      store.set("menu.autoHide", payload.value);
+      applyMenuAutoHide(watchWindow, payload.value);
+      pushService.push("app-state");
+      return;
+    }
+    case "set-language": {
+      store.set("language", payload.value);
+      setLanguage(payload.value);
+      refreshAppMenu();
+      // Plugin names/descriptions/settings labels are read through `t()` when
+      // the snapshot is built, so a language change has to rebuild it too.
+      for (const channel of ["app-state", "plugin-state"] as const) {
+        pushService.push(channel);
+      }
+      return;
+    }
+    default: {
+      payload satisfies never;
+      throw new Error(`unknown app action: ${String(payload)}`);
+    }
+  }
+};
+
+const bootstrap = async (): Promise<void> => {
+  try {
+    await app.whenReady();
+
+    session.defaultSession.setPermissionCheckHandler((_contents, permission) =>
+      isPermissionGranted(permission)
+    );
+    session.defaultSession.setPermissionRequestHandler(
+      // Electron answers through a callback; there is no promise to await.
+      // oxlint-disable-next-line prefer-await-to-callbacks
+      (_contents, permission, callback) => {
+        // oxlint-disable-next-line prefer-await-to-callbacks
+        callback(isPermissionGranted(permission));
+      }
+    );
+
+    const store = await createConfigStore({
+      directory: app.getPath("userData"),
+      fileName: CONFIG_FILE_NAME,
+    });
+    configStore = store;
+
+    const language = resolveLanguage(store.get("language"));
+    setLanguage(language);
+    if (language !== store.get("language")) {
+      store.set("language", language);
+    }
+
+    const storedVolume = store.get("volume");
+
+    const mainWindow = createMainWindow(
+      store.get("window") ?? {},
+      store.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+    );
+    watchWindow = mainWindow;
+
+    if (smokeEnabled) {
+      beginSmokeRun(mainWindow);
+    }
+
+    const bridge = createMainBridge(
+      withSenderPolicy(ipcMain, { rendererRoot: RENDERER_ROOT }),
+      watchChannels,
+      {
+        "video-event": (payload: VideoEvent) => {
+          videoEvents.publish(toCoreVideoEvent(payload));
+        },
+        "video-health": (payload: VideoHealth) => {
+          const core = activeCore;
+          if (core === undefined) {
+            throw new Error("the integration core is not running");
+          }
+          core.store.update({
+            videoHookHealth: {
+              hooked: payload.hooked,
+              lastEventAt: payload.hooked
+                ? Date.now()
+                : core.store.get().videoHookHealth.lastEventAt,
+            },
+          });
+        },
+        "plugin-command": (payload: PluginCommand) => {
+          const runtime = pluginRuntime;
+          if (runtime === undefined) {
+            throw new Error("the plugin runtime is not running");
+          }
+          runtime.dispatchPanelCommand(payload);
+        },
+        "settings-command": async (payload: SettingsCommand) => {
+          const runtime = pluginRuntime;
+          if (runtime === undefined) {
+            throw new Error("the plugin runtime is not running");
+          }
+          await runtime.dispatchSettingsCommand(payload);
+          pushService.push("plugin-state");
+        },
+        "app-command": handleAppCommand,
+        "plugin-page-request": (payload: PluginPageRequest) => {
+          const runtime = pluginRuntime;
+          if (runtime === undefined) {
+            throw new Error("the plugin runtime is not running");
+          }
+          return runtime.dispatchPageRequest(payload);
+        },
+        "subscription-command": (
+          payload: WatchSubscriptionCommand,
+          event: IpcInvokeEvent
+        ) => {
+          subscriptions.apply(payload, event);
+        },
+      }
+    );
+
+    activeBridge = bridge;
+
+    const core = attachCoreToWindow(mainWindow);
+    attachSettingsShortcut(mainWindow);
+    pushService.primeWindow(mainWindow, ["app-state", "plugin-state"]);
+    app.on("browser-window-created", (_event, window) => {
+      pushService.primeWindow(window);
+    });
+    geometryBinder.bind(mainWindow);
+
+    // Load the watch page before enabling plugins: page-injecting plugins
+    // deliver their scripts through the app's inject seam, whose target is a
+    // window already showing the watch origin.
+    await loadInWindow(mainWindow, YOUTUBE_ORIGIN);
+
+    const startFailures = new Map<string, string>();
+    const sendPageEvent = (message: PluginPageEvent): void => {
+      const targets = BrowserWindow.getAllWindows().filter((window) =>
+        isWatchWindowTarget(window)
+      );
+      if (targets.length === 0) {
+        return;
+      }
+      const result = bridge.sendAll(
+        targets.map((window) => window.webContents),
+        "plugin-page-event",
+        message
+      );
+      if (!result.ok) {
+        console.warn(
+          "[lounge-watch] page event rejected",
+          result.error.code,
+          result.error.message
+        );
+      }
+    };
+    const reloadWatchPage = (): void => {
+      const window = watchWindow;
+      if (
+        shuttingDown ||
+        window === undefined ||
+        window.isDestroyed() ||
+        window.webContents.isDestroyed() ||
+        window.webContents.isLoading() ||
+        !isYouTubeUrl(window.webContents.getURL())
+      ) {
+        return;
+      }
+      window.webContents.reload();
+    };
+    const extensionDataDir =
+      session.defaultSession.getStoragePath() ?? app.getPath("userData");
+    const extensions: WebExtensionSeam = {
+      load: async (spec) =>
+        await loadInto(session.defaultSession, extensionDataDir, spec),
+      reload: reloadWatchPage,
+      unload: (extensionId) => unloadFrom(session.defaultSession, extensionId),
+    };
+    const dialogs: DialogsSeam = {
+      message: async (options: DialogMessageOptions): Promise<number> => {
+        const window = watchWindow;
+        const box: Electron.MessageBoxOptions = {
+          ...options,
+          buttons: [...options.buttons],
+        };
+        const result =
+          window !== undefined && !window.isDestroyed()
+            ? await dialog.showMessageBox(window, box)
+            : await dialog.showMessageBox(box);
+        return result.response;
+      },
+      openExternal: async (url: string): Promise<void> => {
+        if (/^https?:/u.test(url)) {
+          await shell.openExternal(url);
+        }
+      },
+    };
+    const runtime = createWatchPluginRuntime({
+      bridge,
+      configStore: store,
+      dialogs,
+      extensions,
+      preparePage: async (target) => {
+        await ensurePageUi(target);
+      },
+      readCookies: async (url) =>
+        await session.defaultSession.cookies
+          .get({ url })
+          .then((cookies) =>
+            cookies.map(({ name, value }) => ({ name, value }))
+          ),
+      sendPageEvent,
+      startFailures,
+      stateStore: core.store,
+      storedVolume,
+    });
+    pluginRuntime = runtime;
+    await enablePersistedPlugins(runtime, store, startFailures);
+    refreshAppMenu();
+
+    mprisService = await startMpris({
+      hasTransportTarget: () =>
+        BrowserWindow.getAllWindows().some((window) =>
+          isTransportTarget(window)
+        ),
+      quit: () => {
+        app.quit();
+      },
+      raise: () => {
+        const window = watchWindow;
+        if (window !== undefined) {
+          raiseMainWindow(window);
+        }
+      },
+      sendPlayback: sendPlaybackCommand,
+      sendTransport: (action) => {
+        sendTransportCommand(bridge, BrowserWindow.getAllWindows(), action);
+      },
+      stateStore: core.store,
+    });
+
+    await openEnvironmentWindows();
+
+    app.on("activate", () => {
+      if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
+        const window = createMainWindow(
+          configStore?.get("window") ?? {},
+          configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+        );
+        watchWindow = window;
+        geometryBinder.bind(window);
+        attachSettingsShortcut(window);
+        if (activeCore === undefined) {
+          attachCoreToWindow(window);
+        } else {
+          activeCore.retarget(toWebContentsLike(window.webContents));
+        }
+        void loadInWindow(window, YOUTUBE_ORIGIN);
+      }
+    });
+  } catch (error: unknown) {
+    console.error("[lounge-watch] startup failed", error);
+    if (smokeEnabled) {
+      const failedRun = smokeRun ?? createSmokeRun();
+      failedRun.noteMainError(error);
+      console.log(SMOKE_REPORT_PREFIX + JSON.stringify(failedRun.report()));
+      app.exit(1);
+    }
+    app.quit();
+  }
+};
+
+const shutdown = async (): Promise<void> => {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  geometryBinder.flush();
+  mprisService?.dispose();
+  mprisService = undefined;
+  if (pluginRuntime !== undefined) {
+    disposePluginRuntime(pluginRuntime);
+    pluginRuntime = undefined;
+  }
+  try {
+    activeCore?.stop();
+  } catch (error: unknown) {
+    console.error("[lounge-watch] core shutdown failed", error);
+  }
+  try {
+    await configStore?.dispose();
+  } catch (error: unknown) {
+    console.error("[lounge-watch] config flush failed", error);
+  }
+  configStore = undefined;
+  setTimeout(() => {
+    console.warn("[lounge-watch] quit did not complete; forcing exit");
+    app.exit(0);
+  }, FORCE_EXIT_TIMEOUT_MS).unref();
+  app.quit();
+};
+
+app.setAppUserModelId(APP_ID);
+
+void bootstrap();
+
+app.on("before-quit", (event) => {
+  if (shuttingDown) {
+    return;
+  }
+  console.info("[lounge-watch] before-quit: starting shutdown");
+  event.preventDefault();
+  void shutdown();
+});
+
+app.on("window-all-closed", () => {
+  console.info("[lounge-watch] window-all-closed");
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});

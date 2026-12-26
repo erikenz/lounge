@@ -40,13 +40,32 @@ const { firstPartyPluginDefinitions } = await import("./plugins");
  * checkout.
  */
 
-/** Synchronous reads are fine here: the source tree is small and local. */
-const sourceUsesPageInjection = (pluginId: string): boolean => {
-  // Plugin ids match their `plugins/<id>` source directories today; if one ever
-  // drifts, the readdir below throws loudly and the map gets updated with it.
-  // Four levels up from this file: src/main → src → apps/music → apps → repo root.
+/** Plugin id -> its source directory under plugins/{shared,music,watch}. */
+const pluginSources = (): Map<string, string> => {
   const repoRoot = path.join(import.meta.dirname, "..", "..", "..", "..");
-  const sourceDir = path.join(repoRoot, "plugins", pluginId, "src");
+  const pluginsRoot = path.join(repoRoot, "plugins");
+  const sources = new Map<string, string>();
+  for (const group of ["shared", "music", "watch"]) {
+    const groupDir = path.join(pluginsRoot, group);
+    for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        sources.set(entry.name, path.join(groupDir, entry.name, "src"));
+      }
+    }
+  }
+  return sources;
+};
+
+/** Synchronous reads are fine here: the source tree is small and local. */
+const pluginSourceDirs = pluginSources();
+
+const sourceUsesPageInjection = (pluginId: string): boolean => {
+  // Plugin ids match their directory names under plugins/{shared,music,watch};
+  // a drift fails loudly instead of silently skipping the plugin.
+  const sourceDir = pluginSourceDirs.get(pluginId);
+  if (sourceDir === undefined) {
+    throw new Error(`no plugin source directory for "${pluginId}"`);
+  }
   const walk = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
       const entryPath = path.join(dir, entry.name);

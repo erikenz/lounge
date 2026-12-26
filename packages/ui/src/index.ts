@@ -27,10 +27,24 @@
  */
 // Type-only: applies the `HTMLElementTagNameMap` augmentations (so
 // `createElement("ui-combobox")` is typed) without registering anything.
-import type { ComboboxEvents, UiComboboxElement } from "@ui-sdk/web";
+import type {
+  ButtonEvents,
+  ComboboxEvents,
+  InputEvents,
+  SelectEvents,
+  UiButtonElement,
+  UiComboboxElement,
+  UiInputGroupElement,
+  UiSelectElement,
+} from "@ui-sdk/web";
 
-/** Re-exported so hosts type the control without depending on ui-sdk. */
-export type { UiComboboxElement } from "@ui-sdk/web";
+/** Re-exported so hosts type the controls without depending on ui-sdk. */
+export type {
+  UiButtonElement,
+  UiComboboxElement,
+  UiInputElement,
+  UiSelectElement,
+} from "@ui-sdk/web";
 
 /** One choice a select offers, as the descriptor carries it. */
 export interface LoungeOption {
@@ -72,12 +86,56 @@ export interface LoungeMultiSearchSelectHandle extends LoungeSelectHandleBase {
   readonly onValue: (handler: (value: readonly string[]) => void) => () => void;
 }
 
-/** Options both factories take. */
+/** Options both search-select factories take. */
 export interface LoungeSelectOptions {
   /** Names the trigger's open affordance for screen readers. */
   readonly ariaLabel: string;
   /** The search input's placeholder while nothing is selected. */
-  readonly placeholder: string;
+  readonly placeholder?: string;
+}
+
+/** A single-choice picker that does not need type-to-search. */
+export interface LoungeSelectHandle {
+  readonly root: UiSelectElement;
+  readonly trigger: HTMLButtonElement;
+  readonly getValue: () => string | null;
+  readonly setDisabled: (disabled: boolean) => void;
+  readonly setOptions: (options: readonly LoungeOption[]) => void;
+  readonly setValue: (value: string | null) => void;
+  readonly onValue: (handler: (value: string | null) => void) => () => void;
+}
+
+/** Options a text/search input takes. */
+export interface LoungeInputOptions {
+  readonly ariaLabel: string;
+  readonly placeholder?: string;
+  /** When present, adds the design system's clear button with this label. */
+  readonly clearLabel?: string;
+  readonly type?: "search" | "text";
+}
+
+/** A native input wrapped in the design system's input group. */
+export interface LoungeInputHandle {
+  readonly root: UiInputGroupElement;
+  readonly input: HTMLInputElement;
+  readonly getValue: () => string;
+  readonly setDisabled: (disabled: boolean) => void;
+  readonly setValue: (value: string) => void;
+  readonly onValue: (handler: (value: string) => void) => () => void;
+}
+
+export interface LoungeButtonOptions {
+  readonly label?: string;
+  readonly ariaLabel?: string;
+}
+
+export interface LoungeButtonHandle {
+  readonly root: UiButtonElement;
+  readonly button: HTMLButtonElement;
+  readonly setDisabled: (disabled: boolean) => void;
+  readonly onAction: (
+    handler: (event: ButtonEvents["action"]) => void
+  ) => () => void;
 }
 
 /** The text the popup's "no matches" row shows. */
@@ -110,7 +168,7 @@ export const buildSkeleton = (
 
   const input = document.createElement("input");
   input.type = "text";
-  input.placeholder = options.placeholder;
+  input.placeholder = options.placeholder ?? "";
   input.setAttribute("aria-label", options.ariaLabel);
 
   // The input part is what binds the native input's events to the primitive.
@@ -306,17 +364,162 @@ export const createMultiSearchSelect = (
   };
 };
 
+/** Builds a non-searchable single-choice select from the design system. */
+export const createSelect = (
+  document: Document,
+  options: LoungeSelectOptions
+): LoungeSelectHandle => {
+  const root = document.createElement("ui-select");
+  if (options.placeholder !== undefined) {
+    root.setAttribute("placeholder", options.placeholder);
+  }
+
+  const trigger = document.createElement("ui-select-trigger");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-label", options.ariaLabel);
+  const valueEl = document.createElement("ui-select-value");
+  const chevron = document.createElement("span");
+  chevron.className = "lounge-ui-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  chevron.textContent = CHEVRON;
+  button.append(valueEl, chevron);
+  trigger.append(button);
+
+  const content = document.createElement("ui-select-content");
+  root.append(trigger, content);
+
+  return {
+    getValue: () => (isStringValue(root.value) ? root.value : null),
+    onValue: (handler) => {
+      const listener = (event: SelectEvents["valuechange"]): void => {
+        handler(isStringValue(event.detail.value) ? event.detail.value : null);
+      };
+      root.addEventListener("valuechange", listener);
+      return () => {
+        root.removeEventListener("valuechange", listener);
+      };
+    },
+    root,
+    setDisabled: (disabled) => {
+      root.disabled = disabled;
+    },
+    setOptions: (choices) => {
+      root.items = asListData(choices);
+      content.replaceChildren(
+        ...choices.map((option) => {
+          const item = document.createElement("ui-select-item");
+          item.setAttribute("value", option.value);
+          const text = document.createElement("ui-select-item-text");
+          text.textContent = option.label;
+          const indicator = document.createElement("ui-select-item-indicator");
+          item.append(text, indicator);
+          return item;
+        })
+      );
+    },
+    setValue: (value) => {
+      root.value = value;
+    },
+    trigger: button,
+  };
+};
+
+/** Builds a text/search input using the design system's input group. */
+export const createInput = (
+  document: Document,
+  options: LoungeInputOptions
+): LoungeInputHandle => {
+  const root = document.createElement("ui-input-group");
+  const field = document.createElement("ui-input");
+  const input = document.createElement("input");
+  input.type = options.type ?? "text";
+  input.placeholder = options.placeholder ?? "";
+  input.setAttribute("aria-label", options.ariaLabel);
+  field.append(input);
+  root.append(field);
+
+  if (options.clearLabel !== undefined) {
+    const clear = document.createElement("ui-input-clear");
+    const clearButton = document.createElement("button");
+    clearButton.type = "button";
+    clearButton.setAttribute("aria-label", options.clearLabel);
+    clearButton.textContent = "×";
+    clear.append(clearButton);
+    root.append(clear);
+  }
+
+  return {
+    getValue: () => field.value,
+    input,
+    onValue: (handler) => {
+      const listener = (event: InputEvents["valuechange"]): void => {
+        handler(event.detail.value);
+      };
+      field.addEventListener("valuechange", listener);
+      return () => {
+        field.removeEventListener("valuechange", listener);
+      };
+    },
+    root,
+    setDisabled: (disabled) => {
+      if (disabled) {
+        field.setAttribute("disabled", "");
+        input.disabled = true;
+      } else {
+        field.removeAttribute("disabled");
+        input.disabled = false;
+      }
+    },
+    setValue: (value) => {
+      field.value = value;
+    },
+  };
+};
+
+/** Builds a button wrapped by the design system's Button behavior. */
+export const createButton = (
+  document: Document,
+  options: LoungeButtonOptions = {}
+): LoungeButtonHandle => {
+  const root = document.createElement("ui-button");
+  const button = document.createElement("button");
+  button.type = "button";
+  if (options.label !== undefined) {
+    button.textContent = options.label;
+  }
+  if (options.ariaLabel !== undefined) {
+    button.setAttribute("aria-label", options.ariaLabel);
+  }
+  root.append(button);
+
+  return {
+    button,
+    onAction: (handler) => {
+      const listener = (event: ButtonEvents["action"]): void => {
+        handler(event);
+      };
+      root.addEventListener("action", listener);
+      return () => {
+        root.removeEventListener("action", listener);
+      };
+    },
+    root,
+    setDisabled: (disabled) => {
+      root.disabled = disabled;
+    },
+  };
+};
+
 /**
- * The CSS for both controls, applied inside the host's shadow root (the
- * elements are light DOM in that tree, so host rules reach them).
- * The CSS for both controls, applied inside the host's shadow root (the
- * elements are light DOM in that tree, so host rules reach them).
+ * The CSS for the controls, applied inside the host's shadow root or page
+ * stylesheet (the elements are light DOM, so host rules reach them).
  *
  * Tokens come first so a future app can re-skin by overriding five custom
  * properties on its own root.
  */
 export const LOUNGE_UI_STYLES = `
-  ui-combobox {
+  ui-combobox, ui-select, ui-input, ui-button {
     --lounge-ui-surface: #0d0d11;
     --lounge-ui-border: #26262e;
     --lounge-ui-border-focus: #7ad3c3;
@@ -338,7 +541,8 @@ export const LOUNGE_UI_STYLES = `
     gap: 3px;
   }
 
-  .lounge-ui-row ui-combobox-input input {
+  .lounge-ui-row ui-combobox-input input,
+  ui-input-group ui-input input {
     width: 100%;
     min-width: 0;
     background: var(--lounge-ui-surface, #0d0d11);
@@ -349,7 +553,8 @@ export const LOUNGE_UI_STYLES = `
     padding: 3px 6px;
   }
 
-  .lounge-ui-row ui-combobox-input input:focus {
+  .lounge-ui-row ui-combobox-input input:focus,
+  ui-input-group ui-input input:focus {
     border-color: var(--lounge-ui-border-focus, #7ad3c3);
     outline: none;
   }
@@ -367,7 +572,131 @@ export const LOUNGE_UI_STYLES = `
     color: var(--lounge-ui-text, #e7e7ea);
   }
 
-  [data-slot="combobox-content"] {
+  ui-input-group {
+    align-items: center;
+    background: var(--lounge-ui-surface, #0d0d11);
+    border: 1px solid var(--lounge-ui-border, #26262e);
+    border-radius: 6px;
+    display: inline-flex;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  ui-input-group:focus-within {
+    border-color: var(--lounge-ui-border-focus, #7ad3c3);
+  }
+
+  ui-input-group ui-input {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  ui-input-group ui-input input {
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    padding: 5px 8px;
+  }
+
+  ui-input-group ui-input input::placeholder {
+    color: var(--lounge-ui-text-dim, #8b8b95);
+  }
+
+  ui-input-clear {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  ui-input-clear button {
+    background: none;
+    border: 0;
+    color: var(--lounge-ui-text-dim, #8b8b95);
+    cursor: pointer;
+    font: inherit;
+    line-height: 1;
+    padding: 3px 7px;
+  }
+
+  ui-input-clear button:not([data-filled]) {
+    display: none;
+  }
+
+  ui-input-clear button:hover,
+  ui-input-clear button:focus-visible {
+    color: var(--lounge-ui-text, #e7e7ea);
+    outline: none;
+  }
+
+  ui-select {
+    display: inline-block;
+    min-width: 0;
+  }
+
+  ui-select-trigger {
+    display: block;
+  }
+
+  ui-select-trigger button {
+    align-items: center;
+    background: var(--lounge-ui-surface, #0d0d11);
+    border: 1px solid var(--lounge-ui-border, #26262e);
+    border-radius: 6px;
+    color: var(--lounge-ui-text, #e7e7ea);
+    cursor: pointer;
+    display: inline-flex;
+    font: inherit;
+    gap: 8px;
+    justify-content: space-between;
+    min-width: 0;
+    padding: 5px 9px;
+    width: 100%;
+  }
+
+  ui-select-trigger button:hover,
+  ui-select-trigger button:focus-visible {
+    border-color: var(--lounge-ui-border-focus, #7ad3c3);
+    outline: none;
+  }
+
+  ui-select-trigger button[data-disabled],
+  ui-button button[data-disabled] {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .lounge-ui-chevron {
+    color: var(--lounge-ui-text-dim, #8b8b95);
+    flex: 0 0 auto;
+    font-size: 11px;
+  }
+
+  ui-button {
+    display: contents;
+  }
+
+  ui-button button {
+    background: #22222b;
+    border: 1px solid var(--lounge-ui-border, #26262e);
+    border-radius: 6px;
+    color: var(--lounge-ui-text, #e7e7ea);
+    cursor: pointer;
+    font: inherit;
+    padding: 4px 12px;
+  }
+
+  ui-button button:hover,
+  ui-button button:focus-visible {
+    border-color: var(--lounge-ui-border-focus, #7ad3c3);
+    outline: none;
+  }
+
+  ui-button button[data-pending] {
+    cursor: progress;
+  }
+
+  [data-slot="combobox-content"],
+  [data-slot="select-content"] {
     background: var(--lounge-ui-surface, #0d0d11);
     border: 1px solid var(--lounge-ui-border, #26262e);
     border-radius: 6px;
@@ -382,11 +711,13 @@ export const LOUNGE_UI_STYLES = `
     overflow-y: auto;
     padding: 4px;
     scrollbar-width: thin;
-    z-index: 1;
+    z-index: 1000;
   }
 
   [data-slot="combobox-empty"],
-  [data-slot="combobox-item"] {
+  [data-slot="combobox-item"],
+  [data-slot="select-empty"],
+  [data-slot="select-item"] {
     border-radius: 4px;
     cursor: default;
     display: flex;
@@ -395,15 +726,18 @@ export const LOUNGE_UI_STYLES = `
     padding: 3px 8px;
   }
 
-  [data-slot="combobox-item"][data-highlighted] {
+  [data-slot="combobox-item"][data-highlighted],
+  [data-slot="select-item"][data-highlighted] {
     background: rgb(255 255 255 / 8%);
   }
 
-  [data-slot="combobox-item"][data-selected] {
+  [data-slot="combobox-item"][data-selected],
+  [data-slot="select-item"][data-selected] {
     color: var(--lounge-ui-accent, #7ad3c3);
   }
 
-  [data-slot="combobox-item"][data-disabled] {
+  [data-slot="combobox-item"][data-disabled],
+  [data-slot="select-item"][data-disabled] {
     color: var(--lounge-ui-text-dim, #8b8b95);
   }
 
@@ -413,16 +747,23 @@ export const LOUNGE_UI_STYLES = `
     font-weight: 600;
   }
 
-  [data-slot="combobox-item-indicator"] {
+  [data-slot="combobox-item-indicator"],
+  [data-slot="select-item-indicator"],
+  ui-select-item-indicator {
     margin-left: auto;
   }
 
-  [data-slot="combobox-item-indicator"]::before {
+  [data-slot="combobox-item-indicator"]::before,
+  [data-slot="select-item-indicator"]::before,
+  ui-select-item-indicator::before {
     content: "✓";
   }
 
   [data-slot="combobox-item"]:not([data-selected])
-    [data-slot="combobox-item-indicator"] {
+    [data-slot="combobox-item-indicator"],
+  [data-slot="select-item"]:not([data-selected])
+    [data-slot="select-item-indicator"],
+  ui-select-item:not([data-selected]) ui-select-item-indicator {
     visibility: hidden;
   }
 
@@ -450,3 +791,13 @@ export const LOUNGE_UI_STYLES = `
     color: var(--lounge-ui-text, #e7e7ea);
   }
 `;
+
+/** What a host installs on `globalThis.loungeUi` for serialised page UI. */
+export interface LoungePageRuntime {
+  readonly createButton: typeof createButton;
+  readonly createInput: typeof createInput;
+  readonly createMultiSearchSelect: typeof createMultiSearchSelect;
+  readonly createSearchSelect: typeof createSearchSelect;
+  readonly createSelect: typeof createSelect;
+  readonly styles: string;
+}

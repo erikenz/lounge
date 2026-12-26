@@ -1,0 +1,85 @@
+{
+  "name": "lounge-watch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lounge Watch — a YouTube desktop shell",
+  "homepage": "https://github.com/erikenz/lounge",
+  "author": {
+    "name": "erikenz",
+    "email": "46247842+erikenz@users.noreply.github.com"
+  },
+  "main": "./out/main/index.js",
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "build": "electron-vite build && vite build --config vite.page.config.mts && vite build --config vite.settings.config.mts",
+    "dev": "vite build --config vite.page.config.mts && vite build --config vite.settings.config.mts && cross-env ELECTRON_RUN_AS_NODE= electron-vite dev",
+    "start": "cross-env ELECTRON_RUN_AS_NODE= electron-vite preview",
+    "dist": "pnpm run build && electron-builder --linux --publish never",
+    "dist:dir": "pnpm run build && electron-builder --linux --dir"
+  },
+  "dependencies": {
+    "@lounge/core": "workspace:*",
+    "@lounge/i18n": "workspace:*",
+    "@lounge/ipc": "workspace:*",
+    "@lounge/plugin-debloat": "workspace:*",
+    "@lounge/plugin-dim-viewed": "workspace:*",
+    "@lounge/plugin-disable-autoplay": "workspace:*",
+    "@lounge/plugin-gestures": "workspace:*",
+    "@lounge/plugin-kit": "workspace:*",
+    "@lounge/plugin-shortcuts": "workspace:*",
+    "@lounge/plugin-sponsorblock": "workspace:*",
+    "@lounge/plugin-watch-later": "workspace:*",
+    "@lounge/shell": "workspace:*",
+    "@lounge/store": "workspace:*",
+    "@lounge/ui": "workspace:*",
+    "dbus-next": "0.10.2",
+    "youtubei.js": "18.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "cross-env": "^10.1.0",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "build": {
+    "appId": "com.loungewatch.app",
+    "productName": "Lounge Watch",
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "appImage": {
+      "artifactName": "lounge-watch-${arch}.${ext}"
+    },
+    "linux": {
+      "artifactName": "lounge-watch-${version}-${arch}.${ext}",
+      "category": "AudioVideo",
+      "description": "YouTube as a desktop app",
+      "desktop": {
+        "entry": {
+          "Name": "Lounge Watch",
+          "StartupWMClass": "com.loungewatch.app"
+        }
+      },
+      "executableName": "lounge-watch",
+      "icon": "build/icon.png",
+      "syncDesktopName": true,
+      "target": [
+        "AppImage",
+        "deb",
+        "pacman"
+      ]
+    }
+  },
+  "desktopName": "com.loungewatch.app"
+}

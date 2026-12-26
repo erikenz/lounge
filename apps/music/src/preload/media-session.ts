@@ -33,12 +33,7 @@
  * available — verified in the live check.
  */
 
-/** The media-session actions the app treats as transport. */
-export type MediaSessionActionName =
-  | "nexttrack"
-  | "pause"
-  | "play"
-  | "previoustrack";
+import type { MediaSessionActionName } from "@lounge/shell/media-session-actions";
 
 /**
  * A recorded media-session handler.

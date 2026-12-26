@@ -27,11 +27,10 @@ import type {
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
-
-import type { MediaSessionActionName } from "./media-session";
-import type { PlaybackCommandWarn } from "./playback-command";
-import { applyPlaybackCommand } from "./playback-command";
-import { applyTransportCommand } from "./transport";
+import type { MediaSessionActionName } from "@lounge/shell/media-session-actions";
+import type { PlaybackCommandWarn } from "@lounge/shell/playback-command";
+import { applyPlaybackCommand } from "@lounge/shell/playback-command";
+import { applyTransportCommand } from "@lounge/shell/transport";
 
 /** YTM is a SPA: re-poll for the element and for URL changes. */
 const POLL_INTERVAL_MS = 500;

@@ -1,0 +1,23 @@
+{
+  "name": "@lounge/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lounge shared UI translations (English and Spanish)",
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "echo '@lounge/i18n is consumed as TypeScript source (Bundler resolution); no build output.'"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4"
+  }
+}

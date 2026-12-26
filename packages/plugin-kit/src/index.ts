@@ -15,8 +15,16 @@ export type { PanelCommandHandler } from "./panel-command";
 export type {
   ComponentConfig,
   ConfigSchemaLike,
+  DialogMessageOptions,
+  DialogMessageType,
+  DialogsSeam,
+  ExtensionInstallFailure,
+  ExtensionLoadFailure,
   NotifySeam,
+  PageBridgeSeam,
   PageInjectSeam,
+  PlaybackSeam,
+  PageRequestHandler,
   PluginCapabilities,
   PluginComponent,
   PluginContext,
@@ -25,11 +33,16 @@ export type {
   PluginOverlaySetup,
   PluginPanelOpener,
   RequestBlockSeam,
+  SessionCookie,
+  SessionCookiesSeam,
   SettingsDescription,
   SettingsDescriptor,
   SettingsField,
   TransportAction,
   TransportSeam,
+  WebExtensionLoadResult,
+  WebExtensionSeam,
+  WebExtensionSpec,
 } from "./types";
 
 export {

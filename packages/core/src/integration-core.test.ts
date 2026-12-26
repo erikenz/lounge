@@ -101,6 +101,29 @@ describe("integration core", () => {
     });
   });
 
+  it("ingests the embedded initial player response from a watch page", () => {
+    const fake = createFakeWebContents();
+    const video = createVideoSource();
+    const core = createIntegrationCore({
+      webContentsLike: fake.webContents,
+      videoEvents: video.source,
+    });
+
+    core.ingestInitialPlayer(basicPlayer, "dQw4w9WgXcQ");
+    expect(core.store.get().track).toMatchObject({
+      author: "Example Artist 1",
+      title: "Sample Song 1",
+      videoId: "dQw4w9WgXcQ",
+    });
+
+    const mismatch = createIntegrationCore({
+      webContentsLike: createFakeWebContents().webContents,
+      videoEvents: createVideoSource().source,
+    });
+    mismatch.ingestInitialPlayer(basicPlayer, "kXYiU_JCYtU");
+    expect(mismatch.store.get().track).toBeNull();
+  });
+
   it("switches tracks when the video element duration matches a new fact", () => {
     const fake = createFakeWebContents();
     const video = createVideoSource();

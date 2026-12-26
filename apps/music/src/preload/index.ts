@@ -1,13 +1,13 @@
 import { createPreloadApi, loungeChannels } from "@lounge/ipc";
 import type { UpdateToastCommand } from "@lounge/ipc";
-import { contextBridge, ipcRenderer, webFrame } from "electron";
+import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
 // Registers the design system's `ui-*` custom elements before any component is
 // created: the settings dialog builds its searchable selects from them.
 import "@lounge/ui/elements";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 import type { LoungeMusicApi } from "../shared/api";
 import { MUSIC_ORIGIN } from "../shared/music-origin";
-import { OVERLAY_WINDOW_ARGUMENT } from "../shared/overlay-window";
 import { installPageTransport, requestTransportAction } from "./media-session";
 import { startSettingsDialog } from "./settings-dialog";
 import { startUpdateToast } from "./update-toast";

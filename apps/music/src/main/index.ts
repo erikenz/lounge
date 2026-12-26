@@ -18,6 +18,21 @@ import type {
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
+import { toWebContentsLike } from "@lounge/shell/cdp-adapter";
+import { isPermissionGranted } from "@lounge/shell/permissions";
+import { createPushService } from "@lounge/shell/push-service";
+import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
+import { settingsShortcutAction } from "@lounge/shell/settings-shortcut";
+import {
+  createSmokeRun,
+  SMOKE_DEADLINE_MS,
+  SMOKE_GRACE_MS,
+  SMOKE_REPORT_PREFIX,
+} from "@lounge/shell/smoke";
+import type { SmokeRun } from "@lounge/shell/smoke";
+import { toStateSnapshot } from "@lounge/shell/state-snapshot";
+import { createVideoEventBus } from "@lounge/shell/video-event-bus";
+import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
 import {
   createConfigStore,
   DEFAULT_CHECK_ON_START,
@@ -40,7 +55,6 @@ import { isSignInUrl } from "../shared/sign-in-origin";
 import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
 import type { AboutInfo } from "./about";
 import { createAppWindow } from "./app-window";
-import { toWebContentsLike } from "./cdp-adapter";
 import { buildContextMenuTemplate } from "./context-menu";
 import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
@@ -49,7 +63,6 @@ import { buildAppMenuTemplate } from "./menu";
 import { startMpris } from "./mpris";
 import type { MprisService } from "./mpris";
 import { mayNavigate } from "./navigation-policy";
-import { isPermissionGranted } from "./permissions";
 import {
   createMusicPluginRuntime,
   disposePluginRuntime,
@@ -57,26 +70,13 @@ import {
   firstPartyPluginDefinitions,
   sendPlaybackCommand,
 } from "./plugins";
-import { createPushService } from "./push-service";
-import { resolveRemoteDebuggingPlan } from "./remote-debugging";
 import { toWebRequestLike } from "./request-block";
-import { settingsShortcutAction } from "./settings-shortcut";
-import {
-  createSmokeRun,
-  SMOKE_DEADLINE_MS,
-  SMOKE_GRACE_MS,
-  SMOKE_REPORT_PREFIX,
-} from "./smoke";
-import type { SmokeRun } from "./smoke";
 import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
 import { isMusicWindowTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { startMusicSession } from "./startup-sequence";
-import { toStateSnapshot } from "./state-snapshot";
 import { isTransportTarget, sendTransportCommand } from "./transport";
 import { createUpdateController } from "./updater";
 import type { UpdateController } from "./updater";
-import { createVideoEventBus } from "./video-event-bus";
-import { toCoreVideoEvent } from "./video-event-map";
 
 // NOTE on window positioning: on native Wayland, Electron cannot position,
 // move or resize windows (xdg-shell has no global coordinates), and running

@@ -342,6 +342,7 @@ describe("createConfigStore", () => {
           checkOnStart: DEFAULT_CHECK_ON_START,
         }),
         menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
+        language: z.string().default("en"),
       }),
     });
 

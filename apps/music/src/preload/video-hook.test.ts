@@ -16,10 +16,10 @@ import type {
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
+import type { MediaSessionActionName } from "@lounge/shell/media-session-actions";
 import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MediaSessionActionName } from "./media-session";
 import type { VideoHook, VideoHookOptions } from "./video-hook";
 import { startVideoHook } from "./video-hook";
 
