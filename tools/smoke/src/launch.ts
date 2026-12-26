@@ -95,7 +95,7 @@ export const resolveElectronBinary = (options: PlanLaunchOptions): string => {
       [
         "Could not find the Electron binary. Looked in:",
         ...candidates.map((candidate) => `  - ${candidate}`),
-        "Run `pnpm install` (Electron's postinstall downloads the binary).",
+        "Run `pnpm install` (the root postinstall runs install-electron).",
       ].join("\n")
     );
   }
