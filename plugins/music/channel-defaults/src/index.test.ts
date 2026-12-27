@@ -41,8 +41,9 @@ describe("channel-defaults definition", () => {
   it("publishes the contract id and defaults the panel closed", () => {
     expect(plugin.id).toBe("channel-defaults");
     expect(plugin.config?.schema?.safeParse({}).success).toBe(true);
-    expect(plugin.config?.schema?.safeParse({}).data).toMatchObject({
-      autoOpenPanel: false,
+    expect(plugin.config?.schema?.safeParse({}).data).toStrictEqual({
+      channels: [],
+      defaults: {},
     });
     expect(
       plugin.config?.schema?.safeParse({ defaults: { A: 2 } }).success
@@ -305,24 +306,13 @@ describe("channel-defaults component", () => {
 });
 
 describe("channel-defaults overlay", () => {
-  it("stays closed at startup by default", async () => {
-    const { cleanup, ctx, overlays } = await createTestContext(plugin);
-
-    await plugin.overlay?.(ctx);
-
-    expect(overlays).toHaveLength(0);
-
-    await cleanup();
-  });
-
-  it("lists played channels with their stored defaults when armed", async () => {
+  it("lists played channels with their stored defaults when opened", async () => {
     const { cleanup, ctx, overlays, stateStore } =
       await createTestContext(plugin);
     setChannelDefault(ctx, "Quiet", 0.25);
     stateStore.update({ track: track("one", "Quiet") });
 
-    ctx.set("autoOpenPanel", true);
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
 
@@ -340,8 +330,7 @@ describe("channel-defaults overlay", () => {
       await createTestContext(plugin);
     stateStore.update({ track: track("one", "<b>evil</b>") });
 
-    ctx.set("autoOpenPanel", true);
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
 
@@ -350,8 +339,7 @@ describe("channel-defaults overlay", () => {
     await cleanup();
 
     const second = await createTestContext(plugin);
-    second.ctx.set("autoOpenPanel", true);
-    await plugin.overlay?.(second.ctx);
+    plugin.openPanel?.(second.ctx);
 
     expect(second.overlays[0]?.html()).toContain("No channels played yet.");
 

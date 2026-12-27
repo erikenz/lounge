@@ -34,11 +34,6 @@ const PANEL_HEIGHT = 200;
 const DEFAULT_POSITION = { x: 360, y: 800 } as const;
 /** Rows the panel renders; the list itself keeps {@link MAX_CHANNELS}. */
 const PANEL_ROWS = 12;
-/**
- * Whether the panel opens on enable. Off by default: an always-on-top panel that
- * appears on every launch covers the page the app exists to show.
- */
-const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
 /** Panel command that opens this plugin's own panel. */
 export const OPEN_PANEL_ACTION = "open-panel";
 
@@ -121,13 +116,6 @@ const component = (ctx: PluginContext): PluginDisposer => {
   });
 };
 
-const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
-    openPanel(ctx);
-  }
-  return Promise.resolve();
-};
-
 /**
  * Opens the panel window — the one place this plugin creates one. A request
  * while it is already open is not an error (see `openOrFocus`).
@@ -168,7 +156,6 @@ const plugin: PluginDefinition = {
   component,
   config: {
     schema: z.object({
-      [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       channels: z.array(z.string().min(1)).max(MAX_CHANNELS).default([]),
       defaults: z.record(z.string(), z.number().min(0).max(1)).default({}),
     }),
@@ -179,15 +166,8 @@ const plugin: PluginDefinition = {
   id: "channel-defaults",
   name: "Channel defaults",
   openPanel,
-  overlay,
   settings: {
-    fields: [
-      {
-        key: AUTO_OPEN_PANEL_PATH,
-        label: "Open control panel automatically",
-        type: "boolean",
-      },
-    ],
+    fields: [],
   },
 };
 

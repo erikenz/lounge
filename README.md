@@ -32,7 +32,7 @@ Highlights:
   when a newer release exists; **Download & install** downloads it, verifies the
   signed manifest, installs it and restarts. Settings shows the installed
   version, a manual check button and a Releases link.
-- **Plugin runtime** with twelve first-party plugins, listed below.
+- **Plugin runtime** with fourteen first-party plugins, listed below.
 
 ## Lounge Watch
 
@@ -177,26 +177,29 @@ sha256sum -c SHA256SUMS
 ## Plugins
 
 Plugins are disabled on first launch. Open Settings with `Ctrl+,` (`Cmd+,` on
-macOS) to enable and configure them. Plugins that inject into the web page ask
-for confirmation before they are enabled, and plugins with their own panel can
-also be opened from the page's right-click menu.
+macOS) to enable and configure them. Plugins that inject into the web page show
+an injection warning and ask for confirmation before they are enabled. Player
+plugins act on the page by default; a plugin's panel is an optional pop-out or
+fallback that can be opened from Settings or the page's right-click menu.
 
 ### Lounge Music plugins
 
-| Plugin               | What it does                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| `precise-volume`     | Fine-grained volume slider with a numeric readout, remembering the last level.                        |
-| `skip-clipboard`     | Copies `title — author` of the current track and keeps a small local skip list.                       |
-| `channel-defaults`   | Remembers a volume per channel and applies it when that channel comes up.                             |
-| `volume-step`        | Nudges the volume by a fixed step and shows the current level.                                        |
-| `shortcuts`          | Global media keys for play/pause, next and previous (shared with Lounge Watch).                       |
-| `adblocker`          | Blocks a short, conservative list of ad and tracker request patterns — never media playback.          |
-| `picture-in-picture` | A panel button that puts the playing video into picture-in-picture.                                   |
-| `playback-speed`     | Five speed presets plus a default rate applied on every track start.                                  |
-| `synced-lyrics`      | Lyrics that follow playback with the current line highlighted, in an in-page layer or its own window. |
-| `vim-mode`           | Vim-style keyboard navigation — scroll, jump, hint-focus links and inputs — in the page.              |
-| `notifications`      | One desktop notification whenever a new track starts.                                                 |
-| `sleep-timer`        | A countdown that pauses playback when it reaches zero.                                                |
+| Plugin               | What it does                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `precise-volume`     | Snaps YouTube Music's volume control to a fine step with a numeric readout (and a fallback panel/control), remembering the last level.                                                                                       |
+| `channel-defaults`   | Remembers a volume per channel and applies it when that channel comes up.                                                                                                                                                    |
+| `shortcuts`          | Global media keys for play/pause, next and previous (shared with Lounge Watch).                                                                                                                                              |
+| `adblocker`          | Blocks a short, conservative list of ad and tracker request patterns — never media playback.                                                                                                                                 |
+| `picture-in-picture` | An in-page player button (or fallback panel) that puts the playing video into picture-in-picture.                                                                                                                            |
+| `playback-speed`     | Five speed presets plus a default rate applied on every track start.                                                                                                                                                         |
+| `synced-lyrics`      | Lyrics that follow playback with the current line highlighted, in an in-page layer or its own window; translation through Google Translate, DeepL or LibreTranslate, including per-line translation of mixed-language songs. |
+| `vim-mode`           | Vim-style keyboard navigation — scroll, jump, hint-focus links and inputs — in the page.                                                                                                                                     |
+| `notifications`      | One desktop notification whenever a new track starts.                                                                                                                                                                        |
+| `sleep-timer`        | An in-page timer control (or fallback panel) that pauses playback when it reaches zero.                                                                                                                                      |
+| `duplicate-finder`   | Adds "Find duplicates" to the playlist header's action menu to find exact and variant duplicate songs and pick which to remove.                                                                                                |
+| `stats-for-nerds`    | An in-page stats overlay with YouTube views/plays, genre and subgenres from iTunes/MusicBrainz/Wikipedia/optional Discogs, optional Last.fm global stats, and live technical stats.                                          |
+| `video-toggle`       | Prefers the song/cover view by default, keeps YouTube Music's Song/Video switcher available, and forces song mode for audio-only tracks.                                                                                     |
+| `disliked-filter`    | Keeps a local blocklist of disliked tracks, auto-skips them and hides matching rows; managed from an optional panel.                                                                                                         |
 
 ### Lounge Watch plugins
 
@@ -227,7 +230,31 @@ forward it. When enabled:
 
 - `synced-lyrics` sends the current track's artist, title and duration to
   `lrclib.net` to look up lyrics; if translation is enabled, it sends lyric text
-  to `translate.googleapis.com`.
+  to the selected translation provider: Google Translate
+  (`translate.googleapis.com`), DeepL (`api.deepl.com` or
+  `api-free.deepl.com`), or the LibreTranslate instance URL you configure.
+  API keys for DeepL or LibreTranslate are stored in the plugin config file.
+  With mixed-language translation enabled, each line is gated separately:
+  Google sends each line as its own repeated `q` field to `translate_a/t` and
+  reports a detected source language per line, while DeepL and LibreTranslate
+  return per-line source languages in their batch responses. A single line that
+  mixes two languages still gets one detected language and one whole-line
+  translation.
+- `stats-for-nerds` reads track view counts from YouTube's player endpoint and
+  looks up the track's genre from Apple's keyless iTunes Search API
+  (`itunes.apple.com`). It queries the keyless MusicBrainz API
+  (`musicbrainz.org`, paced around one request per second, with a User-Agent)
+  for recording genres and tags as subgenres, and the English Wikipedia API
+  (`en.wikipedia.org`) as a keyless fallback for infobox genres. When a Discogs
+  token is configured in the plugin settings, it also queries `api.discogs.com`
+  for release styles as subgenres; without a token no Discogs request is made.
+  When a Last.fm API key is configured, it sends the current artist and title
+  to `ws.audioscrobbler.com` for Last.fm listener counts, scrobble counts and
+  tags; those rows are hidden when no key is configured. (Last.fm requires a Pro
+  subscription for new API keys and non-scrobbling methods.) Tokens and API
+  keys are stored in the plugin config file.
+- `duplicate-finder` reads playlist entries and applies removals through
+  YouTube Music's InnerTube API using your signed-in session cookies.
 - `adblocker` filters matching requests locally.
 
 Packaged Lounge Music builds installed outside a system package manager query

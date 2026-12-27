@@ -13,31 +13,25 @@ import {
 } from "./timer";
 
 describe("sleep-timer definition", () => {
-  it("publishes the contract id and one boolean plus one number field", () => {
+  it("publishes the contract id and one number field", () => {
     expect(plugin.id).toBe("sleep-timer");
     expect(plugin.name).toBe("Sleep timer");
-    expect(describeSettings(plugin)).toStrictEqual({
-      fields: [
-        {
-          key: "autoOpenPanel",
-          label: "Open panel automatically on start",
-          type: "boolean",
-        },
-        {
-          key: DEFAULT_MINUTES_PATH,
-          label: "Default timer length (minutes)",
-          max: MAX_MINUTES,
-          min: MIN_MINUTES,
-          step: 1,
-          type: "number",
-        },
-      ],
-    });
+    expect(describeSettings(plugin)?.fields).toStrictEqual([
+      {
+        key: DEFAULT_MINUTES_PATH,
+        label: "Default timer length (minutes)",
+        max: MAX_MINUTES,
+        min: MIN_MINUTES,
+        step: 1,
+        type: "number",
+      },
+    ]);
+    expect(plugin.overlay).toBeUndefined();
   });
 
-  it("defaults the timer length to half an hour and the panel to closed", () => {
+  it("defaults the timer length to half an hour", () => {
     expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
-      data: { autoOpenPanel: false, defaultMinutes: DEFAULT_MINUTES },
+      data: { defaultMinutes: DEFAULT_MINUTES },
       success: true,
     });
   });

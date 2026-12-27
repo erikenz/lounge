@@ -86,7 +86,7 @@ export type LyricsFetch = (
   init: {
     readonly headers: Readonly<Record<string, string>>;
     /** GET is the default; InnerTube's endpoints take POST bodies. */
-    readonly method?: "POST";
+    readonly method?: "GET" | "POST";
     /** The request body, for POST calls. */
     readonly body?: string;
     readonly signal: AbortSignal;

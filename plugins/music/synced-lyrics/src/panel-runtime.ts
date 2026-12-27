@@ -24,6 +24,13 @@
  * untranslated view changed.
  */
 import type { SyncedLyricsConfig } from "./config";
+import type { TranslationProvider } from "./paths";
+import type {
+  LineSelectionInput,
+  ParsedTranslation,
+  TranslationHttpRequest,
+  TranslationRequestSettings,
+} from "./translate";
 /** One lyric line as the wire snapshot carries it. */
 export interface PanelLine {
   readonly text: string;
@@ -65,8 +72,10 @@ export interface PanelBridge {
  * while still ending up as plain code inside the overlay document.
  */
 export interface PanelHooks {
-  readonly collectDetectedLanguage: (payload: unknown) => string | null;
-  readonly collectTranslatedText: (payload: unknown) => string | null;
+  readonly buildTranslationRequests: (
+    settings: TranslationRequestSettings,
+    lines: readonly string[]
+  ) => readonly TranslationHttpRequest[];
   readonly computeActiveLineIndex: (
     startTimesMs: readonly number[],
     currentTimeMs: number
@@ -83,12 +92,17 @@ export interface PanelHooks {
     knownLanguages: readonly string[],
     targetLang: string
   ) => boolean;
-  readonly splitTranslatedLines: (
-    translated: string,
-    expectedLines: number
-  ) => readonly string[] | null;
-  readonly translateUrl: (targetLang: string, text: string) => string;
+  readonly parseTranslation: (
+    provider: TranslationProvider,
+    payloads: readonly unknown[],
+    lineCount: number
+  ) => ParsedTranslation;
+  /** Shared per-line gating, serialised from `./translate`. */
+  readonly selectTranslationLines: (
+    input: LineSelectionInput
+  ) => readonly (string | null)[];
   readonly translationCacheKey: (
+    provider: string,
     targetLang: string,
     lines: readonly string[]
   ) => string;
@@ -97,6 +111,7 @@ export interface PanelHooks {
 /** One remembered translate answer: what the source was, and the split lines. */
 interface TranslationAnswer {
   readonly detected: string | null;
+  readonly lineLanguages: readonly (string | null)[] | null;
   readonly lines: readonly string[];
 }
 
@@ -134,7 +149,7 @@ export const installPanel = (
 
   let sourceLines: string[] = [];
   let startTimesMs: number[] = [];
-  let translatedLines: string[] = [];
+  let translatedLines: (string | null)[] = [];
   let rows: HTMLElement[] = [];
   /** Identity of the lyric set on screen; a change means a rebuild. */
   let fingerprint = "";
@@ -145,8 +160,6 @@ export const installPanel = (
   const NO_LYRICS = "No lyrics";
   const WAITING = "Waiting for the player…";
   const EMPTY = "";
-  /** The single host the optional translation request is allowed to reach. */
-  const TRANSLATE_ORIGIN = "https://translate.googleapis.com";
 
   const setStatus = (text: string): void => {
     statusElement.textContent = text;
@@ -217,15 +230,17 @@ export const installPanel = (
     if (forFingerprint !== fingerprint) {
       return;
     }
-    if (isKnownLanguage(answer.detected)) {
-      // The lyrics are already in a language the listener speaks, so the
-      // original rows stay exactly as they are and only the status explains it.
-      translatedLines = [];
-      repaintRows();
-      setStatus(`Already in ${answer.detected}`);
-      return;
-    }
-    translatedLines = [...answer.lines];
+    translatedLines = [
+      ...hooks.selectTranslationLines({
+        detected: answer.detected,
+        knownLanguages: config.knownLanguages,
+        lineLanguages: answer.lineLanguages,
+        lines: answer.lines,
+        mixedLanguage: config.translateMixedLanguage,
+        sourceLines,
+        targetLang: config.targetLang,
+      }),
+    ];
     repaintRows();
     setStatus(EMPTY);
   };
@@ -241,6 +256,7 @@ export const installPanel = (
     }
     const entry = value as {
       readonly detected?: unknown;
+      readonly lineLanguages?: unknown;
       readonly lines?: unknown;
     };
     const { lines } = entry;
@@ -251,8 +267,28 @@ export const installPanel = (
     ) {
       return null;
     }
+    let lineLanguages: (string | null)[] | null = null;
+    const rawLineLanguages = entry.lineLanguages;
+    if (
+      Array.isArray(rawLineLanguages) &&
+      rawLineLanguages.length === expectedLines
+    ) {
+      const parsed: (string | null)[] = [];
+      let valid = true;
+      for (const language of rawLineLanguages) {
+        const lineLanguage: unknown = language;
+        if (lineLanguage === null || typeof lineLanguage === "string") {
+          parsed.push(lineLanguage);
+        } else {
+          valid = false;
+          break;
+        }
+      }
+      lineLanguages = valid ? parsed : null;
+    }
     return {
       detected: typeof entry.detected === "string" ? entry.detected : null,
+      lineLanguages,
       lines,
     };
   };
@@ -267,6 +303,7 @@ export const installPanel = (
    */
   const requestTranslation = async (forFingerprint: string): Promise<void> => {
     const cacheKey = `synced-lyrics:${hooks.translationCacheKey(
+      config.translationProvider,
       config.targetLang,
       sourceLines
     )}`;
@@ -286,31 +323,53 @@ export const installPanel = (
 
     setStatus("Translating…");
     try {
-      const request = new URL(
-        hooks.translateUrl(config.targetLang, sourceLines.join("\n"))
+      const requests = hooks.buildTranslationRequests(
+        {
+          deeplApiKey: config.deeplApiKey,
+          libreTranslateApiKey: config.libreTranslateApiKey,
+          libreTranslateUrl: config.libreTranslateUrl,
+          provider: config.translationProvider,
+          targetLang: config.targetLang,
+        },
+        sourceLines
       );
-      // The panel talks to exactly one host, and the URL is built here from the
-      // plugin's own config — never from the page or from a payload.
-      if (request.origin !== TRANSLATE_ORIGIN) {
-        setStatus("Translation unavailable (unexpected endpoint)");
+      if (requests.length === 0) {
+        setStatus("Translation unavailable (check translation settings)");
         return;
       }
-      const response = await fetch(request);
-      if (!response.ok) {
-        setStatus(`Translation unavailable (HTTP ${response.status})`);
-        return;
+      const responses = await Promise.all(
+        requests.map((request) => {
+          const endpoint = new URL(request.url);
+          if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:") {
+            throw new Error("unsupported translation endpoint");
+          }
+          return fetch(endpoint, {
+            body: request.body,
+            headers: request.headers,
+            method: request.method,
+          });
+        })
+      );
+      for (const response of responses) {
+        if (!response.ok) {
+          setStatus(`Translation unavailable (HTTP ${response.status})`);
+          return;
+        }
       }
-      const payload: unknown = await response.json();
-      const detected = hooks.collectDetectedLanguage(payload);
-      const text = hooks.collectTranslatedText(payload);
-      const lines =
-        text === null
-          ? null
-          : hooks.splitTranslatedLines(text, sourceLines.length);
+      const payloads: unknown[] = await Promise.all(
+        responses.map((response) => response.json())
+      );
+      const parsed = hooks.parseTranslation(
+        config.translationProvider,
+        payloads,
+        sourceLines.length
+      );
+      const { detected, lineLanguages, lines } = parsed;
       if (lines === null) {
-        // Nothing worth caching, but a known source still explains itself.
         if (detected !== null && isKnownLanguage(detected)) {
-          applyTranslation({ detected, lines: [] }, forFingerprint);
+          translatedLines = [];
+          repaintRows();
+          setStatus(EMPTY);
           return;
         }
         setStatus("Translation did not line up; showing the original text");
@@ -318,8 +377,8 @@ export const installPanel = (
       }
       // The answer is remembered either way: a later open may have a different
       // known-language setting, and the translation is what makes it reusable.
-      writeCache(cacheKey, JSON.stringify({ detected, lines }));
-      applyTranslation({ detected, lines }, forFingerprint);
+      writeCache(cacheKey, JSON.stringify({ detected, lineLanguages, lines }));
+      applyTranslation({ detected, lineLanguages, lines }, forFingerprint);
     } catch {
       setStatus("Translation failed; showing the original text");
     }

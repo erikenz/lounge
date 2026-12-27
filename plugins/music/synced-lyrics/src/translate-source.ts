@@ -4,29 +4,30 @@
  * The overlay panel used to fetch the translation itself — it is a `data:`
  * document with its own origin and no CSP, so that was free. The in-page layer
  * is not: it runs inside YouTube's page, whose `Content-Security-Policy` governs
- * every request that page makes, and `translate.googleapis.com` is not on it.
+ * every request that page makes, and the translation hosts are not on it.
  * Shipping the translation from here removes the question entirely: the injected
- * script performs no request at all, and the one host this plugin ever talks to
- * for translation is reached from the main process, where the plugin's own code
- * owns the decision (see the README's privacy note).
+ * script performs no request at all, and the translation hosts are reached from
+ * the main process, where the plugin's own code owns the decision (see the
+ * README's privacy note).
  *
- * The pure pieces (`./translate`) are unchanged and shared: URL building, the
- * `dt=t` envelope readers, the split back into one line per source line, and the
- * cache key. What is new here is the flow around them — one batched request per
- * lyric set, a bounded in-memory answer cache, and the four outcomes the UI
- * explains: translated, already in a language the listener speaks, did not line
- * up, or unavailable.
+ * The pure pieces (`./translate`) are shared between this path and the overlay
+ * panel: request building per provider, payload parsing, and the cache key. What
+ * is new here is the flow around them — one request (or one per 50-line DeepL
+ * chunk) per lyric set, a bounded in-memory answer cache, per-line gating for
+ * mixed-language songs, and the status lines the UI explains when a set could
+ * not be translated.
  */
+import type { TranslationProvider } from "./paths";
 import type { LyricsFetch } from "./provider";
-import { isKnownLanguage, isTranslatable } from "./row-view";
+import { isKnownLanguage } from "./row-view";
 import type { LyricRow } from "./row-view";
 import {
-  collectDetectedLanguage,
-  collectTranslatedText,
-  splitTranslatedLines,
-  translateUrl,
+  buildTranslationRequests,
+  parseTranslation,
+  selectTranslationLines,
   translationCacheKey,
 } from "./translate";
+import type { TranslationRequestSettings } from "./translate";
 
 /** How long one translation may take before the original text stands. */
 export const TRANSLATE_TIMEOUT_MS = 5000;
@@ -39,11 +40,17 @@ export interface TranslationConfig {
   readonly knownLanguages: readonly string[];
   readonly targetLang: string;
   readonly translate: boolean;
+  readonly translateMixedLanguage: boolean;
+  readonly translationProvider: TranslationProvider;
+  readonly deeplApiKey: string;
+  readonly libreTranslateUrl: string;
+  readonly libreTranslateApiKey: string;
 }
 
 /** One remembered translate answer: what the source was, and the split lines. */
 export interface TranslationAnswer {
   readonly detected: string | null;
+  readonly lineLanguages: readonly (string | null)[] | null;
   readonly lines: readonly string[];
 }
 
@@ -66,6 +73,17 @@ const untranslated = (
   status: string
 ): TranslatedRows => ({ rows, status });
 
+/** The request settings the config carries, in the shape `./translate` reads. */
+const requestSettings = (
+  config: TranslationConfig
+): TranslationRequestSettings => ({
+  deeplApiKey: config.deeplApiKey,
+  libreTranslateApiKey: config.libreTranslateApiKey,
+  libreTranslateUrl: config.libreTranslateUrl,
+  provider: config.translationProvider,
+  targetLang: config.targetLang,
+});
+
 /**
  * Rows with their translations, and the line that explains the outcome.
  *
@@ -86,27 +104,27 @@ export const translateRows = async (
   }
 
   const { cache } = options;
+  const texts = rows.map((row) => row.text);
   const key = translationCacheKey(
+    config.translationProvider,
     config.targetLang,
-    rows.map((row) => row.text)
+    texts
   );
 
   const render = (answer: TranslationAnswer): TranslatedRows => {
-    if (
-      isKnownLanguage(answer.detected, config.knownLanguages, config.targetLang)
-    ) {
-      // The lyrics are already in a language the listener speaks, so the
-      // original rows stay as they are and only the status explains it.
-      return untranslated(rows, `Already in ${answer.detected}`);
-    }
+    const translations = selectTranslationLines({
+      detected: answer.detected,
+      knownLanguages: config.knownLanguages,
+      lineLanguages: answer.lineLanguages,
+      lines: answer.lines,
+      mixedLanguage: config.translateMixedLanguage,
+      sourceLines: texts,
+      targetLang: config.targetLang,
+    });
     return {
       rows: rows.map((row, index) => ({
         ...row,
-        // An interlude marker ("♪") is not language: whatever the service
-        // echoed back for it, the row keeps showing the marker alone.
-        translation: isTranslatable(row.text)
-          ? (answer.lines[index] ?? null)
-          : null,
+        translation: translations[index] ?? null,
       })),
       status: "",
     };
@@ -123,45 +141,53 @@ export const translateRows = async (
   }, options.timeoutMs ?? TRANSLATE_TIMEOUT_MS);
 
   try {
-    const request = new URL(
-      translateUrl(config.targetLang, rows.map((row) => row.text).join("\n"))
+    const requests = buildTranslationRequests(requestSettings(config), texts);
+    if (requests.length === 0) {
+      return untranslated(
+        rows,
+        "Translation unavailable (check translation settings)"
+      );
+    }
+    const responses = await Promise.all(
+      requests.map((request) =>
+        fetchLyrics(request.url, {
+          body: request.body,
+          headers: request.headers,
+          method: request.method,
+          signal: controller.signal,
+        })
+      )
     );
-    // One host, built from the plugin's own config — never from a payload.
-    if (request.origin !== "https://translate.googleapis.com") {
-      return untranslated(
-        rows,
-        "Translation unavailable (unexpected endpoint)"
-      );
+    for (const response of responses) {
+      if (!response.ok) {
+        return untranslated(
+          rows,
+          `Translation unavailable (HTTP ${response.status})`
+        );
+      }
     }
-    const response = await fetchLyrics(request.toString(), {
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      return untranslated(
-        rows,
-        `Translation unavailable (HTTP ${response.status})`
-      );
-    }
-    const payload: unknown = await response.json();
-    const detected = collectDetectedLanguage(payload);
-    const text = collectTranslatedText(payload);
-    const lines =
-      text === null ? null : splitTranslatedLines(text, rows.length);
+    const payloads: unknown[] = await Promise.all(
+      responses.map((response) => response.json())
+    );
+    const parsed = parseTranslation(
+      config.translationProvider,
+      payloads,
+      rows.length
+    );
+    const { detected, lineLanguages, lines } = parsed;
     if (lines === null) {
-      // Nothing worth caching, but a known source still explains itself.
       if (
         detected !== null &&
         isKnownLanguage(detected, config.knownLanguages, config.targetLang)
       ) {
-        return untranslated(rows, `Already in ${detected}`);
+        return untranslated(rows, "");
       }
       return untranslated(
         rows,
         "Translation did not line up; showing the original text"
       );
     }
-    const answer: TranslationAnswer = { detected, lines };
+    const answer: TranslationAnswer = { detected, lineLanguages, lines };
     // Remembered either way: a later set may have a different known-language
     // setting, and the translation is what makes the answer reusable.
     if (cache !== undefined) {

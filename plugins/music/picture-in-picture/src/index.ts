@@ -12,24 +12,38 @@ import type {
   PanelCommandHandler,
   PluginContext,
   PluginDefinition,
+  PluginDisposer,
 } from "@lounge/plugin-kit";
 import { openOrFocus } from "@lounge/plugin-kit";
 import { z } from "zod";
 
 import { handlePanelCommand as applyPanelCommand } from "./commands";
 import { renderPipPanelHtml } from "./panel";
+import {
+  renderPictureInPictureScript,
+  renderPictureInPictureTeardownScript,
+} from "./script";
 
 const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 110;
 /** Short panel: sits beside ad-blocker, clear of the right-hand lyrics. */
 const DEFAULT_POSITION = { x: 960, y: 640 } as const;
-/**
- * Whether the panel opens on enable. Off by default: an always-on-top panel that
- * appears on every launch covers the page the app exists to show.
- */
-const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
 /** Panel command that opens this plugin's own panel. */
 export const OPEN_PANEL_ACTION = "open-panel";
+
+const component = (ctx: PluginContext): PluginDisposer | undefined => {
+  const { inject } = ctx;
+  if (inject === undefined) {
+    console.warn(
+      "[picture-in-picture] host has no page-injection seam; using the panel fallback"
+    );
+    return undefined;
+  }
+  void inject.page(renderPictureInPictureScript());
+  return () => {
+    void inject.page(renderPictureInPictureTeardownScript());
+  };
+};
 
 /**
  * Opens the panel window — the one place this plugin creates one. A request
@@ -46,14 +60,6 @@ const openPanel = (ctx: PluginContext): void => {
   });
 };
 
-/** Startup: only a user who asked for the panel gets it. */
-const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
-    openPanel(ctx);
-  }
-  return Promise.resolve();
-};
-
 /**
  * The panel's commands, plus the one action that needs the window itself.
  * `open-panel` is handled here because opening the window is this module's
@@ -68,23 +74,18 @@ const handlePanelCommand: PanelCommandHandler = (ctx, action, value) => {
 };
 
 const plugin: PluginDefinition = {
+  capabilities: { dom: true },
+  component,
   config: {
-    schema: z.object({ [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false) }),
+    schema: z.object({}),
   },
   description: "Puts the playing video into a picture-in-picture window.",
   handlePanelCommand,
   id: "picture-in-picture",
   name: "Picture in picture",
   openPanel,
-  overlay,
   settings: {
-    fields: [
-      {
-        key: AUTO_OPEN_PANEL_PATH,
-        label: "Open control panel automatically",
-        type: "boolean",
-      },
-    ],
+    fields: [],
   },
 };
 

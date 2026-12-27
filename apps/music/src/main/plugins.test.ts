@@ -227,9 +227,10 @@ describe("enablePersistedPlugins", () => {
 });
 
 /** A window stand-in: a URL, an id, and its own `webContents` event emitter. */
-const fakeWindow = (id: number, url: string) => {
+const fakeWindow = (id: number, initialUrl: string) => {
   const listeners = new Map<string, (() => void)[]>();
   const scripts: string[] = [];
+  let url = initialUrl;
 
   const add = (type: string, listener: () => void, once: boolean): void => {
     const wrapped = once
@@ -275,6 +276,9 @@ const fakeWindow = (id: number, url: string) => {
     },
     hasListener: (type: string) => (listeners.get(type) ?? []).length > 0,
     scripts,
+    setUrl: (nextUrl: string) => {
+      url = nextUrl;
+    },
     window,
   };
 };
@@ -297,6 +301,40 @@ describe("createPageInjectHost", () => {
     expect(music.scripts).toStrictEqual(["engine"]);
     expect(overlay.scripts).toStrictEqual([]);
     expect(overlay.hasListener("did-finish-load")).toBe(false);
+  });
+
+  it("delivers a script queued before the music page finishes loading", async () => {
+    const pending = fakeWindow(14, "");
+    const overlay = fakeWindow(15, "data:text/html,panel");
+    const seam = withWindows([pending, overlay]).forPlugin("duplicate-finder");
+
+    await seam.page("engine");
+
+    expect(pending.scripts).toStrictEqual([]);
+    expect(pending.hasListener("did-finish-load")).toBe(true);
+    expect(overlay.hasListener("did-finish-load")).toBe(false);
+
+    pending.setUrl(MUSIC_URL);
+    pending.emit("did-finish-load");
+
+    expect(pending.scripts).toStrictEqual(["engine"]);
+
+    pending.emit("did-finish-load");
+
+    expect(pending.scripts).toStrictEqual(["engine", "engine"]);
+  });
+
+  it("does not deliver a pending script after it was cleared", async () => {
+    const pending = fakeWindow(16, "about:blank");
+    const host = withWindows([pending]);
+    const seam = host.forPlugin("duplicate-finder");
+
+    await seam.page("engine");
+    host.clear("duplicate-finder");
+    pending.setUrl(MUSIC_URL);
+    pending.emit("did-finish-load");
+
+    expect(pending.scripts).toStrictEqual([]);
   });
 
   it("runs the last script again when the window loads a new document", async () => {

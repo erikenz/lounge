@@ -18,7 +18,6 @@ import type {
   PluginDefinition,
   PluginDisposer,
 } from "@lounge/plugin-kit";
-import { openOrFocus } from "@lounge/plugin-kit";
 import { z } from "zod";
 
 import {
@@ -29,17 +28,6 @@ import {
   readBindings,
   toBindings,
 } from "./bindings";
-import { renderShortcutsPanelHtml } from "./panel";
-
-const PANEL_WIDTH = 280;
-const PANEL_HEIGHT = 150;
-/** Reference card for the bindings: centre-left, below ad-blocker. */
-const DEFAULT_POSITION = { x: 660, y: 790 } as const;
-/**
- * Whether the panel opens on enable. Off by default: an always-on-top panel that
- * appears on every launch covers the page the app exists to show.
- */
-const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
 
 const component = (ctx: PluginContext): PluginDisposer | undefined => {
   const { keys, transport } = ctx;
@@ -71,31 +59,6 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
   };
 };
 
-/**
- * Opens the panel window — the one place this plugin creates one. A request
- * while it is already open is not an error (see `openOrFocus`).
- */
-const openPanel = (ctx: PluginContext): void => {
-  openOrFocus(ctx, "panel", {
-    defaultPosition: DEFAULT_POSITION,
-    height: PANEL_HEIGHT,
-    html: renderShortcutsPanelHtml({
-      bindings: readBindings(ctx),
-      keysAvailable: ctx.keys !== undefined,
-      transportAvailable: ctx.transport !== undefined,
-    }),
-    width: PANEL_WIDTH,
-  });
-};
-
-/** Startup: only a user who asked for the panel gets it. */
-const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
-    openPanel(ctx);
-  }
-  return Promise.resolve();
-};
-
 const settings = (): PluginDefinition["settings"] => ({
   fields: [
     {
@@ -109,11 +72,6 @@ const settings = (): PluginDefinition["settings"] => ({
       label: t("plugins.shortcuts.previous"),
       type: "string",
     },
-    {
-      key: AUTO_OPEN_PANEL_PATH,
-      label: t("plugins.shortcuts.autoOpenPanel"),
-      type: "boolean",
-    },
   ],
 });
 
@@ -121,7 +79,6 @@ const plugin: PluginDefinition = {
   component,
   config: {
     schema: z.object({
-      [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       next: z.string().min(1).default(DEFAULT_NEXT),
       playPause: z.string().min(1).default(DEFAULT_PLAY_PAUSE),
       previous: z.string().min(1).default(DEFAULT_PREVIOUS),
@@ -134,8 +91,6 @@ const plugin: PluginDefinition = {
   get name() {
     return t("plugins.shortcuts.name");
   },
-  openPanel,
-  overlay,
   get settings() {
     return settings();
   },

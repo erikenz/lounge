@@ -56,7 +56,7 @@ class FakeElement {
    */
   activeElement: FakeElement | null = null;
   isShadowRoot = false;
-  readonly dataset: { focusId?: string } = {};
+  readonly dataset: { focusId?: string; tip?: string } = {};
   readonly attributes = new Map<string, string>();
   readonly children: FakeElement[] = [];
   parent: FakeElement | undefined;
@@ -541,9 +541,21 @@ describe("settings dialog", () => {
       expect(
         findByText(harness.document, "p", "Failed to start: setup threw")
       ).toBeDefined();
+
+      // The injection warning is a tooltip beside the plugin title, not a body
+      // paragraph.
+      const warning = dialogElements(harness.document).find(
+        (element) => element.className === "inject-warning"
+      );
+
+      expect(warning).toBeDefined();
+      expect(warning?.dataset.tip).toBe("Injects into the page");
+      expect(warning?.attributes.get("aria-label")).toContain(
+        "Injects into the page"
+      );
       expect(
         findByText(harness.document, "p", "Injects into the page")
-      ).toBeDefined();
+      ).toBeUndefined();
 
       // Effective value: no stored minutes, so the schema default shows.
       const minutes = fieldControl(harness.document, "sleep-timer::minutes");
@@ -717,10 +729,63 @@ describe("settings dialog", () => {
 
       button(harness.document, "Reset to defaults").dispatch("click");
 
+      // Reset asks first: the click opens the confirmation dialog and sends
+      // nothing by itself.
+      expect(harness.handlers.settings).not.toContainEqual({
+        action: "reset-config",
+        pluginId: "precise-volume",
+      });
+
+      button(harness.document, "Reset settings").dispatch("click");
+
       expect(harness.handlers.settings).toContainEqual({
         action: "reset-config",
         pluginId: "precise-volume",
       });
+    });
+
+    it("confirms, cancels and Escapes the reset dialog without sending early", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({ enabled: true, id: "sleep-timer", name: "Sleep timer" }),
+        ],
+      });
+
+      const backdrop = (): FakeElement | undefined =>
+        dialogElements(harness.document).find(
+          (element) => element.className === "confirm-backdrop"
+        );
+
+      expect(backdrop()?.hidden).toBe(true);
+
+      const reset = button(harness.document, "Reset to defaults");
+
+      expect(reset.className).toContain("danger");
+
+      reset.dispatch("click");
+
+      expect(backdrop()?.hidden).toBe(false);
+      expect(
+        dialogElements(harness.document).find(
+          (element) => element.className === "confirm-message"
+        )?.textContent
+      ).toContain("Sleep timer");
+      expect(harness.handlers.settings).toStrictEqual([]);
+
+      button(harness.document, "Cancel").dispatch("click");
+
+      expect(backdrop()?.hidden).toBe(true);
+      expect(harness.handlers.settings).toStrictEqual([]);
+
+      // Esc closes the confirm dialog only; the settings dialog stays open.
+      button(harness.document, "Reset to defaults").dispatch("click");
+      harness.document.dispatchKey("Escape");
+
+      expect(backdrop()?.hidden).toBe(true);
+      expect(hostOf(harness.document)).toBeDefined();
+      expect(harness.handlers.settings).toStrictEqual([]);
     });
 
     it("renders a multi-select as a searchable combobox that sends the picked set", () => {

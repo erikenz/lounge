@@ -19,19 +19,14 @@ describe("shortcuts definition", () => {
         { key: "playPause", label: "Play/Pause key", type: "string" },
         { key: "next", label: "Next track key", type: "string" },
         { key: "previous", label: "Previous track key", type: "string" },
-        {
-          key: "autoOpenPanel",
-          label: "Open control panel automatically",
-          type: "boolean",
-        },
       ],
     });
+    expect(plugin.openPanel).toBeUndefined();
   });
 
-  it("defaults every binding to the platform media key and the panel closed", () => {
+  it("defaults every binding to the platform media key", () => {
     expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
       data: {
-        autoOpenPanel: false,
         next: DEFAULT_NEXT,
         playPause: DEFAULT_PLAY_PAUSE,
         previous: DEFAULT_PREVIOUS,

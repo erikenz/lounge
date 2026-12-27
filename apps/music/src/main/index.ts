@@ -1284,6 +1284,12 @@ const bootstrap = async (): Promise<void> => {
         const runtime = createMusicPluginRuntime({
           bridge,
           configStore: store,
+          readCookies: async (url) =>
+            await mainWindow.webContents.session.cookies
+              .get({ url })
+              .then((cookies) =>
+                cookies.map(({ name, value }) => ({ name, value }))
+              ),
           startFailures,
           stateStore: core.store,
           storedVolume,

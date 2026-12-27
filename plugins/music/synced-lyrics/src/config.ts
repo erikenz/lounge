@@ -30,16 +30,22 @@
 import { z } from "zod";
 
 import {
+  DEEPL_API_KEY_PATH,
   DEFAULT_DISPLAY,
   DEFAULT_FALLBACK,
   DEFAULT_FONT_SIZE,
   DEFAULT_PROVIDER,
   DEFAULT_TARGET_LANG,
+  DEFAULT_MIXED_LANGUAGE,
+  DEFAULT_TRANSLATION_PROVIDER,
   DISPLAY_MODES,
   DISPLAY_PATH,
   FALLBACK_PATH,
   FONT_SIZE_PATH,
   KNOWN_LANGUAGES_PATH,
+  LIBRETRANSLATE_API_KEY_PATH,
+  MIXED_LANGUAGE_PATH,
+  LIBRETRANSLATE_URL_PATH,
   MAX_FONT_SIZE,
   MAX_KNOWN_LANGUAGES,
   MIN_FONT_SIZE,
@@ -47,7 +53,10 @@ import {
   PROVIDERS,
   TARGET_LANG_PATH,
   TRANSLATE_PATH,
+  TRANSLATION_PROVIDER_PATH,
+  TRANSLATION_PROVIDERS,
 } from "./paths";
+import type { TranslationProvider } from "./paths";
 import { isLanguageCode } from "./translate";
 
 /** What the plugin reads out of its own config, with defaults applied. */
@@ -64,7 +73,17 @@ export interface SyncedLyricsConfig {
   /** Whether a provider without synced lyrics hands the track to another. */
   readonly fallback: boolean;
   readonly translate: boolean;
+  /** Whether mixed-language songs gate each line separately. */
+  readonly translateMixedLanguage: boolean;
   readonly targetLang: string;
+  /** Which service the translation request goes to. */
+  readonly translationProvider: TranslationProvider;
+  /** DeepL API key; empty means DeepL is not configured. */
+  readonly deeplApiKey: string;
+  /** LibreTranslate base URL; empty means LibreTranslate is not configured. */
+  readonly libreTranslateUrl: string;
+  /** Optional LibreTranslate API key. */
+  readonly libreTranslateApiKey: string;
 }
 
 /** One entry of `knownLanguages`: a lowercase two-letter language code. */
@@ -145,6 +164,13 @@ export const configSchema = z.object({
     .regex(/^[a-z]{2,3}(?:-[a-z]{2,8})?$/iu)
     .default(DEFAULT_TARGET_LANG),
   [TRANSLATE_PATH]: z.boolean().default(false),
+  [MIXED_LANGUAGE_PATH]: z.boolean().default(DEFAULT_MIXED_LANGUAGE),
+  [TRANSLATION_PROVIDER_PATH]: z
+    .enum(TRANSLATION_PROVIDERS)
+    .default(DEFAULT_TRANSLATION_PROVIDER),
+  [DEEPL_API_KEY_PATH]: z.string().default(""),
+  [LIBRETRANSLATE_URL_PATH]: z.string().default(""),
+  [LIBRETRANSLATE_API_KEY_PATH]: z.string().default(""),
 });
 
 /**
@@ -178,17 +204,31 @@ export const readConfig = (ctx: ConfigReader): SyncedLyricsConfig => {
   const knownLanguages = ctx.get(KNOWN_LANGUAGES_PATH);
   const provider = ctx.get(PROVIDER_PATH);
   const translate = ctx.get(TRANSLATE_PATH);
+  const mixedLanguage = ctx.get(MIXED_LANGUAGE_PATH);
   const targetLang = ctx.get(TARGET_LANG_PATH);
+  const translationProvider = ctx.get(TRANSLATION_PROVIDER_PATH);
+  const deeplApiKey = ctx.get(DEEPL_API_KEY_PATH);
+  const libreTranslateUrl = ctx.get(LIBRETRANSLATE_URL_PATH);
+  const libreTranslateApiKey = ctx.get(LIBRETRANSLATE_API_KEY_PATH);
 
   return {
+    deeplApiKey: typeof deeplApiKey === "string" ? deeplApiKey : "",
     display: DISPLAY_MODES.find((mode) => mode === display) ?? DEFAULT_DISPLAY,
     fontSize: isFontSize(fontSize) ? fontSize : DEFAULT_FONT_SIZE,
     knownLanguages: parseKnownLanguages(knownLanguages),
+    libreTranslateApiKey:
+      typeof libreTranslateApiKey === "string" ? libreTranslateApiKey : "",
+    libreTranslateUrl:
+      typeof libreTranslateUrl === "string" ? libreTranslateUrl : "",
     provider: PROVIDERS.find((id) => id === provider) ?? DEFAULT_PROVIDER,
     // The boolean's default is `true`, so an absent value means enabled (the
     // same rule the schema's `.default` applies to a first write).
     fallback: fallback !== false,
     targetLang: isLanguageCode(targetLang) ? targetLang : DEFAULT_TARGET_LANG,
     translate: translate === true,
+    translateMixedLanguage: mixedLanguage !== false,
+    translationProvider:
+      TRANSLATION_PROVIDERS.find((id) => id === translationProvider) ??
+      DEFAULT_TRANSLATION_PROVIDER,
   };
 };

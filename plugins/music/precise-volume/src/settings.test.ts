@@ -6,30 +6,24 @@ import { createTestContext } from "./test-support";
 import { MAX_STEP, MIN_STEP } from "./volume";
 
 describe("precise-volume settings", () => {
-  it("describes the slider step and the auto-open switch to the settings UI", () => {
-    expect(describeSettings(plugin)).toStrictEqual({
-      fields: [
-        {
-          key: "step",
-          label: "Adjustment step (slider)",
-          max: MAX_STEP,
-          min: MIN_STEP,
-          step: MIN_STEP,
-          type: "number",
-        },
-        {
-          key: "autoOpenPanel",
-          label: "Open control panel automatically",
-          type: "boolean",
-        },
-      ],
-    });
+  it("describes the slider step to the settings UI and owns no auto-open", () => {
+    expect(describeSettings(plugin)?.fields).toStrictEqual([
+      {
+        key: "step",
+        label: "Adjustment step (slider)",
+        max: MAX_STEP,
+        min: MIN_STEP,
+        step: MIN_STEP,
+        type: "number",
+      },
+    ]);
+    expect(plugin.overlay).toBeUndefined();
   });
 
-  it("leaves the panel closed at startup unless the switch is on", () => {
-    const data = plugin.config?.schema?.safeParse({}).data;
-
-    expect(data).toMatchObject({ autoOpenPanel: false });
+  it("defaults the slider step to 0.01", () => {
+    expect(plugin.config?.schema?.safeParse({}).data).toStrictEqual({
+      step: 0.01,
+    });
   });
 
   it("accepts every step the descriptor offers", () => {
@@ -45,9 +39,8 @@ describe("precise-volume settings", () => {
   it("renders the slider at the configured step", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
-    ctx.set("autoOpenPanel", true);
     ctx.set("step", 0.05);
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     expect(overlays[0]?.html()).toContain('step="0.05"');
 

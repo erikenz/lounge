@@ -23,6 +23,10 @@ import {
 } from "./commands";
 import { renderSleepTimerPanelHtml } from "./panel";
 import {
+  renderSleepTimerScript,
+  renderSleepTimerTeardownScript,
+} from "./script";
+import {
   createCountdown,
   DEFAULT_MINUTES,
   DEFAULT_MINUTES_PATH,
@@ -35,11 +39,6 @@ const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 150;
 /** Right column, under the lyrics panel: out of the way of playback controls. */
 const DEFAULT_POSITION = { x: 1440, y: 600 } as const;
-/**
- * Whether the panel opens at startup. Off by default: an unused timer should not
- * cost a renderer (see issue #71).
- */
-const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
 /** Panel command that opens this plugin's own panel. */
 export const OPEN_PANEL_ACTION = "open-panel";
 
@@ -67,11 +66,30 @@ const component = (ctx: PluginContext): PluginDisposer => {
     countdown.start(command.minutes);
   });
 
-  // The runtime closes the overlay window itself; the interval and the
+  const { inject } = ctx;
+  const pushScript = (): void => {
+    if (inject !== undefined) {
+      void inject.page(
+        renderSleepTimerScript({
+          defaultMinutes: readDefaultMinutes(ctx),
+          maxMinutes: MAX_MINUTES,
+          minMinutes: MIN_MINUTES,
+        })
+      );
+    }
+  };
+  pushScript();
+  const unsubscribeConfig = ctx.onConfigChange(pushScript);
+
+  // The runtime closes the overlay window itself; the interval, script and the
   // subscription are ours to release.
   return () => {
     release();
+    unsubscribeConfig();
     countdown.dispose();
+    if (inject !== undefined) {
+      void inject.page(renderSleepTimerTeardownScript());
+    }
   };
 };
 
@@ -91,14 +109,6 @@ const openPanel = (ctx: PluginContext): void => {
   });
 };
 
-/** Startup: only a user who asked for the panel gets it. */
-const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
-    openPanel(ctx);
-  }
-  return Promise.resolve();
-};
-
 /**
  * The panel's commands, plus the one action that needs the window itself.
  *
@@ -115,10 +125,10 @@ const handlePanelCommand: PanelCommandHandler = (ctx, action, value) => {
 };
 
 const plugin: PluginDefinition = {
+  capabilities: { dom: true },
   component,
   config: {
     schema: z.object({
-      [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       [DEFAULT_MINUTES_PATH]: z
         .number()
         .min(MIN_MINUTES)
@@ -131,14 +141,8 @@ const plugin: PluginDefinition = {
   id: "sleep-timer",
   openPanel,
   name: "Sleep timer",
-  overlay,
   settings: {
     fields: [
-      {
-        key: AUTO_OPEN_PANEL_PATH,
-        label: "Open panel automatically on start",
-        type: "boolean",
-      },
       {
         key: DEFAULT_MINUTES_PATH,
         label: "Default timer length (minutes)",

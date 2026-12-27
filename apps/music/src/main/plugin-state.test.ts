@@ -290,10 +290,7 @@ describe(buildPluginState, () => {
       type: "number",
     });
     expect(state.plugins[0]?.values).toStrictEqual({ step: 0.02 });
-    expect(state.plugins[0]?.defaults).toStrictEqual({
-      autoOpenPanel: false,
-      step: 0.01,
-    });
+    expect(state.plugins[0]?.defaults).toStrictEqual({ step: 0.01 });
   });
 
   it("ships each field's schema default so an empty store still shows real values", () => {
@@ -306,10 +303,7 @@ describe(buildPluginState, () => {
     // Nothing was ever written: no stored values at all, but the schema default
     // the plugin runs with is still on the entry for the window to prefill.
     expect(state.plugins[0]?.values).toBeUndefined();
-    expect(state.plugins[0]?.defaults).toStrictEqual({
-      autoOpenPanel: false,
-      defaultMinutes: 30,
-    });
+    expect(state.plugins[0]?.defaults).toStrictEqual({ defaultMinutes: 30 });
   });
 
   it("keeps stored values and schema defaults separate on the same entry", () => {
@@ -320,10 +314,7 @@ describe(buildPluginState, () => {
     });
 
     expect(state.plugins[0]?.values).toStrictEqual({ defaultMinutes: 45 });
-    expect(state.plugins[0]?.defaults).toStrictEqual({
-      autoOpenPanel: false,
-      defaultMinutes: 30,
-    });
+    expect(state.plugins[0]?.defaults).toStrictEqual({ defaultMinutes: 30 });
   });
 
   it("reads dotted schema defaults too, as a nested plugin declares them", () => {

@@ -97,6 +97,12 @@ export interface PanelHarnessOptions {
 export interface PanelHarness {
   /** URLs the panel fetched, in call order. */
   readonly fetchCalls: readonly string[];
+  /** Fetch requests the panel made, in call order. */
+  readonly fetchRequests: readonly {
+    readonly body?: string;
+    readonly method?: string;
+    readonly url: string;
+  }[];
   /** The scrollable lyric list. */
   readonly list: FakeElement;
   /** A CSS custom property set on the lyric list, e.g. `--lyrics-font-size`. */
@@ -136,18 +142,24 @@ export const runPanelScript = (
   );
   const storage = new Map<string, string>();
   const fetchCalls: string[] = [];
+  const fetchRequests: { body?: string; method?: string; url: string }[] = [];
   const handlers: ((payload: PanelSnapshot) => void)[] = [];
 
   const sandbox = {
     URL,
+    URLSearchParams,
     document: {
       createElement,
       querySelector: (selector: string) =>
         elements.get(selector.replace("#", "")) ?? null,
     },
-    fetch: (input: unknown) => {
+    fetch: (
+      input: unknown,
+      init?: { readonly body?: string; readonly method?: string }
+    ) => {
       const url = String(input);
       fetchCalls.push(url);
+      fetchRequests.push({ body: init?.body, method: init?.method, url });
       return Promise.resolve({
         json: () => Promise.resolve(options.fetch?.(url) ?? null),
         ok: true,
@@ -199,6 +211,7 @@ export const runPanelScript = (
 
   return {
     fetchCalls,
+    fetchRequests,
     list,
     listStyle: (name) => list.style.get(name),
     translationTexts: () =>

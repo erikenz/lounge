@@ -66,7 +66,7 @@ export interface LyricsPayload {
    * effective source, not the configured default.
    */
   readonly source: "lrclib" | "netease" | "youtube";
-  /** The one line of explanation under the list ("No lyrics", "Already in en"). */
+  /** The one line of explanation under the list ("No lyrics" or a failure). */
   readonly status: string;
   /**
    * The empty state's guidance line, shown only when no rows fill the pane:
@@ -120,9 +120,18 @@ export const isKnownLanguage = (
   detected: string | null,
   knownLanguages: readonly string[],
   targetLang: string
-): boolean =>
-  detected !== null &&
-  (knownLanguages.includes(detected) || detected === targetLang);
+): boolean => {
+  if (detected === null) {
+    return false;
+  }
+  const base = detected.trim().toLowerCase().split("-")[0] ?? "";
+  const target = targetLang.trim().toLowerCase().split("-")[0] ?? "";
+  return (
+    knownLanguages.some(
+      (code) => (code.trim().toLowerCase().split("-")[0] ?? "") === base
+    ) || base === target
+  );
+};
 
 /**
  * Whether a lyric line is language at all: it carries a letter or a digit.

@@ -383,6 +383,8 @@ export const signatureOf = (
     config.knownLanguages,
     config.targetLang,
     config.translate,
+    config.translateMixedLanguage,
+    config.translationProvider,
     state.track ?? null,
     state.lyrics,
     lookingUp,

@@ -34,16 +34,21 @@ import { KNOWN_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS } from "./languages";
 import { createPageLyrics } from "./page";
 import { renderSyncedLyricsPanelHtml } from "./panel";
 import {
+  DEEPL_API_KEY_PATH,
   DISPLAY_PATH,
   FALLBACK_PATH,
   FONT_SIZE_PATH,
   FONT_SIZE_STEP,
   KNOWN_LANGUAGES_PATH,
+  LIBRETRANSLATE_API_KEY_PATH,
+  LIBRETRANSLATE_URL_PATH,
   MAX_FONT_SIZE,
+  MIXED_LANGUAGE_PATH,
   MIN_FONT_SIZE,
   PROVIDER_PATH,
   TARGET_LANG_PATH,
   TRANSLATE_PATH,
+  TRANSLATION_PROVIDER_PATH,
 } from "./paths";
 
 const PANEL_WIDTH = 360;
@@ -98,8 +103,38 @@ const settings: SettingsDescriptor = {
     },
     {
       key: TRANSLATE_PATH,
-      label: "Translate lyrics (sends lyric text to Google Translate)",
+      label: "Translate lyrics (sends lyric text to the selected provider)",
       type: "boolean",
+    },
+    {
+      key: MIXED_LANGUAGE_PATH,
+      label: "Translate mixed-language lines",
+      type: "boolean",
+    },
+    {
+      key: TRANSLATION_PROVIDER_PATH,
+      label: "Translation provider",
+      options: [
+        { label: "Google Translate", value: "google" },
+        { label: "DeepL", value: "deepl" },
+        { label: "LibreTranslate", value: "libretranslate" },
+      ],
+      type: "select",
+    },
+    {
+      key: DEEPL_API_KEY_PATH,
+      label: "DeepL API key",
+      type: "string",
+    },
+    {
+      key: LIBRETRANSLATE_URL_PATH,
+      label: "LibreTranslate URL (e.g. http://localhost:5000)",
+      type: "string",
+    },
+    {
+      key: LIBRETRANSLATE_API_KEY_PATH,
+      label: "LibreTranslate API key (optional)",
+      type: "string",
     },
     {
       // The one choice a typo could silently break (a rejected write is only a
@@ -299,6 +334,11 @@ const component = (ctx: PluginContext): PluginDisposer | undefined => {
       next.provider === config.provider &&
       next.targetLang === config.targetLang &&
       next.translate === config.translate &&
+      next.translateMixedLanguage === config.translateMixedLanguage &&
+      next.translationProvider === config.translationProvider &&
+      next.deeplApiKey === config.deeplApiKey &&
+      next.libreTranslateUrl === config.libreTranslateUrl &&
+      next.libreTranslateApiKey === config.libreTranslateApiKey &&
       isSameList(next.knownLanguages, config.knownLanguages)
     ) {
       return;
