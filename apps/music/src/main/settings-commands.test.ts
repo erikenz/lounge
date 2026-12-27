@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { createLoungeStore } from "@lounge/core";
 import type { SettingsCommand } from "@lounge/ipc";
+import adblocker from "@lounge/plugin-adblocker";
 import { createOverlayService, createPluginContext } from "@lounge/plugin-kit";
 import type {
   OverlayWindowFactory,
@@ -26,11 +27,7 @@ const noOverlays: OverlayWindowFactory = () => {
   throw new Error("settings command tests never open an overlay window");
 };
 
-/**
- * A definition that declares DOM injection. No first-party plugin does today, and
- * the capability is the one thing the confirmation rule keys on, so the fixture
- * is the shipped definition with that one field added.
- */
+/** A definition that declares DOM injection (precise-volume now does). */
 const injecting: PluginDefinition = {
   ...preciseVolume,
   capabilities: { dom: true },
@@ -107,12 +104,12 @@ const run = (recording: Recording, command: SettingsCommand): Promise<void> =>
 
 describe("settings command dispatch", () => {
   it("enables a plugin through the runtime", async () => {
-    const { cleanup, ctx } = await createHarness(preciseVolume);
-    const recording = targetsFor(preciseVolume, ctx, { enabled: false });
+    const { cleanup, ctx } = await createHarness(adblocker);
+    const recording = targetsFor(adblocker, ctx, { enabled: false });
 
-    await run(recording, { action: "enable", pluginId: preciseVolume.id });
+    await run(recording, { action: "enable", pluginId: adblocker.id });
 
-    expect(recording.calls).toStrictEqual([`enable:${preciseVolume.id}`]);
+    expect(recording.calls).toStrictEqual([`enable:${adblocker.id}`]);
 
     await cleanup();
   });
@@ -151,15 +148,15 @@ describe("settings command dispatch", () => {
   });
 
   it("never asks a plain plugin for a confirmation", async () => {
-    const { cleanup, ctx } = await createHarness(preciseVolume);
-    const recording = targetsFor(preciseVolume, ctx, { enabled: false });
+    const { cleanup, ctx } = await createHarness(adblocker);
+    const recording = targetsFor(adblocker, ctx, { enabled: false });
 
     await run(recording, {
       action: "enable",
-      pluginId: preciseVolume.id,
+      pluginId: adblocker.id,
     });
 
-    expect(recording.calls).toStrictEqual([`enable:${preciseVolume.id}`]);
+    expect(recording.calls).toStrictEqual([`enable:${adblocker.id}`]);
 
     await cleanup();
   });
@@ -310,7 +307,6 @@ describe("settings command dispatch", () => {
   it("resets every settings field to its schema default through ctx.set when running", async () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
     ctx.set("step", 0.05);
-    ctx.set("autoOpenPanel", true);
     // Not an editable field: reset must leave remembered state alone.
     ctx.set("volume", 0.3);
     const listener = vi.fn<(...args: unknown[]) => unknown>();
@@ -322,7 +318,6 @@ describe("settings command dispatch", () => {
     });
 
     expect(ctx.get("step")).toBe(0.01);
-    expect(ctx.get("autoOpenPanel")).toBe(false);
     expect(ctx.get("volume")).toBe(0.3);
     // A live plugin is notified through its own config subscription, so the
     // reset reaches its running component like any other config write.
@@ -334,7 +329,6 @@ describe("settings command dispatch", () => {
   it("rewrites the stored document when the plugin is off, keeping other stored data", async () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
     ctx.set("step", 0.05);
-    ctx.set("autoOpenPanel", true);
     ctx.set("volume", 0.3);
     const recording = targetsFor(preciseVolume, ctx, {
       context: false,
@@ -347,7 +341,6 @@ describe("settings command dispatch", () => {
     });
 
     expect(ctx.configStore.getPluginConfig(preciseVolume.id)).toStrictEqual({
-      autoOpenPanel: false,
       step: 0.01,
       volume: 0.3,
     });

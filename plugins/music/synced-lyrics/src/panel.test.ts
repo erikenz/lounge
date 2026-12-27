@@ -8,55 +8,78 @@ import type { PanelSnapshot } from "./panel-runtime";
 import { runPanelScript } from "./test-support/panel-harness";
 
 const translating: SyncedLyricsConfig = {
+  deeplApiKey: "",
   display: "page",
   fontSize: 14,
   knownLanguages: [],
+  libreTranslateApiKey: "",
+  libreTranslateUrl: "",
   provider: "auto",
   fallback: true,
   targetLang: "pt-BR",
   translate: true,
+  translateMixedLanguage: true,
+  translationProvider: "google",
 };
 
 const untranslated: SyncedLyricsConfig = {
+  deeplApiKey: "",
   display: "page",
   fontSize: 14,
   knownLanguages: [],
+  libreTranslateApiKey: "",
+  libreTranslateUrl: "",
   provider: "auto",
   fallback: false,
   targetLang: "en",
   translate: false,
+  translateMixedLanguage: true,
+  translationProvider: "google",
 };
 
 /** Translation into English for a lyric set whose source is English. */
 const knowsEnglish: SyncedLyricsConfig = {
+  deeplApiKey: "",
   display: "page",
   fontSize: 14,
   knownLanguages: ["en"],
+  libreTranslateApiKey: "",
+  libreTranslateUrl: "",
   provider: "auto",
   fallback: true,
   targetLang: "pt-BR",
   translate: true,
+  translateMixedLanguage: true,
+  translationProvider: "google",
 };
 
-/** A `dt=t` answer for the three lines of {@link timedSnapshot}. */
+const mixedLines: SyncedLyricsConfig = {
+  deeplApiKey: "",
+  display: "page",
+  fontSize: 14,
+  knownLanguages: ["en"],
+  libreTranslateApiKey: "",
+  libreTranslateUrl: "",
+  provider: "auto",
+  fallback: true,
+  targetLang: "en",
+  translate: true,
+  translateMixedLanguage: true,
+  translationProvider: "google",
+};
+
+/** A `translate_a/t` answer for the three lines of {@link timedSnapshot}. */
 const THREE_LINE_RESPONSE: unknown = [
-  [
-    ["uno\n", "one\n", null, null, 10],
-    ["dos\n", "two\n", null, null, 10],
-    ["tres", "three", null, null, 10],
-  ],
-  null,
-  "en",
+  ["uno", "en"],
+  ["dos", "en"],
+  ["tres", "en"],
 ];
 
-/** The same answer without the detected-source slot (`[2]` missing). */
+/** The same answer with no detected source language on any line. */
 const NO_DETECTED_RESPONSE: unknown = [
-  [
-    ["uno\n", "one\n", null, null, 10],
-    ["dos\n", "two\n", null, null, 10],
-    ["tres", "three", null, null, 10],
-  ],
-  null,
+  ["uno", null],
+  ["dos", null],
+  ["tres", null],
 ];
 
 const timedSnapshot = (currentTime: number): PanelSnapshot => ({
@@ -116,13 +139,18 @@ describe(renderSyncedLyricsPanelHtml, () => {
 
   it("bakes translation off and English by default", () => {
     const html = renderSyncedLyricsPanelHtml({
+      deeplApiKey: "",
       display: "page",
       fontSize: 14,
       fallback: false,
       knownLanguages: [],
+      libreTranslateApiKey: "",
+      libreTranslateUrl: "",
       provider: "auto",
       targetLang: "en",
       translate: false,
+      translateMixedLanguage: true,
+      translationProvider: "google",
     });
 
     expect(html).toContain('"translate":false');
@@ -153,11 +181,11 @@ describe(renderPanelScript, () => {
     const script = renderPanelScript(translating);
 
     for (const name of [
-      "collectDetectedLanguage",
+      "buildTranslationRequests",
       "computeActiveLineIndex",
-      "collectTranslatedText",
-      "splitTranslatedLines",
-      "translateUrl",
+      "fillLyricRow",
+      "isKnownLanguage",
+      "parseTranslation",
       "translationCacheKey",
       "state-snapshot",
     ]) {
@@ -171,10 +199,12 @@ describe(renderPanelScript, () => {
     expect(script).not.toMatch(/\b(?:import|export|require)\b/u);
   });
 
-  it("only talks to the one translate host", () => {
+  it("builds every translate endpoint from config", () => {
     const script = renderPanelScript(translating);
 
     expect(script).toContain("https://translate.googleapis.com");
+    expect(script).toContain("api-free.deepl.com");
+    expect(script).toContain("api.deepl.com");
     expect(script.match(/https:\/\//gu)).toStrictEqual([
       "https://",
       "https://",
@@ -276,7 +306,7 @@ describe("panel runtime", () => {
     expect(panel.fetchCalls).toStrictEqual([]);
   });
 
-  it("sends one batched request and shows the translated lines", async () => {
+  it("sends one per-line request and shows the translated lines", async () => {
     const panel = runPanelScript(renderPanelScript(translating), {
       fetch: () => Promise.resolve(THREE_LINE_RESPONSE),
     });
@@ -288,8 +318,12 @@ describe("panel runtime", () => {
     const url = new URL(panel.fetchCalls[0] ?? "");
 
     expect(url.origin).toBe("https://translate.googleapis.com");
+    expect(url.pathname).toBe("/translate_a/t");
     expect(url.searchParams.get("tl")).toBe("pt-BR");
-    expect(url.searchParams.get("q")).toBe("one\ntwo\nthree");
+    expect(panel.fetchRequests[0]?.method).toBe("POST");
+    expect(
+      new URLSearchParams(panel.fetchRequests[0]?.body ?? "").getAll("q")
+    ).toStrictEqual(["one", "two", "three"]);
     // Both texts in one row: the original is primary, the translation beneath.
     expect(panel.lyricsTexts()).toStrictEqual(["one", "two", "three"]);
     expect(panel.translationTexts()).toStrictEqual(["uno", "dos", "tres"]);
@@ -320,7 +354,7 @@ describe("panel runtime", () => {
     // No translation on screen means the source line stands alone: no secondary
     // block, the same single-text row the panel has always rendered.
     expect(panel.translationTexts()).toStrictEqual([null, null, null]);
-    expect(panel.status()).toBe("Already in en");
+    expect(panel.status()).toBe("");
   });
 
   it("reuses the remembered answer instead of refetching a known source", async () => {
@@ -336,7 +370,7 @@ describe("panel runtime", () => {
     // No translation on screen means the source line stands alone: no secondary
     // block, the same single-text row the panel has always rendered.
     expect(panel.translationTexts()).toStrictEqual([null, null, null]);
-    expect(panel.status()).toBe("Already in en");
+    expect(panel.status()).toBe("");
   });
 
   it("shows the translation when the answer names no source language", async () => {
@@ -354,8 +388,7 @@ describe("panel runtime", () => {
 
   it("keeps the original text when the translation does not line up", async () => {
     const panel = runPanelScript(renderPanelScript(translating), {
-      fetch: () =>
-        Promise.resolve([[["uno\n", "one\n", null, null, 10]], null, "en"]),
+      fetch: () => Promise.resolve([["uno", "en"]]),
     });
 
     await panel.push(timedSnapshot(1));
@@ -389,6 +422,34 @@ describe("panel runtime", () => {
     expect(panel.translationTexts()[1]).toBe("dos");
     // Still the row that is scrolled to: it is the box that holds both texts.
     expect(panel.rows()[1]?.scrollCount).toBe(1);
+  });
+
+  it("translates only the non-known lines of a mixed-language song", async () => {
+    const panel = runPanelScript(renderPanelScript(mixedLines), {
+      fetch: () =>
+        Promise.resolve([
+          ["one", "en"],
+          ["Hello", "ja"],
+          ["three", "en"],
+        ]),
+    });
+
+    await panel.push({
+      lyrics: {
+        kind: "timed",
+        lines: [
+          { startTimeMs: 0, text: "one" },
+          { startTimeMs: 5000, text: "こんにちは" },
+          { startTimeMs: 12_500, text: "three" },
+        ],
+      },
+      playback: { currentTime: 1 },
+      track: { author: "Artist", title: "Song" },
+    });
+
+    expect(panel.lyricsTexts()).toStrictEqual(["one", "こんにちは", "three"]);
+    expect(panel.translationTexts()).toStrictEqual([null, "Hello", null]);
+    expect(panel.status()).toBe("");
   });
 
   it("applies the configured font size to the lyric list", () => {

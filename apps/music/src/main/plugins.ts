@@ -40,6 +40,8 @@ import type {
 import { SPEED_MAX, SPEED_MIN } from "@lounge/ipc";
 import adblocker from "@lounge/plugin-adblocker";
 import channelDefaults from "@lounge/plugin-channel-defaults";
+import dislikedFilter from "@lounge/plugin-disliked-filter";
+import duplicateFinder from "@lounge/plugin-duplicate-finder";
 import {
   createOverlayWindowFactory,
   createPluginContext,
@@ -55,6 +57,7 @@ import type {
   PluginContext,
   PluginDefinition,
   PluginRuntime,
+  SessionCookie,
   TransportSeam,
 } from "@lounge/plugin-kit";
 import notifications from "@lounge/plugin-notifications";
@@ -62,11 +65,11 @@ import pictureInPicture from "@lounge/plugin-picture-in-picture";
 import playbackSpeed from "@lounge/plugin-playback-speed";
 import preciseVolume from "@lounge/plugin-precise-volume";
 import shortcuts from "@lounge/plugin-shortcuts";
-import skipClipboard from "@lounge/plugin-skip-clipboard";
 import sleepTimer from "@lounge/plugin-sleep-timer";
+import statsForNerds from "@lounge/plugin-stats-for-nerds";
 import syncedLyrics from "@lounge/plugin-synced-lyrics";
+import videoToggle from "@lounge/plugin-video-toggle";
 import vimMode from "@lounge/plugin-vim-mode";
-import volumeStep from "@lounge/plugin-volume-step";
 import { attachVolumeLoop } from "@lounge/shell/volume-loop";
 import type { ConfigStore } from "@lounge/store";
 import { BrowserWindow, globalShortcut, Notification } from "electron";
@@ -91,9 +94,7 @@ import { isTransportTarget, sendTransportCommand } from "./transport";
  */
 export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   preciseVolume,
-  skipClipboard,
   channelDefaults,
-  volumeStep,
   shortcuts,
   adblocker,
   pictureInPicture,
@@ -102,6 +103,10 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   vimMode,
   notifications,
   sleepTimer,
+  videoToggle,
+  dislikedFilter,
+  statsForNerds,
+  duplicateFinder,
 ];
 
 /**
@@ -354,6 +359,8 @@ interface InjectableWindow {
   readonly webContents: {
     /** A reload keeps the id, which is what the seam keys its memory on. */
     readonly id: number;
+    /** Present so {@link isTransportTarget} can decide a window is a music page. */
+    readonly send: (channel: string, payload: unknown) => void;
     readonly getURL: () => string;
     readonly isDestroyed: () => boolean;
     readonly executeJavaScript: (script: string) => Promise<unknown>;
@@ -456,35 +463,52 @@ export interface MusicPageInjectHost {
 export const createPageInjectHost = (): MusicPageInjectHost => {
   const pages = new Map<number, RememberedPage>();
   const watched = new Set<number>();
+  /**
+   * The newest script each plugin delivered, including while no music window
+   * existed yet. Startup enables plugins before the first page navigation
+   * (`startMusicSession`), so an injecting plugin's initial delivery often
+   * finds only the still-blank music window; the script must survive until
+   * that window's first document finishes loading.
+   */
+  const latestScripts = new Map<string, string>();
 
-  const reinject = (id: number): void => {
-    const entry = pages.get(id);
-    if (entry === undefined) {
-      return;
-    }
-    // Every plugin's own newest script, in first-delivery order: one plugin's
-    // teardown is not another plugin's answer to "re-run me".
+  const deliverAll = (
+    window: InjectableWindow,
+    entry: RememberedPage
+  ): void => {
     for (const script of entry.scripts.values()) {
-      void injectIntoWindow(entry.window, script);
+      void injectIntoWindow(window, script);
     }
   };
 
-  /**
-   * Subscribes one window to its own reloads, once.
-   *
-   * A window that is gone is dropped from both maps, so a reopened music window
-   * starts clean and nothing accumulates across window lifetimes.
-   */
   const watch = (window: InjectableWindow, id: number): void => {
     if (watched.has(id)) {
       return;
     }
+    let alive = true;
     try {
       watched.add(id);
       window.webContents.on("did-finish-load", () => {
-        reinject(id);
+        if (!alive || !isTransportTarget(window)) {
+          return;
+        }
+        const entry = pages.get(id);
+        if (entry !== undefined) {
+          deliverAll(window, entry);
+          return;
+        }
+        // A window that existed before its first music navigation (the
+        // startup main window) gets its queued scripts on that first load.
+        if (latestScripts.size === 0) {
+          return;
+        }
+        const scripts = new Map(latestScripts);
+        const created: RememberedPage = { scripts, window };
+        pages.set(id, created);
+        deliverAll(window, created);
       });
       window.webContents.once("destroyed", () => {
+        alive = false;
         watched.delete(id);
         pages.delete(id);
       });
@@ -496,22 +520,36 @@ export const createPageInjectHost = (): MusicPageInjectHost => {
 
   return {
     clear: (pluginId) => {
+      latestScripts.delete(pluginId);
       for (const entry of pages.values()) {
         entry.scripts.delete(pluginId);
       }
     },
     forPlugin: (pluginId) => ({
       page: async (script) => {
+        latestScripts.set(pluginId, script);
         const targets = BrowserWindow.getAllWindows().filter((window) =>
           isTransportTarget(window)
         );
+        for (const window of BrowserWindow.getAllWindows()) {
+          const { id } = window.webContents;
+          if (isTransportTarget(window)) {
+            const entry = pages.get(id);
+            const scripts = entry?.scripts ?? new Map<string, string>();
+            scripts.set(pluginId, script);
+            pages.set(id, entry ?? { scripts, window });
+            watch(window, id);
+          } else if (
+            !window.isDestroyed() &&
+            !window.webContents.isDestroyed() &&
+            (window.webContents.getURL() === "" ||
+              window.webContents.getURL() === "about:blank")
+          ) {
+            watch(window, id);
+          }
+        }
         await Promise.all(
           targets.map(async (window) => {
-            const { id } = window.webContents;
-            const scripts = pages.get(id)?.scripts ?? new Map<string, string>();
-            scripts.set(pluginId, script);
-            pages.set(id, { scripts, window });
-            watch(window, id);
             await injectIntoWindow(window, script);
           })
         );
@@ -703,6 +741,8 @@ export interface MusicPluginRuntimeOptions {
    * build the runtime without startup at all.
    */
   readonly startFailures?: Map<string, string>;
+  /** Reads the browser session's cookies for a URL, for the `ctx.cookies` seam. */
+  readonly readCookies?: (url: string) => Promise<readonly SessionCookie[]>;
 }
 
 /**
@@ -712,8 +752,8 @@ export interface MusicPluginRuntimeOptions {
  * The panel normally opens through `plugin-command`, but that command only
  * arrives FROM a panel — a panel that is not open cannot ask to be opened — so
  * those surfaces need a direct path. This is that path, and it reuses the plugin's
- * own `openPanel`, which is not gated by the `autoOpenPanel` config: that config
- * decides what happens at startup, not what a click does.
+ * own `openPanel`; panels are opt-in fallbacks or pop-outs, so nothing opens
+ * one at startup any more.
  *
  * A disabled plugin has no context and nothing to open, so it is refused with a
  * warning rather than left to fail deeper. Opening a panel that is already open
@@ -799,6 +839,10 @@ export const createMusicPluginRuntime = (
   const notify = createNotifySeam();
   const injectHost = createPageInjectHost();
   const transport = createTransportSeam(options.bridge);
+  const cookies =
+    options.readCookies === undefined
+      ? undefined
+      : { read: options.readCookies };
   const requests =
     options.webRequest === undefined
       ? undefined
@@ -832,6 +876,7 @@ export const createMusicPluginRuntime = (
         inject: injectHost.forPlugin(definition.id),
         // Bound to THIS plugin: the host tracks its accelerators per plugin id.
         keys: shortcutsHost.forPlugin(definition.id),
+        cookies,
         notify,
         playback,
         requests,

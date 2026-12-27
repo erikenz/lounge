@@ -1,6 +1,12 @@
+import { Script } from "node:vm";
+
 import { describe, expect, it, vi } from "vitest";
 
 import plugin, { OPEN_PANEL_ACTION } from "./index";
+import {
+  renderPreciseVolumeScript,
+  renderPreciseVolumeTeardownScript,
+} from "./script";
 import { createTestContext } from "./test-support";
 import { writeVolume } from "./volume";
 
@@ -23,7 +29,7 @@ describe("precise-volume definition", () => {
     const parsed = plugin.config?.schema?.safeParse({});
 
     expect(parsed?.success).toBe(true);
-    expect(parsed?.data).toStrictEqual({ autoOpenPanel: false, step: 0.01 });
+    expect(parsed?.data).toStrictEqual({ step: 0.01 });
     expect(plugin.config?.schema?.safeParse({ step: 2 }).success).toBe(false);
   });
 });
@@ -90,25 +96,47 @@ describe("precise-volume component", () => {
   });
 });
 
-describe("precise-volume overlay", () => {
-  it("opens nothing at startup by default", async () => {
-    const { cleanup, ctx, dispose, overlays } = await runComponent();
+describe("precise-volume in-page control", () => {
+  it("injects the volume script, re-injects on step changes and tears down", async () => {
+    const { cleanup, ctx } = await createTestContext(plugin);
+    const injects: string[] = [];
+    const withInject: typeof ctx = {
+      ...ctx,
+      inject: {
+        page: (script: string) => {
+          injects.push(script);
+          return Promise.resolve();
+        },
+      },
+    };
 
-    await plugin.overlay?.(ctx);
+    const dispose = plugin.component?.(withInject);
 
-    expect(overlays).toHaveLength(0);
+    expect(plugin.capabilities).toStrictEqual({ dom: true });
+    expect(injects).toHaveLength(1);
+    expect(injects[0]).toContain("precise-volume");
 
-    dispose?.();
+    withInject.set("step", 0.05);
+
+    expect(injects).toHaveLength(2);
+
+    if (typeof dispose === "function") {
+      dispose();
+    }
+
+    expect(injects.at(-1)).toContain("__loungePreciseVolume");
+
     await cleanup();
   });
+});
 
-  it("opens one 280x120 panel rendered at the live level when armed", async () => {
+describe("precise-volume overlay", () => {
+  it("opens one 280x120 panel rendered at the live level on demand", async () => {
     const { cleanup, ctx, overlays, stateStore } = await runComponent();
     const { playback } = stateStore.get();
     stateStore.update({ playback: { ...playback, volume: 0.5 } });
 
-    ctx.set("autoOpenPanel", true);
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     expect(overlays).toHaveLength(1);
     expect(overlays[0]?.options.width).toBe(280);
@@ -143,5 +171,19 @@ describe("precise-volume panel open", () => {
     expect(overlays).toHaveLength(1);
 
     await cleanup();
+  });
+});
+
+describe("precise-volume script", () => {
+  it("renders parseable install and teardown scripts", () => {
+    for (const script of [
+      renderPreciseVolumeScript(0.01),
+      renderPreciseVolumeTeardownScript(),
+    ]) {
+      expect(() => new Script(script)).not.toThrow();
+    }
+
+    expect(renderPreciseVolumeScript(0.05)).toContain("0.05");
+    expect(renderPreciseVolumeScript(0.05)).toContain("#volume-slider");
   });
 });

@@ -17,6 +17,10 @@ import { z } from "zod";
 import { handlePanelCommand as applyPanelCommand } from "./commands";
 import { renderVolumePanelHtml } from "./panel";
 import {
+  renderPreciseVolumeScript,
+  renderPreciseVolumeTeardownScript,
+} from "./script";
+import {
   DEFAULT_STEP,
   MAX_STEP,
   MIN_STEP,
@@ -31,11 +35,6 @@ const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 120;
 /** Top of the bottom-left stack: the volume panels read as one column. */
 const DEFAULT_POSITION = { x: 60, y: 640 } as const;
-/**
- * Whether the panel opens on enable. Off by default: an always-on-top panel that
- * appears on every launch covers the page the app exists to show.
- */
-const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
 /** Panel command that opens this plugin's own panel. */
 export const OPEN_PANEL_ACTION = "open-panel";
 
@@ -56,8 +55,7 @@ const component = (ctx: PluginContext): PluginDisposer => {
   }
 
   let last = roundLevel(readVolume(ctx));
-
-  return ctx.stateStore.subscribe((state) => {
+  const unsubscribe = ctx.stateStore.subscribe((state) => {
     const volume = roundLevel(state.playback.volume);
     if (Math.abs(volume - last) <= VOLUME_EPSILON) {
       return;
@@ -65,6 +63,31 @@ const component = (ctx: PluginContext): PluginDisposer => {
     last = volume;
     ctx.set("volume", volume);
   });
+
+  const { inject } = ctx;
+  let step = readStep(ctx);
+  const pushScript = (): void => {
+    if (inject !== undefined) {
+      void inject.page(renderPreciseVolumeScript(step));
+    }
+  };
+  pushScript();
+  const unsubscribeConfig = ctx.onConfigChange(() => {
+    const next = readStep(ctx);
+    if (next === step) {
+      return;
+    }
+    step = next;
+    pushScript();
+  });
+
+  return () => {
+    unsubscribe();
+    unsubscribeConfig();
+    if (inject !== undefined) {
+      void inject.page(renderPreciseVolumeTeardownScript());
+    }
+  };
 };
 
 /**
@@ -83,14 +106,6 @@ const openPanel = (ctx: PluginContext): void => {
   });
 };
 
-/** Startup: only a user who asked for the panel gets it. */
-const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
-    openPanel(ctx);
-  }
-  return Promise.resolve();
-};
-
 /**
  * The panel's commands, plus the one action that needs the window itself.
  *
@@ -107,10 +122,10 @@ const handlePanelCommand: PanelCommandHandler = (ctx, action, value) => {
 };
 
 const plugin: PluginDefinition = {
+  capabilities: { dom: true },
   component,
   config: {
     schema: z.object({
-      [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       // The lower bound matches the settings descriptor: a step the UI offers
       // must survive validation.
       step: z.number().min(MIN_STEP).max(1).default(DEFAULT_STEP),
@@ -122,7 +137,6 @@ const plugin: PluginDefinition = {
   id: "precise-volume",
   name: "Precise volume",
   openPanel,
-  overlay,
   settings: {
     fields: [
       {
@@ -132,11 +146,6 @@ const plugin: PluginDefinition = {
         min: MIN_STEP,
         step: MIN_STEP,
         type: "number",
-      },
-      {
-        key: AUTO_OPEN_PANEL_PATH,
-        label: "Open control panel automatically",
-        type: "boolean",
       },
     ],
   },

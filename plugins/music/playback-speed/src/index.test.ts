@@ -39,7 +39,7 @@ describe("playback-speed definition", () => {
   it("publishes the contract id and defaults the rate to 1x", () => {
     expect(plugin.id).toBe("playback-speed");
     expect(plugin.config?.schema?.safeParse({})).toStrictEqual({
-      data: { autoOpenPanel: false, defaultRate: DEFAULT_RATE },
+      data: { defaultRate: DEFAULT_RATE },
       success: true,
     });
   });
@@ -53,7 +53,7 @@ describe("playback-speed definition", () => {
     expect(schema?.safeParse({ defaultRate: 4.1 }).success).toBe(false);
   });
 
-  it("describes the default rate and the auto-open switch to the settings UI", () => {
+  it("describes the default rate to the settings UI and owns no auto-open", () => {
     expect(describeSettings(plugin)).toStrictEqual({
       fields: [
         {
@@ -64,13 +64,9 @@ describe("playback-speed definition", () => {
           step: RATE_STEP,
           type: "number",
         },
-        {
-          key: "autoOpenPanel",
-          label: "Open control panel automatically",
-          type: "boolean",
-        },
       ],
     });
+    expect(plugin.overlay).toBeUndefined();
   });
 });
 
@@ -214,26 +210,13 @@ describe("playback-speed panel commands", () => {
 });
 
 describe("playback-speed panel", () => {
-  it("stays closed at startup by default", async () => {
+  it("offers the five presets and names the default when opened", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin, {
       playback: createPlaybackSeam().seam,
     });
 
-    await plugin.overlay?.(ctx);
-
-    expect(overlays).toHaveLength(0);
-
-    await cleanup();
-  });
-
-  it("offers the five presets and names the default when armed", async () => {
-    const { cleanup, ctx, overlays } = await createTestContext(plugin, {
-      playback: createPlaybackSeam().seam,
-    });
-
-    ctx.set("autoOpenPanel", true);
     ctx.set("defaultRate", 1.25);
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
     for (const rate of [0.75, 1, 1.25, 1.5, 2]) {
@@ -248,8 +231,7 @@ describe("playback-speed panel", () => {
   it("disables the presets when the host has no playback seam", async () => {
     const { cleanup, ctx, overlays } = await createTestContext(plugin);
 
-    ctx.set("autoOpenPanel", true);
-    await plugin.overlay?.(ctx);
+    plugin.openPanel?.(ctx);
 
     const html = overlays[0]?.html() ?? "";
 

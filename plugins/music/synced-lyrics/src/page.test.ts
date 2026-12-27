@@ -62,15 +62,11 @@ const answer = (body: unknown, status = 200): LyricsResponse => ({
   status,
 });
 
-/** A `dt=t` answer for the three-line set below. */
+/** A `translate_a/t` answer for the three-line set below. */
 const TRANSLATED: unknown = [
-  [
-    ["uno\n", "one\n", null, null, 10],
-    ["dos\n", "two\n", null, null, 10],
-    ["tres", "three", null, null, 10],
-  ],
-  null,
-  "en",
+  ["uno", "en"],
+  ["dos", "en"],
+  ["tres", "en"],
 ];
 
 const timedLyrics: TestLyrics = {
@@ -280,13 +276,18 @@ describe(createPageLyrics, () => {
       track: { author: "Artist", title: "Song", videoId: "v1" },
     };
     const config = {
+      deeplApiKey: "",
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
+      libreTranslateApiKey: "",
+      libreTranslateUrl: "",
       provider: "youtube",
       fallback: true,
       targetLang: "en",
       translate: true,
+      translateMixedLanguage: true,
+      translationProvider: "google",
     } as const;
 
     expect(signatureOf(state, config, true)).not.toBe(
@@ -397,7 +398,8 @@ describe(createPageLyrics, () => {
     const [last = ""] = harness.injections.slice(-1);
 
     expect(last).toContain('"translation":null');
-    expect(last).toContain('"status":"Already in en"');
+    expect(last).toContain('"status":""');
+    expect(last).not.toContain("Already in");
   });
 
   it("ships the original text when the request fails", async () => {

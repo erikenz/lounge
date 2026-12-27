@@ -262,6 +262,12 @@ importers:
       '@lounge/plugin-channel-defaults':
         specifier: workspace:*
         version: link:../../plugins/music/channel-defaults
+      '@lounge/plugin-disliked-filter':
+        specifier: workspace:*
+        version: link:../../plugins/music/disliked-filter
+      '@lounge/plugin-duplicate-finder':
+        specifier: workspace:*
+        version: link:../../plugins/music/duplicate-finder
       '@lounge/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
@@ -280,21 +286,21 @@ importers:
       '@lounge/plugin-shortcuts':
         specifier: workspace:*
         version: link:../../plugins/shared/shortcuts
-      '@lounge/plugin-skip-clipboard':
-        specifier: workspace:*
-        version: link:../../plugins/music/skip-clipboard
       '@lounge/plugin-sleep-timer':
         specifier: workspace:*
         version: link:../../plugins/music/sleep-timer
+      '@lounge/plugin-stats-for-nerds':
+        specifier: workspace:*
+        version: link:../../plugins/music/stats-for-nerds
       '@lounge/plugin-synced-lyrics':
         specifier: workspace:*
         version: link:../../plugins/music/synced-lyrics
+      '@lounge/plugin-video-toggle':
+        specifier: workspace:*
+        version: link:../../plugins/music/video-toggle
       '@lounge/plugin-vim-mode':
         specifier: workspace:*
         version: link:../../plugins/music/vim-mode
-      '@lounge/plugin-volume-step':
-        specifier: workspace:*
-        version: link:../../plugins/music/volume-step
       '@lounge/shell':
         specifier: workspace:*
         version: link:../../packages/shell
@@ -418,6 +424,19 @@ importers:
   packages/core: {}
 
   packages/i18n:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+
+  packages/innertube:
+    dependencies:
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../store
+      youtubei.js:
+        specifier: 'catalog:'
+        version: 18.3.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -547,6 +566,44 @@ importers:
         specifier: 'catalog:'
         version: 24.19.5
 
+  plugins/music/disliked-filter:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../../packages/store
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+
+  plugins/music/duplicate-finder:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+      '@lounge/innertube':
+        specifier: workspace:*
+        version: link:../../../packages/innertube
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../../packages/store
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+
   plugins/music/notifications:
     dependencies:
       '@lounge/core':
@@ -623,7 +680,7 @@ importers:
         specifier: 'catalog:'
         version: 24.19.5
 
-  plugins/music/skip-clipboard:
+  plugins/music/sleep-timer:
     dependencies:
       '@lounge/core':
         specifier: workspace:*
@@ -642,11 +699,14 @@ importers:
         specifier: 'catalog:'
         version: 24.19.5
 
-  plugins/music/sleep-timer:
+  plugins/music/stats-for-nerds:
     dependencies:
       '@lounge/core':
         specifier: workspace:*
         version: link:../../../packages/core
+      '@lounge/innertube':
+        specifier: workspace:*
+        version: link:../../../packages/innertube
       '@lounge/plugin-kit':
         specifier: workspace:*
         version: link:../../../packages/plugin-kit
@@ -680,7 +740,7 @@ importers:
         specifier: 'catalog:'
         version: 24.19.5
 
-  plugins/music/vim-mode:
+  plugins/music/video-toggle:
     dependencies:
       '@lounge/core':
         specifier: workspace:*
@@ -699,7 +759,7 @@ importers:
         specifier: 'catalog:'
         version: 24.19.5
 
-  plugins/music/volume-step:
+  plugins/music/vim-mode:
     dependencies:
       '@lounge/core':
         specifier: workspace:*

@@ -14,13 +14,18 @@ describe("configSchema", () => {
 
     expect(parsed.success).toBe(true);
     expect(parsed.data).toStrictEqual({
+      deeplApiKey: "",
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
+      libreTranslateApiKey: "",
+      libreTranslateUrl: "",
       provider: "auto",
       fallback: true,
       targetLang: "en",
       translate: false,
+      translateMixedLanguage: true,
+      translationProvider: "google",
     });
   });
 
@@ -35,13 +40,18 @@ describe("configSchema", () => {
     });
 
     expect(parsed.data).toStrictEqual({
+      deeplApiKey: "",
       display: "tab",
       fontSize: 20,
       knownLanguages: ["en", "es"],
+      libreTranslateApiKey: "",
+      libreTranslateUrl: "",
       provider: "auto",
       fallback: true,
       targetLang: "pt-BR",
       translate: true,
+      translateMixedLanguage: true,
+      translationProvider: "google",
     });
   });
 
@@ -100,8 +110,30 @@ describe("configSchema", () => {
     }
   });
 
+  it("rejects a translation provider there is no implementation for", () => {
+    for (const translationProvider of ["proton", "google-free", "", null, 1]) {
+      expect(configSchema.safeParse({ translationProvider }).success).toBe(
+        false
+      );
+    }
+  });
+
   it("rejects a translate flag that is not a boolean", () => {
     expect(configSchema.safeParse({ translate: "yes" }).success).toBe(false);
+  });
+
+  it("accepts and reads a stored mixed-language switch", () => {
+    expect(
+      configSchema.safeParse({ translateMixedLanguage: false }).success
+    ).toBe(true);
+    expect(
+      readConfig(readerWith({ translateMixedLanguage: false }))
+        .translateMixedLanguage
+    ).toBe(false);
+    expect(
+      readConfig(readerWith({ translateMixedLanguage: "no" }))
+        .translateMixedLanguage
+    ).toBe(true);
   });
 
   it("shows the lyrics in YouTube's lyrics tab unless another surface is asked for", () => {
@@ -160,13 +192,18 @@ describe(parseKnownLanguages, () => {
 describe(readConfig, () => {
   it("applies the defaults when nothing was ever stored", () => {
     expect(readConfig(readerWith({}))).toStrictEqual({
+      deeplApiKey: "",
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
+      libreTranslateApiKey: "",
+      libreTranslateUrl: "",
       provider: "auto",
       fallback: true,
       targetLang: "en",
       translate: false,
+      translateMixedLanguage: true,
+      translationProvider: "google",
     });
   });
 
@@ -174,34 +211,48 @@ describe(readConfig, () => {
     expect(
       readConfig(
         readerWith({
+          deeplApiKey: "key:fx",
           fontSize: 18,
           knownLanguages: ["es"],
+          libreTranslateApiKey: "libre-key",
+          libreTranslateUrl: "http://localhost:5000",
           provider: "auto",
           fallback: true,
           targetLang: "de",
           translate: true,
+          translationProvider: "deepl",
         })
       )
     ).toStrictEqual({
+      deeplApiKey: "key:fx",
       display: "tab",
       fontSize: 18,
       knownLanguages: ["es"],
+      libreTranslateApiKey: "libre-key",
+      libreTranslateUrl: "http://localhost:5000",
       provider: "auto",
       fallback: true,
       targetLang: "de",
       translate: true,
+      translateMixedLanguage: true,
+      translationProvider: "deepl",
     });
   });
 
   it("accepts the settings string form of the known languages", () => {
     expect(readConfig(readerWith({ knownLanguages: "en, es" }))).toStrictEqual({
+      deeplApiKey: "",
       display: "tab",
       fontSize: 16,
       knownLanguages: ["en", "es"],
+      libreTranslateApiKey: "",
+      libreTranslateUrl: "",
       provider: "auto",
       fallback: true,
       targetLang: "en",
       translate: false,
+      translateMixedLanguage: true,
+      translationProvider: "google",
     });
   });
 
@@ -217,13 +268,18 @@ describe(readConfig, () => {
         })
       )
     ).toStrictEqual({
+      deeplApiKey: "",
       display: "tab",
       fontSize: 16,
       knownLanguages: [],
+      libreTranslateApiKey: "",
+      libreTranslateUrl: "",
       provider: "auto",
       fallback: true,
       targetLang: "en",
       translate: true,
+      translateMixedLanguage: true,
+      translationProvider: "google",
     });
   });
 

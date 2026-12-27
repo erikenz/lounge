@@ -107,3 +107,43 @@ export const DISPLAY_MODES = ["tab", "page", "window"] as const;
 
 /** Default display: inside YouTube's lyrics tab, no floating box. */
 export const DEFAULT_DISPLAY = "tab";
+
+/**
+ * Which translation service the optional translation request goes to.
+ *
+ * `google` is the keyless `gtx` endpoint the plugin has always used; `deepl`
+ * uses the official API with a user-provided key; `libretranslate` talks to a
+ * user-supplied instance URL (self-hosted or hosted) with an optional key.
+ */
+export const TRANSLATION_PROVIDER_PATH = "translationProvider";
+
+/** The translation provider values {@link TRANSLATION_PROVIDER_PATH} accepts. */
+export const TRANSLATION_PROVIDERS = [
+  "google",
+  "deepl",
+  "libretranslate",
+] as const;
+
+/** One accepted translation provider id. */
+export type TranslationProvider = (typeof TRANSLATION_PROVIDERS)[number];
+
+/** Default translation provider: the keyless Google endpoint, as before. */
+export const DEFAULT_TRANSLATION_PROVIDER: TranslationProvider = "google";
+
+/** DeepL API key; empty means DeepL is not configured. */
+export const DEEPL_API_KEY_PATH = "deeplApiKey";
+
+/** Base URL of a LibreTranslate instance; empty means not configured. */
+export const LIBRETRANSLATE_URL_PATH = "libreTranslateUrl";
+
+/** Optional API key for a LibreTranslate instance that requires one. */
+export const LIBRETRANSLATE_API_KEY_PATH = "libreTranslateApiKey";
+
+/**
+ * Whether lines whose language the listener does not speak are translated in a
+ * mixed-language song instead of treating the whole lyric set as one language.
+ */
+export const MIXED_LANGUAGE_PATH = "translateMixedLanguage";
+
+/** Default: mixed-language lines are translated (best effort on Google). */
+export const DEFAULT_MIXED_LANGUAGE = true;

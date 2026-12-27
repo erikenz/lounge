@@ -34,11 +34,6 @@ const PANEL_WIDTH = 280;
 const PANEL_HEIGHT = 130;
 /** Bottom of the bottom-left stack, under the two volume panels. */
 const DEFAULT_POSITION = { x: 60, y: 900 } as const;
-/**
- * Whether the panel opens on enable. Off by default: an always-on-top panel that
- * appears on every launch covers the page the app exists to show.
- */
-const AUTO_OPEN_PANEL_PATH = "autoOpenPanel";
 /** Panel command that opens this plugin's own panel. */
 export const OPEN_PANEL_ACTION = "open-panel";
 /** Two rates closer than this are the same rate: the wire carries doubles. */
@@ -109,14 +104,6 @@ const openPanel = (ctx: PluginContext): void => {
   });
 };
 
-/** Startup: only a user who asked for the panel gets it. */
-const overlay = (ctx: PluginContext): Promise<void> => {
-  if (ctx.get(AUTO_OPEN_PANEL_PATH) === true) {
-    openPanel(ctx);
-  }
-  return Promise.resolve();
-};
-
 /**
  * The panel's commands, plus the one action that needs the window itself.
  * `open-panel` is handled here because opening the window is this module's
@@ -134,7 +121,6 @@ const plugin: PluginDefinition = {
   component,
   config: {
     schema: z.object({
-      [AUTO_OPEN_PANEL_PATH]: z.boolean().default(false),
       [APPLIED_RATE_PATH]: z.number().min(MIN_RATE).max(MAX_RATE).optional(),
       [DEFAULT_RATE_PATH]: z
         .number()
@@ -148,7 +134,6 @@ const plugin: PluginDefinition = {
   id: "playback-speed",
   name: "Playback speed",
   openPanel,
-  overlay,
   settings: {
     fields: [
       {
@@ -158,11 +143,6 @@ const plugin: PluginDefinition = {
         min: MIN_RATE,
         step: RATE_STEP,
         type: "number",
-      },
-      {
-        key: AUTO_OPEN_PANEL_PATH,
-        label: "Open control panel automatically",
-        type: "boolean",
       },
     ],
   },

@@ -1,8 +1,14 @@
+import { Script } from "node:vm";
+
 import type { PluginContext, PluginContextDeps } from "@lounge/plugin-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CANCEL_ACTION, handlePanelCommand, START_ACTION } from "./commands";
 import plugin, { OPEN_PANEL_ACTION } from "./index";
+import {
+  renderSleepTimerScript,
+  renderSleepTimerTeardownScript,
+} from "./script";
 import { createTestContext } from "./test-support";
 
 const transportSeam = (
@@ -194,31 +200,6 @@ describe("index", () => {
     });
   });
 
-  describe("sleep-timer overlay", () => {
-    it("opens nothing at startup by default", async () => {
-      const { cleanup, ctx, overlays } = await createTestContext(plugin);
-
-      await plugin.overlay?.(ctx);
-
-      expect(overlays).toHaveLength(0);
-
-      await cleanup();
-    });
-
-    it("opens one 280x150 panel at startup when auto-open is armed", async () => {
-      const { cleanup, ctx, overlays } = await createTestContext(plugin);
-
-      ctx.set("autoOpenPanel", true);
-      await plugin.overlay?.(ctx);
-
-      expect(overlays).toHaveLength(1);
-      expect(overlays[0]?.options.width).toBe(280);
-      expect(overlays[0]?.options.height).toBe(150);
-
-      await cleanup();
-    });
-  });
-
   describe("sleep-timer panel open", () => {
     it("opens the panel on demand, with the config off", async () => {
       const { cleanup, ctx, overlays } = await createTestContext(plugin);
@@ -263,5 +244,20 @@ describe("index", () => {
       vi.useRealTimers();
       await cleanup();
     });
+  });
+});
+
+describe("sleep-timer script", () => {
+  it("renders parseable widget and teardown scripts", () => {
+    for (const script of [
+      renderSleepTimerScript({
+        defaultMinutes: 30,
+        maxMinutes: 480,
+        minMinutes: 1,
+      }),
+      renderSleepTimerTeardownScript(),
+    ]) {
+      expect(() => new Script(script)).not.toThrow();
+    }
   });
 });

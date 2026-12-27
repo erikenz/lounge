@@ -126,6 +126,7 @@ const STYLES = `
   }
 
   .panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     max-height: calc(100vh - 64px);
@@ -218,15 +219,51 @@ const STYLES = `
     flex: 0 0 auto;
   }
 
-  .warning {
-    border-left: 2px solid #e0a26a;
-    margin: 8px 0 0;
-    padding-left: 8px;
+  .inject-warning {
+    position: relative;
+    flex: 0 0 auto;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid #e0a26a;
+    border-radius: 50%;
     color: #e0a26a;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: help;
   }
 
-  .warning::before {
-    content: "⚠ ";
+  .inject-warning::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 10;
+    width: max-content;
+    max-width: 300px;
+    padding: 6px 8px;
+    border: 1px solid #e0a26a;
+    border-radius: 6px;
+    background: #17171d;
+    color: #e7e7ea;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+    white-space: normal;
+    text-align: left;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .inject-warning:hover::after,
+  .inject-warning:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
   }
 
   .failed {
@@ -254,25 +291,46 @@ const STYLES = `
     color: #8b8b95;
   }
 
-  .field input[type="number"],
-  .field input[type="text"],
-  .field select {
-    flex: 0 0 180px;
-    background: #0d0d11;
-    border: 1px solid #26262e;
-    border-radius: 5px;
-    color: #e7e7ea;
-    font: inherit;
-    padding: 3px 6px;
+  .field > select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8b95' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 14px 14px;
+    padding-right: 28px;
   }
 
-  .field input:focus,
-  .field select:focus {
+  .field > select option {
+    background: #0d0d11;
+    color: #e7e7ea;
+  }
+
+  .field > input[type="number"],
+  .field > input[type="text"],
+  .field > select {
+    flex: 0 0 200px;
+    min-width: 0;
+    box-sizing: border-box;
+    height: 30px;
+    background: #0d0d11;
+    border: 1px solid #2a2a33;
+    border-radius: 10px;
+    color: #e7e7ea;
+    font: inherit;
+    padding: 4px 9px;
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .field > input[type="number"]:focus,
+  .field > input[type="text"]:focus,
+  .field > select:focus {
     border-color: #7ad3c3;
+    box-shadow: 0 0 0 3px rgb(122 211 195 / 18%);
     outline: none;
   }
 
-  .field input[type="checkbox"] {
+  .field > input[type="checkbox"] {
     accent-color: #7ad3c3;
     margin-left: auto;
   }
@@ -334,23 +392,77 @@ const STYLES = `
 
   button {
     background: #22222b;
-    border: 1px solid #26262e;
-    border-radius: 6px;
+    border: 1px solid #2a2a33;
+    border-radius: 8px;
     color: #e7e7ea;
     cursor: pointer;
     font: inherit;
-    padding: 3px 10px;
+    min-height: 28px;
+    padding: 4px 11px;
+    transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
   }
 
-  button:hover,
+  button:hover {
+    background: #2a2a35;
+    border-color: #3a3a45;
+  }
+
   button:focus-visible {
     border-color: #7ad3c3;
+    box-shadow: 0 0 0 3px rgb(122 211 195 / 18%);
     outline: none;
   }
 
   button.on {
     border-color: #7ad3c3;
     color: #7ad3c3;
+  }
+
+  button.danger {
+    border-color: #e06a6a;
+    color: #e06a6a;
+  }
+
+  button.danger:hover,
+  button.danger:focus-visible {
+    border-color: #ff8a8a;
+    color: #ff8a8a;
+  }
+
+  .confirm-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 55%);
+  }
+
+  .confirm-backdrop[hidden] {
+    display: none;
+  }
+
+  .confirm {
+    width: 300px;
+    max-width: 100%;
+    padding: 14px;
+    border: 1px solid #26262e;
+    border-radius: 10px;
+    background: #17171d;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+  }
+
+  .confirm-message {
+    margin: 0 0 12px;
+    color: #e7e7ea;
+  }
+
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
 
   .toggle.armed {
@@ -376,7 +488,15 @@ const STYLES = `
   ${LOUNGE_UI_STYLES}
 `;
 
+interface ConfirmParts {
+  readonly backdrop: HTMLElement;
+  readonly cancel: HTMLButtonElement;
+  readonly confirm: HTMLButtonElement;
+  readonly message: HTMLElement;
+}
+
 interface DialogParts {
+  readonly confirm: ConfirmParts;
   readonly host: HTMLElement;
   readonly list: HTMLElement;
   readonly root: ShadowRoot;
@@ -636,6 +756,39 @@ export const startSettingsDialog = (
     value: SettingsCommand["value"]
   ): void => {
     sendSettings({ action: "set-config", path, pluginId, value });
+  };
+
+  interface PendingReset {
+    readonly name: string;
+    readonly pluginId: string;
+    readonly returnFocus: HTMLElement | undefined;
+  }
+
+  let pendingReset: PendingReset | undefined;
+
+  const openResetConfirm = (
+    entry: PluginStateEntry,
+    returnFocus: HTMLElement
+  ): void => {
+    const current = parts;
+    if (current === undefined) {
+      return;
+    }
+    pendingReset = { name: entry.name, pluginId: entry.id, returnFocus };
+    current.confirm.message.textContent = `Reset ${entry.name} to its defaults? This restores every setting for this plugin and cannot be undone.`;
+    current.confirm.backdrop.hidden = false;
+    current.confirm.cancel.focus();
+  };
+
+  const closeResetConfirm = (restoreFocus: boolean): void => {
+    const pending = pendingReset;
+    pendingReset = undefined;
+    if (parts !== undefined) {
+      parts.confirm.backdrop.hidden = true;
+    }
+    if (restoreFocus && pending?.returnFocus !== undefined) {
+      pending.returnFocus.focus();
+    }
   };
 
   const debounce = (key: string, task: () => void): void => {
@@ -1058,13 +1211,12 @@ export const startSettingsDialog = (
 
   const resetButton = (entry: PluginStateEntry): HTMLElement => {
     const button = document.createElement("button");
-    button.className = "reset";
+    button.className = "reset danger";
     button.type = "button";
     button.textContent = "Reset to defaults";
     button.title = "Reset this plugin's settings to their schema defaults";
     button.addEventListener("click", () => {
-      showStatus(`resetting ${entry.id}…`);
-      sendSettings({ action: "reset-config", pluginId: entry.id });
+      openResetConfirm(entry, button);
     });
     return button;
   };
@@ -1081,6 +1233,17 @@ export const startSettingsDialog = (
     return button;
   };
 
+  const warningBadge = (warning: string): HTMLElement => {
+    const badge = document.createElement("span");
+    badge.className = "inject-warning";
+    badge.setAttribute("tabindex", "0");
+    badge.setAttribute("role", "img");
+    badge.setAttribute("aria-label", `Injection warning: ${warning}`);
+    badge.dataset.tip = warning;
+    badge.textContent = "!";
+    return badge;
+  };
+
   const card = (entry: PluginStateEntry): HTMLElement => {
     const container = document.createElement("section");
     container.className = entry.enabled ? "plugin" : "plugin off";
@@ -1091,7 +1254,14 @@ export const startSettingsDialog = (
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = entry.name;
-    head.append(name, toggle(entry));
+    head.append(name);
+    if (entry.warning !== undefined) {
+      // The marker and the warning are one element: a marker without the
+      // reason, or a reason buried in the description, would either nag or get
+      // skimmed. The full text lives in the tooltip the marker owns.
+      head.append(warningBadge(entry.warning));
+    }
+    head.append(toggle(entry));
     container.append(head);
 
     if (entry.description !== undefined) {
@@ -1107,15 +1277,6 @@ export const startSettingsDialog = (
       badge.className = "failed";
       badge.textContent = failed;
       container.append(badge);
-    }
-
-    if (entry.warning !== undefined) {
-      // The badge and the warning are one element: a marker without the reason,
-      // or a reason buried in the description, would either nag or get skimmed.
-      const warning = document.createElement("p");
-      warning.className = "warning";
-      warning.textContent = entry.warning;
-      container.append(warning);
     }
 
     const actions = document.createElement("div");
@@ -1439,13 +1600,60 @@ export const startSettingsDialog = (
     list.className = "plugins";
 
     scroll.append(appHeading, app, pluginsHeading, status, list);
-    panel.append(header, scroll);
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "confirm-backdrop";
+    backdrop.hidden = true;
+
+    const confirmBox = document.createElement("section");
+    confirmBox.className = "confirm";
+    confirmBox.setAttribute("role", "alertdialog");
+    confirmBox.setAttribute("aria-modal", "true");
+    confirmBox.setAttribute("aria-label", "Confirm reset");
+
+    const confirmMessage = document.createElement("p");
+    confirmMessage.className = "confirm-message";
+
+    const confirmCancel = document.createElement("button");
+    confirmCancel.type = "button";
+    confirmCancel.textContent = "Cancel";
+    confirmCancel.addEventListener("click", () => {
+      closeResetConfirm(true);
+    });
+
+    const confirmReset = document.createElement("button");
+    confirmReset.type = "button";
+    confirmReset.className = "danger";
+    confirmReset.textContent = "Reset settings";
+    confirmReset.addEventListener("click", () => {
+      const pending = pendingReset;
+      if (pending === undefined) {
+        return;
+      }
+      closeResetConfirm(false);
+      showStatus(`resetting ${pending.pluginId}…`);
+      sendSettings({ action: "reset-config", pluginId: pending.pluginId });
+    });
+
+    const confirmActions = document.createElement("div");
+    confirmActions.className = "confirm-actions";
+    confirmActions.append(confirmCancel, confirmReset);
+    confirmBox.append(confirmMessage, confirmActions);
+    backdrop.append(confirmBox);
+
+    panel.append(header, scroll, backdrop);
     root.append(style, panel);
 
     return {
       autoHideMenuBar: menu.autoHideMenuBar,
       checkForUpdates: updates.checkForUpdates,
       checkOnStart: updates.checkOnStart,
+      confirm: {
+        backdrop,
+        cancel: confirmCancel,
+        confirm: confirmReset,
+        message: confirmMessage,
+      },
       host,
       installUpdate: updates.installUpdate,
       list,
@@ -1482,6 +1690,7 @@ export const startSettingsDialog = (
     current.host.remove();
     parts = undefined;
     renderedSignature = "";
+    pendingReset = undefined;
     armed.clear();
     focusables.clear();
     for (const timer of timers.values()) {
@@ -1491,9 +1700,14 @@ export const startSettingsDialog = (
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && parts !== undefined) {
-      closeDialog();
+    if (event.key !== "Escape" || parts === undefined) {
+      return;
     }
+    if (pendingReset !== undefined) {
+      closeResetConfirm(true);
+      return;
+    }
+    closeDialog();
   };
 
   const disposers: (() => void)[] = [];

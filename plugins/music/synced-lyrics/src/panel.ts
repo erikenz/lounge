@@ -20,10 +20,9 @@ import type { SyncedLyricsConfig } from "./config";
 import { installPanel } from "./panel-runtime";
 import { fillLyricRow, isKnownLanguage } from "./row-view";
 import {
-  collectDetectedLanguage,
-  collectTranslatedText,
-  splitTranslatedLines,
-  translateUrl,
+  buildTranslationRequests,
+  parseTranslation,
+  selectTranslationLines,
   translationCacheKey,
 } from "./translate";
 
@@ -46,13 +45,12 @@ export const PANEL_DOCUMENT_TITLE = "Synced lyrics";
  */
 export const renderPanelScript = (config: SyncedLyricsConfig): string => {
   const hooks = [
-    `collectDetectedLanguage: ${collectDetectedLanguage.toString()}`,
-    `collectTranslatedText: ${collectTranslatedText.toString()}`,
+    `buildTranslationRequests: ${buildTranslationRequests.toString()}`,
     `computeActiveLineIndex: ${computeActiveLineIndex.toString()}`,
     `fillLyricRow: ${fillLyricRow.toString()}`,
     `isKnownLanguage: ${isKnownLanguage.toString()}`,
-    `splitTranslatedLines: ${splitTranslatedLines.toString()}`,
-    `translateUrl: ${translateUrl.toString()}`,
+    `parseTranslation: ${parseTranslation.toString()}`,
+    `selectTranslationLines: ${selectTranslationLines.toString()}`,
     `translationCacheKey: ${translationCacheKey.toString()}`,
   ].join(",\n");
 

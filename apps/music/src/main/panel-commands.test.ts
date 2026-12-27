@@ -14,8 +14,6 @@ import type {
 import pictureInPicture from "@lounge/plugin-picture-in-picture";
 import playbackSpeed from "@lounge/plugin-playback-speed";
 import preciseVolume from "@lounge/plugin-precise-volume";
-import skipClipboard from "@lounge/plugin-skip-clipboard";
-import volumeStep from "@lounge/plugin-volume-step";
 import { createConfigStore, createSilentLogger } from "@lounge/store";
 import { describe, expect, it } from "vitest";
 
@@ -81,9 +79,7 @@ describe("panel command contract", () => {
     // definition the app registered, so a new panel action needs no app edit.
     const actionOwners = [
       preciseVolume,
-      skipClipboard,
       channelDefaults,
-      volumeStep,
       pictureInPicture,
       playbackSpeed,
     ];

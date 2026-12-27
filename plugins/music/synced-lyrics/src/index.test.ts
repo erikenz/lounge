@@ -90,8 +90,38 @@ describe("synced-lyrics definition", () => {
       },
       {
         key: "translate",
-        label: "Translate lyrics (sends lyric text to Google Translate)",
+        label: "Translate lyrics (sends lyric text to the selected provider)",
         type: "boolean",
+      },
+      {
+        key: "translateMixedLanguage",
+        label: "Translate mixed-language lines",
+        type: "boolean",
+      },
+      {
+        key: "translationProvider",
+        label: "Translation provider",
+        options: [
+          { label: "Google Translate", value: "google" },
+          { label: "DeepL", value: "deepl" },
+          { label: "LibreTranslate", value: "libretranslate" },
+        ],
+        type: "select",
+      },
+      {
+        key: "deeplApiKey",
+        label: "DeepL API key",
+        type: "string",
+      },
+      {
+        key: "libreTranslateUrl",
+        label: "LibreTranslate URL (e.g. http://localhost:5000)",
+        type: "string",
+      },
+      {
+        key: "libreTranslateApiKey",
+        label: "LibreTranslate API key (optional)",
+        type: "string",
       },
       {
         key: "targetLang",
@@ -510,6 +540,25 @@ describe("synced-lyrics display changes while it runs", () => {
     const [last = ""] = harness.injections.slice(-1);
 
     expect(last).toContain('"mode":"page"');
+
+    dispose?.();
+  });
+
+  it("re-creates the in-page layer when a translation setting changes", () => {
+    const harness = createComponentContext({
+      display: "tab",
+      translate: true,
+      translationProvider: "google",
+    });
+    const dispose = plugin.component?.(harness.ctx);
+
+    expect(harness.injections).toHaveLength(1);
+
+    harness.setConfig("translationProvider", "deepl");
+
+    // A fresh layer instance reads the new provider and re-applies its payload.
+    expect(harness.injections).toHaveLength(3);
+    expect(harness.injections[2]).toContain('"mode":"tab"');
 
     dispose?.();
   });
