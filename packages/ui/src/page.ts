@@ -20,9 +20,11 @@
  * their element dependency, so a page that installs this runtime has the same
  * controls, behaviors and styles as a host that imports the package properly.
  */
+import { installLoungeUiStyles } from "./install-styles";
 import { installLoungeUi } from "./page-runtime";
 import type { LoungeUiScope } from "./page-runtime";
 
 // SAFETY: the runtime installs on whatever global object evaluates the bundle.
 // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- SAFETY: globalThis is intentionally treated as the page scope the runtime writes to.
 installLoungeUi(globalThis as unknown as LoungeUiScope);
+installLoungeUiStyles(document);

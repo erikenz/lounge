@@ -1,4 +1,6 @@
 /** The in-page overlay for `stats-for-nerds`. */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 import { formatStatNumber } from "./stats";
 
 export const STATS_STATE = "__loungeStatsForNerds";
@@ -29,6 +31,17 @@ export const renderStatsScript = (payload: StatsPayload | null): string => {
   const STATE_KEY = ${JSON.stringify(STATS_STATE)};
   const PAYLOAD = ${data};
   const formatStatNumber = ${formatStatNumber.toString()};
+  const YTM = ${JSON.stringify(YOUTUBE_SELECTORS.music)};
+  const VIDEO_SELECTOR = ${JSON.stringify(YOUTUBE_SELECTORS.media.video)};
+  const findFirst = (selectors) => {
+    for (const selector of selectors) {
+      const element = doc.querySelector(selector);
+      if (element) {
+        return element;
+      }
+    }
+    return null;
+  };
   const previous = globalThis[STATE_KEY];
   const wasOpen = Boolean(previous && previous.isOpen);
   if (previous && typeof previous.teardown === "function") {
@@ -40,14 +53,14 @@ export const renderStatsScript = (payload: StatsPayload | null): string => {
   const style = doc.createElement("style");
   style.id = "lounge-stats-style";
   style.textContent = [
-    "#lounge-stats-button{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;opacity:.9}#lounge-stats-button:hover{background:rgba(255,255,255,.1);opacity:1}#lounge-stats-button svg{display:block;pointer-events:none}",
-    "#lounge-stats-overlay{position:fixed;right:16px;top:72px;z-index:2147483646;width:300px;max-width:calc(100vw - 32px);padding:10px 12px;border-radius:10px;background:rgba(14,14,18,.94);border:1px solid rgba(255,255,255,.12);color:#f2f2f5;font:11px/1.5 system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.45)}",
+    "#lounge-stats-button svg{display:block;pointer-events:none}",
+    "#lounge-stats-overlay{position:fixed;right:16px;top:72px;z-index:2147483646;width:300px;max-width:calc(100vw - 32px);padding:10px 12px;border-radius:calc(var(--radius) * 1.8);background:var(--card);border:1px solid var(--border);color:var(--foreground);font:11px/1.5 var(--font-sans);box-shadow:0 12px 30px rgb(0 0 0 / 45%)}",
     "#lounge-stats-overlay h3{margin:0 0 2px;font-size:12px}",
-    "#lounge-stats-overlay .sub{color:#8b8b95;margin-bottom:8px;word-break:break-word}",
+    "#lounge-stats-overlay .sub{color:var(--muted-foreground);margin-bottom:8px;word-break:break-word}",
     "#lounge-stats-overlay .row{display:flex;justify-content:space-between;gap:10px;padding:1px 0}",
-    "#lounge-stats-overlay .label{color:#8b8b95}",
+    "#lounge-stats-overlay .label{color:var(--muted-foreground)}",
     "#lounge-stats-overlay .value{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}",
-    "#lounge-stats-overlay .status{color:#e0a26a;margin-top:6px}",
+    "#lounge-stats-overlay .status{color:var(--warning);margin-top:6px}",
   ].join("\\n");
   doc.head.appendChild(style);
   cleanups.push(() => style.remove());
@@ -57,6 +70,8 @@ export const renderStatsScript = (payload: StatsPayload | null): string => {
   button.id = "lounge-stats-button";
   button.title = "Stats for nerds";
   button.setAttribute("aria-label", "Stats for nerds");
+  button.className =
+    "lounge-ui-button lounge-ui-button--ghost lounge-ui-button--icon-lg lounge-ui-scope";
   // A bar-chart glyph, matching the monochrome icon style of the player bar.
   const svgNs = "http://www.w3.org/2000/svg";
   const svg = doc.createElementNS(svgNs, "svg");
@@ -76,23 +91,10 @@ export const renderStatsScript = (payload: StatsPayload | null): string => {
   // immediately to the left of the volume control when that menu is absent.
   // YTM's player bar itself opens the song view on click, so attach() only
   // moves our own node; the click handlers stop propagation separately.
-  const findMoreMenu = () => {
-    const direct =
-      doc.querySelector("ytmusic-player-bar ytmusic-menu-renderer.menu") ||
-      doc.querySelector("ytmusic-player-bar ytmusic-menu-renderer");
-    if (direct) {
-      return direct;
-    }
-    return (
-      doc.querySelector("ytmusic-player-bar #more-button") ||
-      doc.querySelector("ytmusic-player-bar .expand-button") ||
-      null
-    );
-  };
-  const findVolume = () =>
-    doc.querySelector("ytmusic-player-bar #volume-slider") ||
-    doc.querySelector("ytmusic-player-bar tp-yt-paper-slider.volume-slider") ||
-    null;
+  const findMoreMenu = () =>
+    findFirst(YTM.playerBarMenuFallbacks) ||
+    findFirst(YTM.playerBarMoreFallbacks);
+  const findVolume = () => findFirst(YTM.playerBarVolumeFallbacks);
   const attach = () => {
     const menu = findMoreMenu();
     if (menu && menu.parentElement) {
@@ -109,9 +111,7 @@ export const renderStatsScript = (payload: StatsPayload | null): string => {
       return;
     }
     const container =
-      doc.querySelector("#right-controls") ||
-      doc.querySelector("ytmusic-player-bar") ||
-      doc.body;
+      findFirst(YTM.playerBarContainerFallbacks) || doc.body;
     if (container && button.parentElement !== container) {
       container.appendChild(button);
     }
@@ -138,6 +138,7 @@ export const renderStatsScript = (payload: StatsPayload | null): string => {
 
   const overlay = doc.createElement("div");
   overlay.id = "lounge-stats-overlay";
+  overlay.className = "lounge-ui-scope";
   overlay.hidden = !wasOpen;
   const renderRows = (rows) => {
     for (const [label, value] of rows) {
@@ -220,7 +221,7 @@ export const renderStatsScript = (payload: StatsPayload | null): string => {
       techRows[label] = right;
     }
     const updateTech = () => {
-      const video = doc.querySelector("video");
+      const video = doc.querySelector(VIDEO_SELECTOR);
       if (!video) {
         return;
       }

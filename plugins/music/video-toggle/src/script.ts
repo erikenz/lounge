@@ -8,6 +8,8 @@
  * are toggled alongside it, and YTM's own Song/Video switcher is re-enabled so
  * the listener can still switch per track.
  */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 export const VIDEO_TOGGLE_STATE = "__loungeVideoToggle";
 
 export const VIDEO_MODES = ["song", "video"] as const;
@@ -16,6 +18,7 @@ export const DEFAULT_VIDEO_MODE: VideoMode = "song";
 
 export const renderVideoToggleScript = (mode: VideoMode): string => `(() => {
   const STATE_KEY = ${JSON.stringify(VIDEO_TOGGLE_STATE)};
+  const YTM = ${JSON.stringify(YOUTUBE_SELECTORS.music.videoToggle)};
   const DEFAULT_MODE = ${JSON.stringify(mode)};
   const previous = globalThis[STATE_KEY];
   if (previous && typeof previous.teardown === "function") {
@@ -39,27 +42,27 @@ export const renderVideoToggleScript = (mode: VideoMode): string => `(() => {
     }
   };
   const hasVideoForTrack = () =>
-    Boolean(doc.querySelector("#song-video video, #song-video .html5-video-player"));
+    Boolean(doc.querySelector(YTM.songVideoMediaSelector));
 
   const applyMode = (songMode) => {
-    doc.querySelectorAll("ytmusic-player").forEach((player) => {
+    doc.querySelectorAll(YTM.playerSelector).forEach((player) => {
       remember(player);
       player.setAttribute("playback-mode", songMode ? "ATV_PREFERRED" : "OMV_PREFERRED");
     });
-    const video = doc.querySelector("#song-video");
+    const video = doc.querySelector(YTM.songVideoSelector);
     if (video) {
       remember(video);
       video.style.display = songMode ? "none" : "block";
     }
-    const image = doc.querySelector("#song-image");
+    const image = doc.querySelector(YTM.songImageSelector);
     if (image) {
       remember(image);
       image.style.display = songMode ? "block" : "none";
     }
-    doc.querySelectorAll("ytmusic-player-page").forEach((page) => {
+    doc.querySelectorAll(YTM.playerPageSelector).forEach((page) => {
       page.setAttribute("has-av-switcher", "");
     });
-    doc.querySelectorAll("ytmusic-av-toggle").forEach((toggle) => {
+    doc.querySelectorAll(YTM.avToggleSelector).forEach((toggle) => {
       toggle.removeAttribute("toggle-disabled");
     });
   };
@@ -74,7 +77,7 @@ export const renderVideoToggleScript = (mode: VideoMode): string => `(() => {
     if (Date.now() - lastUserToggle < USER_GRACE_MS) {
       return;
     }
-    const player = doc.querySelector("ytmusic-player");
+    const player = doc.querySelector(YTM.playerSelector);
     if (!player) {
       return;
     }

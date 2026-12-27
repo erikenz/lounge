@@ -12,23 +12,16 @@
  * not built the player yet), a compact replacement slider is injected until the
  * native one appears.
  */
-export const PRECISE_VOLUME_STATE = "__loungePreciseVolume";
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 
-const SLIDER_SELECTORS = [
-  "tp-yt-paper-slider#volume-slider",
-  "ytmusic-player-bar #volume-slider",
-  "#volume-slider",
-  "tp-yt-paper-slider#volume",
-  "ytmusic-player-bar #volume",
-  "#volume",
-  "ytmusic-player-bar tp-yt-paper-slider",
-];
+export const PRECISE_VOLUME_STATE = "__loungePreciseVolume";
 
 export const renderPreciseVolumeScript = (step: number): string => {
   const safeStep = Number.isFinite(step) && step > 0 ? step : 0.01;
   return `(() => {
   const STEP = ${JSON.stringify(safeStep)};
-  const SELECTORS = ${JSON.stringify(SLIDER_SELECTORS)};
+  const SELECTORS = ${JSON.stringify(YOUTUBE_SELECTORS.music.volumeSliderFallbacks)};
+  const VIDEO_SELECTOR = ${JSON.stringify(YOUTUBE_SELECTORS.media.video)};
   const STATE_KEY = ${JSON.stringify(PRECISE_VOLUME_STATE)};
   const previous = globalThis[STATE_KEY];
   if (previous && typeof previous.teardown === "function") {
@@ -64,23 +57,24 @@ export const renderPreciseVolumeScript = (step: number): string => {
   };
   const cleanups = [];
   const videoVolume = () => {
-    const video = doc.querySelector("video");
+    const video = doc.querySelector(VIDEO_SELECTOR);
     return video && typeof video.volume === "number" ? video.volume : 0;
   };
 
   const readout = doc.createElement("div");
   readout.id = "lounge-precise-volume-readout";
+  readout.className = "lounge-ui-scope";
   readout.style.cssText = [
     "position:fixed",
     "left:16px",
     "bottom:72px",
     "z-index:2147483646",
     "padding:4px 8px",
-    "border-radius:6px",
-    "background:rgba(14,14,18,.92)",
-    "border:1px solid rgba(255,255,255,.12)",
-    "color:#f2f2f5",
-    "font:600 12px/1.2 system-ui,sans-serif",
+    "border-radius:calc(var(--radius) * 1.4)",
+    "background:var(--card)",
+    "border:1px solid var(--border)",
+    "color:var(--foreground)",
+    "font:600 12px/1.2 var(--font-sans)",
     "font-variant-numeric:tabular-nums",
     "pointer-events:none",
     "opacity:1",
@@ -164,6 +158,7 @@ export const renderPreciseVolumeScript = (step: number): string => {
     }
     const box = doc.createElement("div");
     box.id = "lounge-precise-volume-fallback";
+    box.className = "lounge-ui-scope";
     box.style.cssText = [
       "position:fixed",
       "left:16px",
@@ -173,11 +168,11 @@ export const renderPreciseVolumeScript = (step: number): string => {
       "align-items:center",
       "gap:8px",
       "padding:6px 10px",
-      "border-radius:8px",
-      "background:rgba(14,14,18,.92)",
-      "border:1px solid rgba(255,255,255,.12)",
-      "color:#f2f2f5",
-      "font:12px/1.2 system-ui,sans-serif",
+      "border-radius:calc(var(--radius) * 1.4)",
+      "background:var(--card)",
+      "border:1px solid var(--border)",
+      "color:var(--foreground)",
+      "font:12px/1.2 var(--font-sans)",
     ].join(";");
     const slider = doc.createElement("input");
     slider.type = "range";
@@ -185,7 +180,7 @@ export const renderPreciseVolumeScript = (step: number): string => {
     slider.max = "1";
     slider.step = String(STEP);
     slider.value = String(videoVolume());
-    slider.style.accentColor = "#9fe8c4";
+    slider.style.accentColor = "var(--primary)";
     slider.style.width = "140px";
     const label = doc.createElement("span");
     label.style.fontVariantNumeric = "tabular-nums";

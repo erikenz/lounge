@@ -7,20 +7,14 @@
  * idempotent: re-injecting replaces the previous install, and the teardown
  * script removes all nodes, styles and listeners.
  */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 export const DISLIKED_FILTER_STATE = "__loungeDislikedFilter";
 
 export interface DislikedScriptOptions {
   readonly blockedIds: readonly string[];
   readonly hideInLists: boolean;
 }
-
-const DISLIKE_SELECTORS = [
-  "#button-shape-dislike button",
-  "#button-shape-dislike",
-  "ytmusic-like-button-renderer #button-shape-dislike",
-  '[aria-label*="Dislike" i]',
-  '[title*="Dislike" i]',
-];
 
 export const renderDislikedFilterScript = (
   options: DislikedScriptOptions
@@ -32,7 +26,9 @@ export const renderDislikedFilterScript = (
   const STATE_KEY = ${JSON.stringify(DISLIKED_FILTER_STATE)};
   const BLOCKED_IDS = ${JSON.stringify(ids)};
   const HIDE_IN_LISTS = ${JSON.stringify(options.hideInLists)};
-  const DISLIKE_SELECTORS = ${JSON.stringify(DISLIKE_SELECTORS)};
+  const DISLIKE_SELECTORS = ${JSON.stringify(YOUTUBE_SELECTORS.music.dislikeButtonFallbacks)};
+  const PLAYER_BAR_CONTAINERS = ${JSON.stringify(YOUTUBE_SELECTORS.music.playerBarContainerFallbacks)};
+  const LIST_ITEM_RENDERERS = ${JSON.stringify(YOUTUBE_SELECTORS.music.listItemRenderers)};
   const previous = globalThis[STATE_KEY];
   if (previous && typeof previous.teardown === "function") {
     previous.teardown();
@@ -80,24 +76,22 @@ export const renderDislikedFilterScript = (
   button.title = "Block this track (skip and hide)";
   button.setAttribute("aria-label", "Block this track");
   button.textContent = "Block";
-  button.style.cssText = [
-    "background:transparent",
-    "border:0",
-    "color:inherit",
-    "cursor:pointer",
-    "font:600 11px/1 system-ui,sans-serif",
-    "padding:6px 8px",
-    "opacity:.85",
-  ].join(";");
+  button.className =
+    "lounge-ui-button lounge-ui-button--ghost lounge-ui-button--xs lounge-ui-scope";
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
     button.addEventListener(type, (event) => {
       event.stopPropagation();
     });
   }
-  const findContainer = () =>
-    doc.querySelector("#right-controls") ||
-    doc.querySelector("ytmusic-player-bar") ||
-    doc.body;
+  const findContainer = () => {
+    for (const selector of PLAYER_BAR_CONTAINERS) {
+      const element = doc.querySelector(selector);
+      if (element) {
+        return element;
+      }
+    }
+    return doc.body;
+  };
   const attachButton = () => {
     const container = findContainer();
     if (container && button.parentElement !== container) {
@@ -119,13 +113,7 @@ export const renderDislikedFilterScript = (
     const rules = [];
     for (const id of BLOCKED_IDS) {
       const match = 'a[href*="v=' + id + '"]';
-      for (const tag of [
-        "ytmusic-responsive-list-item-renderer",
-        "ytmusic-player-queue-item",
-        "ytmusic-two-row-item-renderer",
-        "ytmusic-multi-row-list-item-renderer",
-        "ytmusic-playlist-panel-video-wrapper-renderer",
-      ]) {
+      for (const tag of LIST_ITEM_RENDERERS) {
         rules.push(tag + ":has(" + match + ")");
       }
     }

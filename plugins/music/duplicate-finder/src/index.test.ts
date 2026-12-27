@@ -1,5 +1,6 @@
 import { Script } from "node:vm";
 
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describeSettings } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
@@ -302,8 +303,8 @@ describe("duplicate-finder script", () => {
   it("adds the item to the playlist header's three-dot action menu", () => {
     const script = renderDuplicateFinderScript();
 
-    expect(script).toContain("ytmusic-menu-popup-renderer");
-    expect(script).toContain("tp-yt-paper-listbox#items");
+    expect(script).toContain(YOUTUBE_SELECTORS.music.menu.popupSelector);
+    expect(script).toContain(YOUTUBE_SELECTORS.music.menu.listboxSelector);
     expect(script).toContain("Find in playlist");
     expect(script).toContain("loungeDuplicateOverflowX");
     expect(script).toContain("onMenuWheel");

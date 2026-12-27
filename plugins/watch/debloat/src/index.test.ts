@@ -1,3 +1,4 @@
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describe, expect, it } from "vitest";
 
 import plugin, {
@@ -23,7 +24,7 @@ describe("debloat", () => {
     expect(script).toContain("__loungeDebloatTeardown");
     expect(script).toContain("SHORTS_SHELF_SELECTOR");
     expect(script).toContain('"hideShortsShelf":false');
-    expect(script).toContain("ytd-rich-shelf-renderer[is-shorts]");
+    expect(script).toContain(YOUTUBE_SELECTORS.watch.shortsShelfSelector);
     expect(script).toContain("lounge-db-hidden");
   });
 

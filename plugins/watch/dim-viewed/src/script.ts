@@ -1,3 +1,5 @@
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 import type { DimViewedReadConfig } from "./config";
 import { installDimViewed } from "./engine";
 import type { DimViewedEngineConfig } from "./engine";
@@ -9,7 +11,7 @@ export const renderDimViewedScript = (config: DimViewedReadConfig): string => {
     "  if (typeof window.__loungeDimViewedTeardown === 'function') {",
     "    try { window.__loungeDimViewedTeardown(); } catch {}",
     "  }",
-    `  (${installDimViewed.toString()})(${JSON.stringify(engineConfig)});`,
+    `  (${installDimViewed.toString()})(${JSON.stringify(engineConfig)}, ${JSON.stringify(YOUTUBE_SELECTORS)});`,
     "})();",
   ].join("\n");
 };

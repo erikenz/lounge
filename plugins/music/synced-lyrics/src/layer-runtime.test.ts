@@ -14,6 +14,7 @@
  * picker that switches between our rows and theirs, the exact restore of what
  * that hides, and the fallback to the fixed box when the pane is gone.
  */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderLyricsPageScript } from "./page";
@@ -153,7 +154,7 @@ describe("in-page lyrics layer", () => {
     // YouTube's own "Lyrics not available" message never duplicates ours:
     // the tab pane is ours in every view, its own content hidden.
     expect(page.styleText()).toContain(
-      `#tab-renderer[page-type="${LYRICS_PAGE_TYPE_ATTRIBUTE}"]>:not(#lounge-lyrics)`
+      `${YOUTUBE_SELECTORS.music.lyrics.paneSelector}[page-type="${LYRICS_PAGE_TYPE_ATTRIBUTE}"]>:not(#lounge-lyrics)`
     );
   });
 
@@ -462,7 +463,7 @@ describe("in-page lyrics layer", () => {
 });
 
 describe("synced lyrics inside YouTube's lyrics tab", () => {
-  const HIDE_RULE = `#tab-renderer[page-type="${LYRICS_PAGE_TYPE_ATTRIBUTE}"]>:not(#lounge-lyrics)`;
+  const HIDE_RULE = `${YOUTUBE_SELECTORS.music.lyrics.paneSelector}[page-type="${LYRICS_PAGE_TYPE_ATTRIBUTE}"]>:not(#lounge-lyrics)`;
 
   it("anchors its node inside the tab content container", () => {
     const page = runLayerScript(program(tabPayload()));
@@ -485,7 +486,7 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
     // removing the style node is an exact restore. Our node anchors FIRST —
     // a trailing node reads as a picker stuck under their shelf.
     expect(page.pane()?.children.map((child) => child.className)).toStrictEqual(
-      ["lounge-lyrics--tab lounge-lyrics", "queue", "shelf"]
+      ["lounge-lyrics--tab lounge-ui-scope lounge-lyrics", "queue", "shelf"]
     );
   });
 
@@ -503,7 +504,9 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
       page
         .pane()
         ?.children.find(
-          (child) => child.className === "lounge-lyrics--tab lounge-lyrics"
+          (child) =>
+            child.className ===
+            "lounge-lyrics--tab lounge-ui-scope lounge-lyrics"
         )
         ?.children.find((child) => child.className === "lounge-lyrics-picker");
     const provider = picker()?.children.at(0);
@@ -576,7 +579,9 @@ describe("synced lyrics inside YouTube's lyrics tab", () => {
       page
         .pane()
         ?.children.find(
-          (child) => child.className === "lounge-lyrics--tab lounge-lyrics"
+          (child) =>
+            child.className ===
+            "lounge-lyrics--tab lounge-ui-scope lounge-lyrics"
         )
         ?.children.find((child) => child.className === "lounge-lyrics-picker");
     const combobox = picker()?.children.at(0);

@@ -6,6 +6,8 @@
  * shows the rate it last asked for, not a confirmed state — the seam is
  * fire-and-forget, so claiming to know what the element did would be a lie.
  */
+import { LOUNGE_UI_STYLES } from "@lounge/ui/styles";
+
 import { formatRate, PRESET_RATES } from "./speed";
 
 export interface SpeedPanelOptions {
@@ -27,7 +29,7 @@ const statusText = (options: SpeedPanelOptions): string => {
 const buttons = (available: boolean): string =>
   PRESET_RATES.map(
     (rate) =>
-      `<button data-rate="${rate}"${available ? "" : " disabled"}>${formatRate(rate)}</button>`
+      `<button class="lounge-ui-button lounge-ui-button--default" data-rate="${rate}"${available ? "" : " disabled"}>${formatRate(rate)}</button>`
   ).join("\n");
 
 export const renderSpeedPanelHtml = (options: SpeedPanelOptions): string =>
@@ -38,24 +40,19 @@ export const renderSpeedPanelHtml = (options: SpeedPanelOptions): string =>
     '<meta charset="utf-8">',
     "<title>Playback speed</title>",
     "<style>",
-    "html,body{margin:0;height:100%;background:transparent;color:#f2f2f5;",
-    "font:12px/1.4 system-ui,-apple-system,sans-serif;user-select:none}",
-    ".panel{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;",
-    "justify-content:center;height:100%;padding:0 14px;border-radius:10px;",
-    "background:rgba(14,14,18,.92);border:1px solid rgba(255,255,255,.08)}",
+    LOUNGE_UI_STYLES,
+    "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+    ".panel{justify-content:center;padding:0 14px}",
     ".buttons{display:flex;gap:6px}",
-    "button{flex:1;font:inherit;font-weight:600;color:#12121a;background:#9fe8c4;",
-    "border:0;border-radius:8px;padding:7px 0;cursor:pointer}",
-    "button:disabled{background:#3a3a46;color:#7c7c8a;cursor:default}",
-    ".hint{color:#7c7c8a;font-size:11px}",
+    ".buttons button{flex:1;padding-inline:0}",
     "</style>",
     "</head>",
-    "<body>",
-    '<div class="panel">',
+    '<body class="lounge-ui-scope">',
+    '<div class="lounge-ui-panel lounge-ui-panel--fill panel">',
     '<div class="buttons">',
     buttons(options.playbackAvailable),
     "</div>",
-    `<div class="hint" id="status">${statusText(options)}</div>`,
+    `<div class="lounge-ui-hint" id="status">${statusText(options)}</div>`,
     "</div>",
     "<script>",
     'const status=document.getElementById("status");',

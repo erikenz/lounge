@@ -54,6 +54,8 @@
  * self-contained — no imports, no module-scope values, no closures over this
  * module. Types are erased and are therefore free.
  */
+import type { YoutubeSelectors } from "@lounge/core";
+
 import type { LyricsPayload } from "./row-view";
 
 /** The id of the layer's root node, and the only node it looks for. */
@@ -108,6 +110,8 @@ export interface LayerHooks {
    * the factory is absent.
    */
   readonly styles: string;
+  /** Shared YouTube page selectors, passed as data for serialisation. */
+  readonly selectors: YoutubeSelectors;
 }
 
 /** The handle one mounted layer leaves on the page, for re-use and teardown. */
@@ -139,21 +143,25 @@ export const installLyricsLayer = (
   const TEARDOWN = "__loungeLyricsTeardown";
   const EMPTY = "";
 
+  const { music, media } = initialHooks.selectors;
   // YouTube's tab content container: the element whose children swap with the
   // tab selection, and the one carrying `page-type` while it shows lyrics.
-  // Calibrated against the live watch page — `#tab-renderer` today, the tag is
-  // the wider net if the id ever goes away.
-  const PANE_SELECTOR = "#tab-renderer";
-  const PANE_TAG_SELECTOR = "ytmusic-tab-renderer";
+  // Both names live in the shared selector table; the id wins when present and
+  // the tag is the wider net if the id ever goes away.
+  const PANE_SELECTOR = music.lyrics.paneSelector;
+  const PANE_TAG_SELECTOR = music.lyrics.paneTagSelector;
   const LYRICS_PAGE_TYPE = "MUSIC_PAGE_TYPE_TRACK_LYRICS";
   /** The watch page's tab buttons, whose label says which tab is selected. */
-  const TAB_HEADER_SELECTOR = ".tab-header";
+  const TAB_HEADER_SELECTOR = music.lyrics.tabHeaderSelector;
+  const TAB_CONTAINER_SELECTOR = music.lyrics.tabContainerSelector;
+  const PLAYER_SELECTOR = music.lyrics.playerSelector;
+  const VIDEO_SELECTOR = media.video;
   /** How many clock ticks the lyrics pane may be missing before the fallback. */
   const FALLBACK_TICKS = 15;
 
   const STYLES_OWN = [
     "#lounge-lyrics{box-sizing:border-box;display:flex;flex-direction:column;",
-    "color:#f2f2f5;font:13px/1.45 system-ui,-apple-system,sans-serif;",
+    "color:var(--foreground,#f2f2f5);font:13px/1.45 var(--font-sans,system-ui,-apple-system,sans-serif);",
     "user-select:none}",
     "#lounge-lyrics .lounge-lyrics-picker{display:flex;align-items:center;",
     "gap:6px;flex:0 0 auto;padding:8px 0}",
@@ -162,9 +170,9 @@ export const installLyricsLayer = (
     "background:rgba(255,255,255,.06);color:inherit;font:inherit;",
     "font-size:11px;padding:3px 8px;max-width:180px}",
     "#lounge-lyrics .lounge-lyrics-provider:focus-visible{",
-    "border-color:#f2f2f5;outline:none}",
-    "#lounge-lyrics .lounge-lyrics-provider option{background:#17171d;",
-    "color:#f2f2f5}",
+    "border-color:var(--ring,#f2f2f5);outline:none}",
+    "#lounge-lyrics .lounge-lyrics-provider option{background:var(--popover,#17171d);",
+    "color:var(--foreground,#f2f2f5)}",
     // The design-system combobox, when the runtime installed it: keep the
     // row compact in the narrow tab (the shared styles size the row for the
     // settings dialog's wider column).
@@ -173,30 +181,30 @@ export const installLyricsLayer = (
     "#lounge-lyrics .lounge-lyrics-provider-ui input{min-width:0}",
     "#lounge-lyrics .lounge-lyrics-popout{appearance:none;cursor:pointer;",
     "margin-left:auto;padding:5px 10px;border:0;border-radius:8px;",
-    "background:transparent;color:#8a8a99;font:inherit;font-size:17px}",
-    "#lounge-lyrics .lounge-lyrics-popout:hover{color:#f2f2f5;",
+    "background:transparent;color:var(--muted-foreground,#8a8a99);font:inherit;font-size:17px}",
+    "#lounge-lyrics .lounge-lyrics-popout:hover{color:var(--foreground,#f2f2f5);",
     "background:rgba(255,255,255,.08)}",
     "#lounge-lyrics .lounge-lyrics-body{display:flex;flex-direction:column;",
     "flex:1 1 auto;min-height:0}",
     "#lounge-lyrics .lounge-lyrics-title{font-size:12px;font-weight:600;",
     "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-    "#lounge-lyrics .lounge-lyrics-subtitle{font-size:11px;color:#8a8a99;",
+    "#lounge-lyrics .lounge-lyrics-subtitle{font-size:11px;color:var(--muted-foreground,#8a8a99);",
     "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     "#lounge-lyrics .lounge-lyrics-lines{flex:1 1 auto;min-height:0;",
     "margin-top:8px;overflow-y:auto;scrollbar-width:thin;",
     "pointer-events:auto}",
-    "#lounge-lyrics .line{padding:3px 0;color:#9a9aa8;white-space:pre-wrap;",
+    "#lounge-lyrics .line{padding:3px 0;color:var(--muted-foreground,#9a9aa8);white-space:pre-wrap;",
     "font-size:var(--lounge-lyrics-font-size,16px);line-height:1.4;",
     "transition:color 120ms ease-out}",
     "#lounge-lyrics .line .lyrics{display:block}",
     "#lounge-lyrics .line .translation{display:block;font-size:.85em;",
     "opacity:.75;font-weight:400}",
-    "#lounge-lyrics .line.active{color:#f6f6fa;font-weight:600}",
+    "#lounge-lyrics .line.active{color:var(--foreground,#f6f6fa);font-weight:600}",
     // The status is the layer's explanation line and sits directly under the
     // provider picker, persistently: an explanation that scrolls away or
     // flickers is an explanation the reader never sees.
     "#lounge-lyrics .lounge-lyrics-status{flex:0 0 auto;min-height:15px;",
-    "font-size:11px;color:#7c7c8a;padding:0 0 2px}",
+    "font-size:11px;color:var(--muted-foreground,#7c7c8a);padding:0 0 2px}",
     // With no rows at all the pane is the empty state's: a title line and a
     // guidance line, centered, at the sizes the page's own empty message
     // uses — an 11px gray float in a 470px pane read as a broken layer.
@@ -217,7 +225,7 @@ export const installLyricsLayer = (
   const STYLES_FIXED = [
     "#lounge-lyrics.lounge-lyrics--fixed{position:fixed;top:76px;right:16px;",
     "width:340px;max-height:70vh;padding:12px 14px;border-radius:14px;",
-    "border:1px solid rgba(255,255,255,.08);background:rgba(3,3,3,.85);",
+    "border:1px solid var(--border,rgba(255,255,255,.08));background:rgba(3,3,3,.85);",
     "z-index:2147483000;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,.45);",
     "backdrop-filter:blur(8px);pointer-events:none}",
     // The fixed box is not inside a tab, so there is nothing to pick between.
@@ -249,8 +257,8 @@ export const installLyricsLayer = (
   // the comments are never touched, and removed with our style node, so the
   // restore is exact.
   const STYLES_HIDE_SHELF = [
-    `#tab-renderer[page-type="${LYRICS_PAGE_TYPE}"]>:not(#lounge-lyrics),`,
-    `ytmusic-tab-renderer[page-type="${LYRICS_PAGE_TYPE}"]>:not(#lounge-lyrics)`,
+    `${PANE_SELECTOR}[page-type="${LYRICS_PAGE_TYPE}"]>:not(#lounge-lyrics),`,
+    `${PANE_TAG_SELECTOR}[page-type="${LYRICS_PAGE_TYPE}"]>:not(#lounge-lyrics)`,
     "{display:none!important}",
   ].join("");
 
@@ -288,7 +296,7 @@ export const installLyricsLayer = (
       // there, so the walk is a live-DOM affordance only.
       const host =
         typeof tabHeader.closest === "function"
-          ? (tabHeader.closest("tp-yt-paper-tab") ?? tabHeader)
+          ? (tabHeader.closest(TAB_CONTAINER_SELECTOR) ?? tabHeader)
           : tabHeader;
       // The inline style is read as the ATTRIBUTE, not the CSSOM: the fake
       // nodes carry no CSSStyleDeclaration, and the declaration list is all
@@ -588,6 +596,7 @@ export const installLyricsLayer = (
         wantTab ? "lounge-lyrics--tab" : "lounge-lyrics--fixed",
         youtube ? "lounge-lyrics--yt" : EMPTY,
         rows.length === 0 ? "lounge-lyrics--empty" : EMPTY,
+        "lounge-ui-scope",
         "lounge-lyrics",
       ]
         .filter((name) => name !== EMPTY)
@@ -771,9 +780,9 @@ export const installLyricsLayer = (
         showActive(-1);
         return;
       }
-      const video = document.querySelector<HTMLVideoElement>("video");
+      const video = document.querySelector<HTMLVideoElement>(VIDEO_SELECTOR);
       let timeMs = Number.NaN;
-      const player = document.querySelector<PlayerElement>("#movie_player");
+      const player = document.querySelector<PlayerElement>(PLAYER_SELECTOR);
       if (player?.getCurrentTime !== undefined) {
         try {
           const second = player.getCurrentTime();

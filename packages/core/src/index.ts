@@ -96,3 +96,6 @@ export type {
   IntegrationCore,
   IntegrationCoreOptions,
 } from "./integration-core";
+
+export { YOUTUBE_SELECTORS } from "./youtube-selectors";
+export type { YoutubeSelectors } from "./youtube-selectors";

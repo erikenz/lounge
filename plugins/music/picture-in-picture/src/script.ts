@@ -4,10 +4,13 @@
  * through the same `plugin-command` channel the optional panel uses; the panel
  * stays available as a fallback when injection cannot work.
  */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 export const PICTURE_IN_PICTURE_STATE = "__loungePictureInPicture";
 
 export const renderPictureInPictureScript = (): string => `(() => {
   const STATE_KEY = ${JSON.stringify(PICTURE_IN_PICTURE_STATE)};
+  const PLAYER_BAR_CONTAINERS = ${JSON.stringify(YOUTUBE_SELECTORS.music.playerBarContainerFallbacks)};
   const previous = globalThis[STATE_KEY];
   if (previous && typeof previous.teardown === "function") {
     previous.teardown();
@@ -19,15 +22,8 @@ export const renderPictureInPictureScript = (): string => `(() => {
   button.title = "Picture in picture";
   button.setAttribute("aria-label", "Picture in picture");
   button.textContent = "PiP";
-  button.style.cssText = [
-    "background:transparent",
-    "border:0",
-    "color:inherit",
-    "cursor:pointer",
-    "font:600 11px/1 system-ui,sans-serif",
-    "padding:6px 8px",
-    "opacity:.85",
-  ].join(";");
+  button.className =
+    "lounge-ui-button lounge-ui-button--ghost lounge-ui-button--xs lounge-ui-scope";
   const send = (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -53,10 +49,15 @@ export const renderPictureInPictureScript = (): string => `(() => {
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick"]) {
     button.addEventListener(type, swallow);
   }
-  const findContainer = () =>
-    doc.querySelector("#right-controls") ||
-    doc.querySelector("ytmusic-player-bar") ||
-    doc.body;
+  const findContainer = () => {
+    for (const selector of PLAYER_BAR_CONTAINERS) {
+      const element = doc.querySelector(selector);
+      if (element) {
+        return element;
+      }
+    }
+    return doc.body;
+  };
   const attach = () => {
     const container = findContainer();
     if (container && button.parentElement !== container) {

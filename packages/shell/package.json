@@ -21,7 +21,6 @@
     "./remote-debugging": "./src/remote-debugging.ts",
     "./settings-shortcut": "./src/settings-shortcut.ts",
     "./update-model": "./src/update-model.ts",
-    "./update-toast": "./src/update-toast.ts",
     "./updater": "./src/updater.ts",
     "./smoke": "./src/smoke.ts",
     "./state-snapshot": "./src/state-snapshot.ts",

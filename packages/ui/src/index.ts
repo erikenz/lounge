@@ -1,6 +1,10 @@
 /**
  * The Lounge design system: shared, styled controls built on UI SDK.
  *
+ * Styles come from `src/styles.css` (shadcn theme + recipes compiled by
+ * Tailwind to the injected `LOUNGE_UI_STYLES` string); see
+ * `docs/agents/design-system.md`.
+ *
  * UI SDK (`@ui-sdk/core` + `@ui-sdk/web`) supplies the behavior — keyboard
  * navigation, focus, typeahead, popups, ARIA — as custom elements that render
  * unstyled. This package is the Lounge layer on top: it assembles the elements
@@ -37,6 +41,9 @@ import type {
   UiInputGroupElement,
   UiSelectElement,
 } from "@ui-sdk/web";
+
+export { LOUNGE_UI_STYLES } from "./generated-styles";
+export { installLoungeUiStyles } from "./install-styles";
 
 /** Re-exported so hosts type the controls without depending on ui-sdk. */
 export type {
@@ -124,9 +131,30 @@ export interface LoungeInputHandle {
   readonly onValue: (handler: (value: string) => void) => () => void;
 }
 
+/** Button visual variants, mirroring shadcn's Button component. */
+export type LoungeButtonVariant =
+  | "default"
+  | "destructive"
+  | "ghost"
+  | "link"
+  | "outline"
+  | "secondary";
+
+/** Button sizes, mirroring shadcn's Button component. */
+export type LoungeButtonSize =
+  | "default"
+  | "icon"
+  | "icon-lg"
+  | "icon-sm"
+  | "lg"
+  | "sm"
+  | "xs";
+
 export interface LoungeButtonOptions {
   readonly label?: string;
   readonly ariaLabel?: string;
+  readonly variant?: LoungeButtonVariant;
+  readonly size?: LoungeButtonSize;
 }
 
 export interface LoungeButtonHandle {
@@ -493,6 +521,12 @@ export const createButton = (
   if (options.ariaLabel !== undefined) {
     button.setAttribute("aria-label", options.ariaLabel);
   }
+  const variant = options.variant ?? "default";
+  const size = options.size ?? "default";
+  button.className =
+    size === "default"
+      ? `lounge-ui-button lounge-ui-button--${variant}`
+      : `lounge-ui-button lounge-ui-button--${variant} lounge-ui-button--${size}`;
   root.append(button);
 
   return {
@@ -512,447 +546,6 @@ export const createButton = (
     },
   };
 };
-
-/**
- * The CSS for the controls, applied inside the host's shadow root or page
- * stylesheet (the elements are light DOM, so host rules reach them).
- *
- * Tokens come first so a future app can re-skin by overriding five custom
- * properties on its own root.
- */
-export const LOUNGE_UI_STYLES = `
-  ui-combobox, ui-select, ui-input, ui-input-group, ui-button,
-  [data-slot="combobox-content"], [data-slot="select-content"] {
-    --lounge-ui-surface: #0d0d11;
-    --lounge-ui-surface-raised: #17171d;
-    --lounge-ui-border: #2a2a33;
-    --lounge-ui-border-hover: #3a3a45;
-    --lounge-ui-border-focus: #7ad3c3;
-    --lounge-ui-text: #e7e7ea;
-    --lounge-ui-text-dim: #8b8b95;
-    --lounge-ui-accent: #7ad3c3;
-    --lounge-ui-radius: 10px;
-    --lounge-ui-radius-sm: 7px;
-    --lounge-ui-ring: 0 0 0 3px rgb(122 211 195 / 18%);
-    --lounge-ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='%68ttp://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    --lounge-ui-check: url("data:image/svg+xml,%3Csvg xmlns='%68ttp://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-  }
-
-  .lounge-ui-row {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    flex: 0 0 200px;
-    min-width: 0;
-    min-height: 30px;
-    box-sizing: border-box;
-    background: var(--lounge-ui-surface);
-    border: 1px solid var(--lounge-ui-border);
-    border-radius: var(--lounge-ui-radius);
-    color: var(--lounge-ui-text);
-    transition: border-color 120ms ease, box-shadow 120ms ease;
-  }
-
-  .lounge-ui-row:focus-within {
-    border-color: var(--lounge-ui-border-focus);
-    box-shadow: var(--lounge-ui-ring);
-  }
-
-  .lounge-ui-row ui-combobox-input {
-    display: block;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .lounge-ui-row ui-combobox-input input,
-  ui-input-group ui-input input {
-    width: 100%;
-    min-width: 0;
-    height: 28px;
-    box-sizing: border-box;
-    background: transparent;
-    border: 0;
-    border-radius: var(--lounge-ui-radius);
-    color: var(--lounge-ui-text);
-    font: inherit;
-    outline: none;
-    padding: 4px 9px;
-  }
-
-  .lounge-ui-row ui-combobox-input input::placeholder,
-  ui-input-group ui-input input::placeholder {
-    color: var(--lounge-ui-text-dim);
-  }
-
-  .lounge-ui-row [data-slot="combobox-chips"] {
-    display: flex;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    padding: 3px 2px 3px 5px;
-  }
-
-  .lounge-ui-row [data-slot="combobox-chips"] ui-combobox-input {
-    display: block;
-    flex: 1 1 72px;
-    min-width: 0;
-  }
-
-  .lounge-ui-row [data-slot="combobox-chips"] ui-combobox-input input {
-    height: 22px;
-    padding: 2px 4px;
-  }
-
-  .lounge-ui-row ui-combobox-trigger {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    padding-right: 2px;
-  }
-
-  .lounge-ui-row ui-combobox-trigger button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 0;
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--lounge-ui-radius-sm);
-    background: transparent;
-    color: var(--lounge-ui-text-dim);
-    cursor: pointer;
-    font-size: 0;
-    transition: background 120ms ease, color 120ms ease;
-  }
-
-  .lounge-ui-row ui-combobox-trigger button::before {
-    content: "";
-    width: 15px;
-    height: 15px;
-    background: currentColor;
-    mask: var(--lounge-ui-chevron) center / contain no-repeat;
-    -webkit-mask: var(--lounge-ui-chevron) center / contain no-repeat;
-  }
-
-  .lounge-ui-row ui-combobox-trigger button:hover {
-    background: rgb(255 255 255 / 7%);
-    color: var(--lounge-ui-text);
-  }
-
-  ui-input-group {
-    align-items: center;
-    box-sizing: border-box;
-    display: inline-flex;
-    gap: 2px;
-    min-width: 0;
-    min-height: 30px;
-    background: var(--lounge-ui-surface);
-    border: 1px solid var(--lounge-ui-border);
-    border-radius: var(--lounge-ui-radius);
-    transition: border-color 120ms ease, box-shadow 120ms ease;
-  }
-
-  ui-input-group:focus-within {
-    border-color: var(--lounge-ui-border-focus);
-    box-shadow: var(--lounge-ui-ring);
-  }
-
-  ui-input-group ui-input {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  ui-input-group ui-input input {
-    height: 28px;
-    padding: 4px 9px;
-  }
-
-  ui-input-clear {
-    display: inline-flex;
-    flex: 0 0 auto;
-    padding-right: 2px;
-  }
-
-  ui-input-clear button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 0;
-    width: 26px;
-    height: 26px;
-    background: none;
-    border: 0;
-    border-radius: var(--lounge-ui-radius-sm);
-    color: var(--lounge-ui-text-dim);
-    cursor: pointer;
-    font: inherit;
-    line-height: 1;
-    padding: 0;
-  }
-
-  ui-input-clear button:not([data-filled]) {
-    display: none;
-  }
-
-  ui-input-clear button:hover,
-  ui-input-clear button:focus-visible {
-    background: rgb(255 255 255 / 7%);
-    color: var(--lounge-ui-text);
-    outline: none;
-  }
-
-  ui-select {
-    display: inline-block;
-    min-width: 0;
-  }
-
-  ui-select-trigger {
-    display: block;
-  }
-
-  ui-select-trigger button {
-    align-items: center;
-    box-sizing: border-box;
-    background: var(--lounge-ui-surface);
-    border: 1px solid var(--lounge-ui-border);
-    border-radius: var(--lounge-ui-radius);
-    color: var(--lounge-ui-text);
-    cursor: pointer;
-    display: inline-flex;
-    font: inherit;
-    gap: 8px;
-    justify-content: space-between;
-    min-height: 30px;
-    min-width: 0;
-    padding: 4px 8px 4px 9px;
-    text-align: left;
-    width: 100%;
-    transition: border-color 120ms ease, box-shadow 120ms ease;
-  }
-
-  ui-select-trigger button:hover {
-    border-color: var(--lounge-ui-border-hover);
-  }
-
-  ui-select-trigger button:focus-visible {
-    border-color: var(--lounge-ui-border-focus);
-    box-shadow: var(--lounge-ui-ring);
-    outline: none;
-  }
-
-  ui-select-trigger button[data-disabled],
-  ui-button button[data-disabled] {
-    cursor: default;
-    opacity: 0.55;
-  }
-
-  .lounge-ui-chevron {
-    align-items: center;
-    color: var(--lounge-ui-text-dim);
-    display: inline-flex;
-    flex: 0 0 auto;
-    font-size: 0;
-    height: 15px;
-    justify-content: center;
-    width: 15px;
-  }
-
-  .lounge-ui-chevron::before {
-    background: currentColor;
-    content: "";
-    height: 100%;
-    mask: var(--lounge-ui-chevron) center / contain no-repeat;
-    -webkit-mask: var(--lounge-ui-chevron) center / contain no-repeat;
-    width: 100%;
-  }
-
-  ui-button {
-    display: contents;
-  }
-
-  ui-button button {
-    background: #22222b;
-    border: 1px solid var(--lounge-ui-border);
-    border-radius: var(--lounge-ui-radius-sm);
-    color: var(--lounge-ui-text);
-    cursor: pointer;
-    font: inherit;
-    min-height: 30px;
-    padding: 4px 12px;
-    transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
-  }
-
-  ui-button button:hover {
-    background: #2a2a35;
-    border-color: var(--lounge-ui-border-hover);
-  }
-
-  ui-button button:focus-visible {
-    border-color: var(--lounge-ui-border-focus);
-    box-shadow: var(--lounge-ui-ring);
-    outline: none;
-  }
-
-  ui-button button[data-pending] {
-    cursor: progress;
-  }
-
-  [data-slot="combobox-content"],
-  [data-slot="select-content"] {
-    box-sizing: border-box;
-    min-width: 12rem;
-    min-width: var(--anchor-width, 12rem);
-    max-height: 340px;
-    max-height: min(340px, var(--available-height, 340px));
-    margin: 0;
-    padding: 4px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    background: var(--lounge-ui-surface-raised);
-    border: 1px solid var(--lounge-ui-border);
-    border-radius: 12px;
-    box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
-    color: var(--lounge-ui-text);
-    font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
-    outline: none;
-    z-index: 1000;
-  }
-
-  [data-slot="combobox-list"],
-  [data-slot="select-list"] {
-    display: block;
-  }
-
-  [data-slot="combobox-empty"],
-  [data-slot="select-empty"] {
-    padding: 6px 8px;
-    color: var(--lounge-ui-text-dim);
-    font-size: 11px;
-  }
-
-  [data-slot="combobox-empty"]:empty {
-    display: none;
-  }
-
-  [data-slot="combobox-item"],
-  [data-slot="select-item"],
-  ui-select-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 30px;
-    padding: 4px 8px;
-    border-radius: var(--lounge-ui-radius-sm);
-    color: var(--lounge-ui-text);
-    cursor: default;
-    user-select: none;
-    outline: none;
-  }
-
-  [data-slot="combobox-item"][data-highlighted],
-  [data-slot="select-item"][data-highlighted],
-  ui-select-item[data-highlighted] {
-    background: rgb(255 255 255 / 8%);
-  }
-
-  [data-slot="combobox-item"][data-selected],
-  [data-slot="select-item"][data-selected],
-  ui-select-item[data-selected] {
-    color: var(--lounge-ui-accent);
-  }
-
-  [data-slot="combobox-item"][data-disabled],
-  [data-slot="select-item"][data-disabled],
-  ui-select-item[data-disabled] {
-    color: var(--lounge-ui-text-dim);
-    opacity: 0.55;
-  }
-
-  [data-slot="combobox-item"] mark {
-    background: none;
-    color: var(--lounge-ui-accent);
-    font-weight: 600;
-  }
-
-  [data-slot="combobox-item-indicator"],
-  [data-slot="select-item-indicator"],
-  ui-select-item-indicator {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    margin-left: auto;
-    width: 15px;
-    height: 15px;
-    color: var(--lounge-ui-accent);
-  }
-
-  [data-slot="combobox-item-indicator"]::before,
-  [data-slot="select-item-indicator"]::before,
-  ui-select-item-indicator::before {
-    background: currentColor;
-    content: "";
-    height: 100%;
-    mask: var(--lounge-ui-check) center / contain no-repeat;
-    -webkit-mask: var(--lounge-ui-check) center / contain no-repeat;
-    width: 100%;
-  }
-
-  [data-slot="combobox-item"]:not([data-selected])
-    [data-slot="combobox-item-indicator"],
-  [data-slot="select-item"]:not([data-selected])
-    [data-slot="select-item-indicator"],
-  ui-select-item:not([data-selected]) ui-select-item-indicator {
-    visibility: hidden;
-  }
-
-  [data-slot="combobox-chip"] {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    max-width: 100%;
-    padding: 1px 5px 1px 8px;
-    border: 1px solid rgb(122 211 195 / 35%);
-    border-radius: 999px;
-    background: rgb(122 211 195 / 12%);
-    color: var(--lounge-ui-text);
-    font-size: 11px;
-    line-height: 1.4;
-  }
-
-  ui-combobox-chip-remove {
-    display: inline-flex;
-  }
-
-  [data-slot="combobox-chip-remove"] {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    width: 15px;
-    height: 15px;
-    min-height: 0;
-    padding: 0;
-    background: none;
-    border: 0;
-    border-radius: 50%;
-    color: var(--lounge-ui-text-dim);
-    cursor: pointer;
-    font: inherit;
-    line-height: 1;
-  }
-
-  [data-slot="combobox-chip-remove"]:hover {
-    background: rgb(255 255 255 / 10%);
-    color: var(--lounge-ui-text);
-  }
-`;
 
 /** What a host installs on `globalThis.loungeUi` for serialised page UI. */
 export interface LoungePageRuntime {

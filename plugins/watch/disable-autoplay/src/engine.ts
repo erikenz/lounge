@@ -16,6 +16,8 @@
  * (`lounge-player-command`, dispatched by the preload's media-session bridge)
  * marks the next navigation as user-driven and is left alone.
  */
+import type { YoutubeSelectors } from "@lounge/core";
+
 export interface DisableAutoplayEngineConfig {
   readonly applyOnce: boolean;
   readonly blockOnLoad: boolean;
@@ -24,7 +26,8 @@ export interface DisableAutoplayEngineConfig {
 }
 
 export const installDisableAutoplay = (
-  config: DisableAutoplayEngineConfig
+  config: DisableAutoplayEngineConfig,
+  selectors: YoutubeSelectors
 ): void => {
   interface PageWindow extends Window {
     __loungeDisableAutoplayTeardown?: () => void;
@@ -35,9 +38,8 @@ export const installDisableAutoplay = (
   const ARM_TIMEOUT_MS = 10_000;
   const AUTONAV_ATTEMPTS = 5;
   const AUTONAV_SETTLE_MS = 250;
-  const LINK_SELECTOR =
-    "a, ytd-thumbnail, yt-thumbnail-view-model, yt-lockup-view-model, ytd-video-renderer";
-  const AUTONAV_TOGGLE_SELECTOR = ".ytp-autonav-toggle-button";
+  const LINK_SELECTOR = selectors.watch.autoplayLinkSelector;
+  const AUTONAV_TOGGLE_SELECTOR = selectors.watch.autonavToggleSelector;
 
   let applied = false;
   let armed = false;
@@ -45,7 +47,7 @@ export const installDisableAutoplay = (
   let userDriven = false;
 
   const getVideo = (): HTMLVideoElement | null =>
-    document.querySelector<HTMLVideoElement>("video");
+    document.querySelector<HTMLVideoElement>(selectors.media.video);
   const getAutonavToggle = (): HTMLElement | null =>
     document.querySelector<HTMLElement>(AUTONAV_TOGGLE_SELECTOR);
 
@@ -167,7 +169,7 @@ export const installDisableAutoplay = (
     }
   };
 
-  document.addEventListener("yt-navigate-finish", onNavigated);
+  document.addEventListener(selectors.events.navigateFinish, onNavigated);
   window.addEventListener("popstate", onNavigated);
   document.addEventListener("click", onUserClick, true);
   document.addEventListener("keydown", onUserKey, true);
@@ -183,7 +185,7 @@ export const installDisableAutoplay = (
   page.__loungeDisableAutoplayTeardown = () => {
     disarm();
     clearTimeout(armTimeout);
-    document.removeEventListener("yt-navigate-finish", onNavigated);
+    document.removeEventListener(selectors.events.navigateFinish, onNavigated);
     window.removeEventListener("popstate", onNavigated);
     document.removeEventListener("click", onUserClick, true);
     document.removeEventListener("keydown", onUserKey, true);

@@ -545,7 +545,7 @@ describe("settings dialog", () => {
       // The injection warning is a tooltip beside the plugin title, not a body
       // paragraph.
       const warning = dialogElements(harness.document).find(
-        (element) => element.className === "inject-warning"
+        (element) => element.className === "lounge-ui-warning-bubble"
       );
 
       expect(warning).toBeDefined();
@@ -578,7 +578,8 @@ describe("settings dialog", () => {
       expect(
         dialogElements(harness.document).filter(
           (element) =>
-            element.tagName === "section" && element.className === "plugin off"
+            element.tagName === "section" &&
+            element.className === "lounge-ui-card lounge-ui-card--off"
         )
       ).toHaveLength(1);
 
@@ -755,21 +756,21 @@ describe("settings dialog", () => {
 
       const backdrop = (): FakeElement | undefined =>
         dialogElements(harness.document).find(
-          (element) => element.className === "confirm-backdrop"
+          (element) => element.className === "lounge-ui-confirm-backdrop"
         );
 
       expect(backdrop()?.hidden).toBe(true);
 
       const reset = button(harness.document, "Reset to defaults");
 
-      expect(reset.className).toContain("danger");
+      expect(reset.className).toContain("lounge-ui-button--destructive");
 
       reset.dispatch("click");
 
       expect(backdrop()?.hidden).toBe(false);
       expect(
         dialogElements(harness.document).find(
-          (element) => element.className === "confirm-message"
+          (element) => element.className === "lounge-ui-confirm-message"
         )?.textContent
       ).toContain("Sleep timer");
       expect(harness.handlers.settings).toStrictEqual([]);
@@ -1182,7 +1183,9 @@ describe("settings dialog", () => {
         "Update failed: offline"
       );
 
-      expect(failed?.className).toBe("update-status error");
+      expect(failed?.className).toBe(
+        "lounge-ui-status lounge-ui-status--error"
+      );
       expect(button(harness.document, "Retry download").hidden).toBe(false);
     });
 

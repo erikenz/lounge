@@ -1,3 +1,5 @@
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 import type { DebloatConfig } from "./config";
 import { installDebloat } from "./engine";
 import type { DebloatEngineConfig } from "./engine";
@@ -11,7 +13,7 @@ export const renderDebloatScript = (config: DebloatConfig): string => {
     "  if (typeof window.__loungeDebloatTeardown === 'function') {",
     "    try { window.__loungeDebloatTeardown(); } catch {}",
     "  }",
-    `  (${installDebloat.toString()})(${JSON.stringify(engineConfig)});`,
+    `  (${installDebloat.toString()})(${JSON.stringify(engineConfig)}, ${JSON.stringify(YOUTUBE_SELECTORS)});`,
     "})();",
   ].join("\n");
 };

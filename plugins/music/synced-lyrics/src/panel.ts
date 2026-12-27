@@ -14,6 +14,7 @@
  * self-contained (see `./panel-runtime` and `./translate`).
  */
 import { toJsonScriptLiteral } from "@lounge/plugin-kit";
+import { LOUNGE_UI_STYLES } from "@lounge/ui/styles";
 
 import { computeActiveLineIndex } from "./active-line";
 import type { SyncedLyricsConfig } from "./config";
@@ -61,21 +62,19 @@ export const renderPanelScript = (config: SyncedLyricsConfig): string => {
 };
 
 const PANEL_STYLES = [
-  "html,body{margin:0;height:100%;background:transparent;color:#f2f2f5;",
-  "font:13px/1.45 system-ui,-apple-system,sans-serif;user-select:none}",
-  ".panel{box-sizing:border-box;display:flex;flex-direction:column;height:100%;",
-  "border-radius:12px;background:rgba(12,12,16,.94);",
-  "border:1px solid rgba(255,255,255,.08);overflow:hidden}",
-  ".header{padding:10px 14px 8px;border-bottom:1px solid rgba(255,255,255,.06)}",
+  LOUNGE_UI_STYLES,
+  "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+  ".panel{height:100%;border-radius:calc(var(--radius) * 2)}",
+  ".header{padding:10px 14px 8px;border-bottom:1px solid var(--border)}",
   ".title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;",
   "text-overflow:ellipsis}",
-  ".subtitle{font-size:11px;color:#8a8a99;white-space:nowrap;overflow:hidden;",
-  "text-overflow:ellipsis}",
+  ".subtitle{font-size:11px;color:var(--muted-foreground);white-space:nowrap;",
+  "overflow:hidden;text-overflow:ellipsis}",
   ".lines{flex:1;overflow-y:auto;padding:10px 14px 14px;scrollbar-width:thin}",
   // The size is a variable, not a literal: the runtime sets it from the config
   // baked into this panel (see `installPanel`), and the fallback only covers the
   // first paint, before the script has run.
-  ".line{padding:3px 0;color:#9a9aa8;white-space:pre-wrap;",
+  ".line{padding:3px 0;color:var(--muted-foreground);white-space:pre-wrap;",
   "font-size:var(--lyrics-font-size,16px);line-height:1.4;",
   "transition:color 120ms ease-out}",
   // Both texts are blocks in one row: the original lyric is the line the
@@ -83,9 +82,9 @@ const PANEL_STYLES = [
   // still inside the highlight.
   ".line .lyrics{display:block}",
   ".line .translation{display:block;font-size:.85em;opacity:.75;font-weight:400}",
-  ".line.active{color:#f6f6fa;font-weight:600}",
-  ".status{min-height:15px;padding:0 14px 10px;font-size:11px;color:#7c7c8a}",
-].join("");
+  ".line.active{color:var(--foreground);font-weight:600}",
+  ".status{min-height:15px;padding:0 14px 10px;font-size:11px;color:var(--muted-foreground)}",
+].join("\n");
 
 export const renderSyncedLyricsPanelHtml = (
   config: SyncedLyricsConfig
@@ -98,8 +97,8 @@ export const renderSyncedLyricsPanelHtml = (
     `<title>${PANEL_DOCUMENT_TITLE}</title>`,
     `<style>${PANEL_STYLES}</style>`,
     "</head>",
-    "<body>",
-    '<div class="panel">',
+    '<body class="lounge-ui-scope">',
+    '<div class="panel lounge-ui-panel">',
     '<div class="header">',
     '<div class="title" id="title">Lounge lyrics</div>',
     '<div class="subtitle" id="subtitle"></div>',

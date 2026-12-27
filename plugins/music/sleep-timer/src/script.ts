@@ -41,6 +41,7 @@ export const renderSleepTimerScript = (
   };
   const box = doc.createElement("div");
   box.id = "lounge-sleep-timer";
+  box.className = "lounge-ui-scope";
   box.style.cssText = [
     "position:fixed",
     "left:16px",
@@ -50,11 +51,11 @@ export const renderSleepTimerScript = (
     "align-items:center",
     "gap:6px",
     "padding:5px 8px",
-    "border-radius:8px",
-    "background:rgba(14,14,18,.92)",
-    "border:1px solid rgba(255,255,255,.12)",
-    "color:#f2f2f5",
-    "font:11px/1.2 system-ui,sans-serif",
+    "border-radius:calc(var(--radius) * 1.4)",
+    "background:var(--card)",
+    "border:1px solid var(--border)",
+    "color:var(--foreground)",
+    "font:11px/1.2 var(--font-sans)",
   ].join(";");
   const input = doc.createElement("input");
   input.type = "number";
@@ -62,14 +63,13 @@ export const renderSleepTimerScript = (
   input.max = String(MAX);
   input.value = String(DEFAULT_MINUTES);
   input.title = "Sleep timer length in minutes";
-  input.style.cssText =
-    "width:44px;background:#0d0d11;border:1px solid #26262e;border-radius:4px;color:#f2f2f5;font:inherit;padding:2px 4px";
+  input.className = "lounge-ui-input";
+  input.style.cssText = "width:44px;height:1.75rem;padding:2px 4px";
   const makeButton = (label, action) => {
     const button = doc.createElement("button");
     button.type = "button";
     button.textContent = label;
-    button.style.cssText =
-      "background:#22222b;border:1px solid #26262e;border-radius:4px;color:#f2f2f5;cursor:pointer;font:inherit;padding:2px 6px";
+    button.className = "lounge-ui-button lounge-ui-button--default lounge-ui-button--xs";
     button.addEventListener("click", action);
     return button;
   };

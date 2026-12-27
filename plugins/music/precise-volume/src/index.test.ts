@@ -1,5 +1,6 @@
 import { Script } from "node:vm";
 
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describe, expect, it, vi } from "vitest";
 
 import plugin, { OPEN_PANEL_ACTION } from "./index";
@@ -184,6 +185,8 @@ describe("precise-volume script", () => {
     }
 
     expect(renderPreciseVolumeScript(0.05)).toContain("0.05");
-    expect(renderPreciseVolumeScript(0.05)).toContain("#volume-slider");
+    expect(renderPreciseVolumeScript(0.05)).toContain(
+      YOUTUBE_SELECTORS.music.volumeSliderFallbacks[2]
+    );
   });
 });

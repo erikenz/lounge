@@ -9,6 +9,7 @@
  * value is committed; main routes it to this plugin's own `setChannelDefault`.
  */
 import { escapeHtml } from "@lounge/plugin-kit";
+import { LOUNGE_UI_STYLES } from "@lounge/ui/styles";
 
 export interface ChannelDefaultsPanelOptions {
   /** Authors that were played, newest first. */
@@ -21,9 +22,9 @@ const row = (author: string, level: number | undefined): string => {
   const name = escapeHtml(author);
   const value = level === undefined ? "" : String(level);
   return [
-    '<div class="row">',
-    `<span class="name" title="${name}">${name}</span>`,
-    '<input class="level" type="number" min="0" max="1" step="0.01"',
+    '<div class="lounge-ui-list-row">',
+    `<span class="lounge-ui-list-name" title="${name}">${name}</span>`,
+    '<input class="level lounge-ui-input" type="number" min="0" max="1" step="0.01"',
     ` value="${value}" data-author="${name}" aria-label="${name} volume default">`,
     "</div>",
   ].join("");
@@ -34,7 +35,7 @@ export const renderChannelDefaultsPanelHtml = (
 ): string => {
   const rows =
     options.channels.length === 0
-      ? '<div class="empty">No channels played yet.</div>'
+      ? '<div class="lounge-ui-empty">No channels played yet.</div>'
       : options.channels
           .map((author) => row(author, options.defaults[author]))
           .join("\n");
@@ -46,30 +47,18 @@ export const renderChannelDefaultsPanelHtml = (
     '<meta charset="utf-8">',
     "<title>Channel defaults</title>",
     "<style>",
-    "html,body{margin:0;height:100%;background:transparent;color:#f2f2f5;",
-    "font:12px/1.4 system-ui,-apple-system,sans-serif;user-select:none}",
-    ".panel{box-sizing:border-box;display:flex;flex-direction:column;gap:6px;",
-    "height:100%;padding:10px 12px;border-radius:10px;",
-    "background:rgba(14,14,18,.92);border:1px solid rgba(255,255,255,.08)}",
-    ".title{font-weight:600;letter-spacing:.02em}",
-    ".list{display:flex;flex-direction:column;gap:4px;overflow-y:auto;",
-    "min-height:0;flex:1}",
-    ".row{display:flex;align-items:center;gap:8px}",
-    ".name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;",
-    "color:#c8c8d4}",
-    ".level{width:64px;font:inherit;color:#9fe8c4;background:#1b1b23;",
-    "border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:2px 6px}",
-    ".empty{color:#7c7c8a}",
-    ".hint{color:#7c7c8a;font-size:11px}",
+    LOUNGE_UI_STYLES,
+    "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+    ".level{width:64px;height:1.75rem;padding:2px 6px}",
     "</style>",
     "</head>",
-    "<body>",
-    '<div class="panel">',
-    '<div class="title">Channel defaults</div>',
-    '<div class="list">',
+    '<body class="lounge-ui-scope">',
+    '<div class="lounge-ui-panel lounge-ui-panel--fill lounge-ui-panel--pad">',
+    '<div class="lounge-ui-title">Channel defaults</div>',
+    '<div class="lounge-ui-list">',
     rows,
     "</div>",
-    '<div class="hint" id="status">Defaults apply when the channel plays.</div>',
+    '<div class="lounge-ui-hint" id="status">Defaults apply when the channel plays.</div>',
     "</div>",
     "<script>",
     'const status=document.getElementById("status");',

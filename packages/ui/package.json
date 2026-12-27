@@ -10,20 +10,25 @@
     "./elements": "./src/elements.ts",
     "./page-runtime": "./src/page-runtime.ts",
     "./styles.css": "./src/styles.css",
-    "./page": "./dist/page.iife.js"
+    "./page": "./dist/page.iife.js",
+    "./update-toast": "./src/update-toast.ts",
+    "./styles": "./src/styles.ts"
   },
   "scripts": {
     "lint": "ultracite check",
     "typecheck": "tsgo --noEmit",
-    "test": "vitest run --passWithNoTests",
-    "build": "tsgo --noEmit && vite build"
+    "test": "node scripts/build-styles.mjs --check && vitest run --passWithNoTests",
+    "build:styles": "node scripts/build-styles.mjs",
+    "build": "pnpm run build:styles && tsgo --noEmit && vite build"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/web": "0.1.0-beta.26"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
     "@types/node": "catalog:",
+    "tailwindcss": "4.3.5",
     "vite": "catalog:"
   }
 }
