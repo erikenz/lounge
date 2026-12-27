@@ -15,11 +15,16 @@
  * one frame; toggling a class to its own state is not a DOM mutation, so the
  * plugin's own writes cannot feed the observer.
  */
+import type { YoutubeSelectors } from "@lounge/core";
+
 export interface DimViewedEngineConfig {
   readonly opacity: number;
 }
 
-export const installDimViewed = (config: DimViewedEngineConfig): void => {
+export const installDimViewed = (
+  config: DimViewedEngineConfig,
+  selectors: YoutubeSelectors
+): void => {
   interface PageWindow extends Window {
     __loungeDimViewedTeardown?: () => void;
   }
@@ -29,22 +34,10 @@ export const installDimViewed = (config: DimViewedEngineConfig): void => {
   const VIEWED_CLASS = "lounge-dv-viewed";
   const STYLE_ID = "lounge-dv-style";
   const OPACITY_VARIABLE = "--lounge-dv-opacity";
-  const CARD_SELECTOR = [
-    "ytd-rich-item-renderer",
-    "ytd-video-renderer",
-    "ytd-grid-video-renderer",
-    "ytd-compact-video-renderer",
-    "ytd-playlist-video-renderer",
-    "ytd-playlist-panel-video-renderer",
-    "yt-lockup-view-model",
-  ].join(", ");
-  const WATCHED_BADGE_SELECTOR =
-    "ytd-thumbnail-overlay-playback-status-renderer";
-  const DURATION_SELECTOR = [
-    "ytd-thumbnail-overlay-time-status-renderer",
-    "yt-thumbnail-badge-view-model",
-    ".ytThumbnailBottomOverlayViewModelBadgeContainer",
-  ].join(", ");
+  const CARD_SELECTOR = selectors.watch.videoCardSelector;
+  const WATCHED_BADGE_SELECTOR = selectors.watch.watchedBadgeSelector;
+  const DURATION_SELECTOR = selectors.watch.durationSelector;
+  const WATCHED_PROGRESS_SELECTOR = selectors.watch.watchedProgressSelector;
   const VIEWED_STYLE = `.${VIEWED_CLASS} {
   opacity: var(--${OPACITY_VARIABLE}, 0.45);
   transition: opacity 120ms ease;
@@ -124,11 +117,7 @@ export const installDimViewed = (config: DimViewedEngineConfig): void => {
 
   const viewedPercent = (card: Element): number | undefined => {
     const candidates = card.querySelectorAll<HTMLElement>(
-      [
-        "[class*='WatchedProgressBarSegment']",
-        "[class*='ResumePlaybackProgress']",
-        "#progress",
-      ].join(", ")
+      WATCHED_PROGRESS_SELECTOR
     );
     let percent: number | undefined;
     for (const candidate of candidates) {

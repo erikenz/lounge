@@ -8,11 +8,16 @@
  * never removing the site's nodes, so disabling the plugin puts the shelf back.
  * Re-scans on the site's own re-renders, coalesced to one animation frame.
  */
+import type { YoutubeSelectors } from "@lounge/core";
+
 export interface DebloatEngineConfig {
   readonly hideShortsShelf: boolean;
 }
 
-export const installDebloat = (config: DebloatEngineConfig): void => {
+export const installDebloat = (
+  config: DebloatEngineConfig,
+  selectors: YoutubeSelectors
+): void => {
   interface PageWindow extends Window {
     __loungeDebloatTeardown?: () => void;
   }
@@ -21,10 +26,7 @@ export const installDebloat = (config: DebloatEngineConfig): void => {
 
   const HIDDEN_CLASS = "lounge-db-hidden";
   const STYLE_ID = "lounge-db-style";
-  const SHORTS_SHELF_SELECTOR = [
-    "ytd-rich-shelf-renderer[is-shorts]",
-    "ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model)",
-  ].join(", ");
+  const SHORTS_SHELF_SELECTOR = selectors.watch.shortsShelfSelector;
   const HIDDEN_STYLE = `.${HIDDEN_CLASS} { display: none; }`;
 
   const apply = (): void => {

@@ -5,6 +5,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import vm from "node:vm";
 
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describe, expect, it } from "vitest";
 
 import { readPageStrings } from "../strings";
@@ -234,7 +235,7 @@ describe("watch-later page script", () => {
     vm.runInNewContext(teardown, { window: fakeWindow });
 
     expect(fakeWindow.__loungeWatchLaterTeardown).toBeUndefined();
-    expect(listeners).toContain("yt-navigate-finish");
+    expect(listeners).toContain(YOUTUBE_SELECTORS.events.navigateFinish);
   });
 });
 

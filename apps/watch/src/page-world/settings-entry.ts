@@ -9,8 +9,8 @@
  * bridge page plugins use.
  */
 import { setLanguage } from "@lounge/i18n";
-import type { UpdateToastCommand } from "@lounge/ipc";
-import { startUpdateToast } from "@lounge/shell/update-toast";
+import type { UpdateState, UpdateToastCommand } from "@lounge/ipc";
+import { startUpdateToast } from "@lounge/ui/update-toast";
 
 import type { LoungeWatchApi } from "../shared/api";
 import { updateToastLabels, watchUpdateToastView } from "../shared/update-copy";
@@ -49,7 +49,7 @@ if (scope[GLOBAL_KEY] === undefined && scope.lounge !== undefined) {
     }
   };
 
-  const toast = startUpdateToast({
+  const toast = startUpdateToast<UpdateState>({
     document,
     labels: updateToastLabels(),
     send: (command) => {

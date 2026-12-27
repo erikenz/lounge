@@ -18,6 +18,7 @@
     "build": "echo '@lounge/plugin-dim-viewed is consumed as TypeScript source (Bundler resolution); no build output.'"
   },
   "dependencies": {
+    "@lounge/core": "workspace:*",
     "@lounge/i18n": "workspace:*",
     "@lounge/plugin-kit": "workspace:*",
     "zod": "catalog:"

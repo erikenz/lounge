@@ -27,6 +27,7 @@
  * the track nor the lyric set nor the config injects nothing at all, so the
  * playback tick rate never reaches the page.
  */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import type { PluginContext, PluginDisposer } from "@lounge/plugin-kit";
 import {
   asListData,
@@ -146,6 +147,7 @@ const hooksSource = (): string =>
     `requestPopout: ${requestPopout.toString()}`,
     `requestProvider: ${requestProvider.toString()}`,
     `styles: ${JSON.stringify(LOUNGE_UI_STYLES)}`,
+    `selectors: ${JSON.stringify(YOUTUBE_SELECTORS)}`,
     // Not called by the layer: shipped with the hidden config so a later
     // requirement can decide to stop at a known source without a new program.
     `isKnownLanguage: ${isKnownLanguage.toString()}`,

@@ -11,7 +11,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./cdp/endpoint-markers": "./src/cdp/endpoint-markers.ts",
-    "./json": "./src/json.ts"
+    "./json": "./src/json.ts",
+    "./youtube-selectors": "./src/youtube-selectors.ts"
   },
   "scripts": {
     "lint": "ultracite check",

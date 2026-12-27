@@ -4,6 +4,7 @@
 // helper or import would not exist.
 // oxlint-disable eslint/complexity -- the engine is one install/teardown unit; splitting its DOM lifecycle would break self-containment.
 // oxlint-disable typescript/strict-boolean-expressions -- DOM checked/unchecked idioms.
+import type { YoutubeSelectors } from "@lounge/core";
 import type {
   LoungeButtonHandle,
   LoungePageRuntime,
@@ -34,7 +35,8 @@ export interface WatchLaterEngineConfig {
  */
 export const installWatchLater = (
   config: WatchLaterEngineConfig,
-  strings: WatchLaterPageStrings
+  strings: WatchLaterPageStrings,
+  selectors: YoutubeSelectors
 ): void => {
   interface PageBridge {
     readonly invoke: (channel: string, payload: unknown) => Promise<unknown>;
@@ -103,41 +105,16 @@ export const installWatchLater = (
   const MEDIA_HOVER_CLASS = "lounge-wl-media-hover";
   const SAVED_CLASS = "lounge-wl-dim";
   const SAVED_OPACITY_VARIABLE = "--lounge-wl-dim-opacity";
-  const ROW_SELECTOR = [
-    "ytd-playlist-video-renderer",
-    "ytd-playlist-panel-video-renderer",
-    "yt-lockup-view-model",
-  ].join(", ");
+  const { events, watch } = selectors;
+  const ROW_SELECTOR = watch.playlistRowSelector;
   const ROW_META_CLASS = "lounge-wl-row-meta";
   const ROW_HIDDEN_CLASS = "lounge-wl-row-hidden";
   const TOOLBAR_HOST_CLASS = "lounge-wl-toolbar-host";
   const OWNED_ATTRIBUTE = "data-lounge-wl-owned";
   const STYLE_ID = "lounge-wl-style";
-  const CARD_SELECTOR = [
-    "ytd-rich-item-renderer",
-    "ytd-video-renderer",
-    "ytd-grid-video-renderer",
-    "ytd-compact-video-renderer",
-    "ytd-playlist-video-renderer",
-    "ytd-playlist-panel-video-renderer",
-    "yt-lockup-view-model",
-  ].join(", ");
-  const THUMBNAIL_HOST_SELECTOR = [
-    "ytd-thumbnail",
-    "a#thumbnail",
-    "yt-thumbnail-view-model",
-    "ytThumbnailViewModelHost",
-    "a.ytLockupViewModelContentImage",
-    "a.yt-lockup-view-model__content-image",
-  ].join(", ");
-  const MEDIA_SELECTOR = [
-    "ytd-thumbnail",
-    "yt-thumbnail-view-model",
-    "a#thumbnail",
-    "#thumbnail",
-    "#mouseover-overlay",
-    "img",
-  ].join(", ");
+  const CARD_SELECTOR = watch.videoCardSelector;
+  const THUMBNAIL_HOST_SELECTOR = watch.thumbnailHostSelector;
+  const MEDIA_SELECTOR = watch.mediaSelector;
   const BUTTON_SIZE = 36;
   const BUTTON_LIFT = 36;
   const MIN_MEDIA_WIDTH = 80;
@@ -145,13 +122,8 @@ export const installWatchLater = (
   const VIDEO_PATH = "/watch";
   const VIDEO_ID_PATTERN = /(?:^|\/)(?:shorts|embed|live)\/(?<id>[\w-]{11})/u;
   const REFUSAL_HOLD_MS = 1200;
-  const PREVIEW_SELECTOR = "ytd-video-preview";
-  const SORT_CONTROL_SELECTOR = [
-    "yt-sort-filter-sub-menu-renderer",
-    "ytd-sort-filter-sub-menu-renderer",
-    "#sort-filter-menu",
-    "chip-view-model",
-  ].join(", ");
+  const PREVIEW_SELECTOR = watch.previewSelector;
+  const SORT_CONTROL_SELECTOR = watch.sortControlSelector;
   const STYLES = `
 .lounge-wl-anchor { position: relative; }
 .lounge-wl-save-root { display: contents; }
@@ -299,11 +271,12 @@ export const installWatchLater = (
 
   const videoIdFromHost = (host: Element): string | undefined => {
     const link =
-      host.matches('a[href*="watch"]') || host.matches("a[href*='/shorts/']")
+      host.matches(watch.watchLinkSelector) ||
+      host.matches(watch.shortsLinkSelector)
         ? host
-        : (host.querySelector('a[href*="watch"]') ??
-          host.querySelector("a[href*='/shorts/']") ??
-          host.closest('a[href*="watch"]'));
+        : (host.querySelector(watch.watchLinkSelector) ??
+          host.querySelector(watch.shortsLinkSelector) ??
+          host.closest(watch.watchLinkSelector));
 
     const href = link?.getAttribute("href");
     if (href) {
@@ -324,7 +297,8 @@ export const installWatchLater = (
     for (const attribute of ["data-video-id", "video-id", "href"]) {
       const value =
         host.getAttribute(attribute) ??
-        host.closest<HTMLElement>("[data-video-id]")?.dataset.videoId;
+        host.closest<HTMLElement>(watch.videoIdAttributeSelector)?.dataset
+          .videoId;
       if (value !== undefined && /^[\w-]{11}$/u.test(value)) {
         return value;
       }
@@ -624,8 +598,8 @@ export const installWatchLater = (
 
   const videoIdFromRow = (row: Element): string | undefined => {
     const link =
-      row.querySelector('a[href*="/watch?v="]') ??
-      row.querySelector('a[href*="/shorts/"]');
+      row.querySelector(watch.watchVideoLinkSelector) ??
+      row.querySelector(watch.shortsLinkSelector);
     const href = link?.getAttribute("href");
     if (href === null || href === undefined) {
       return undefined;
@@ -638,11 +612,15 @@ export const installWatchLater = (
     }
   };
 
-  const metaHost = (row: Element): Element =>
-    row.querySelector("#meta") ??
-    row.querySelector("#details") ??
-    row.querySelector("#content") ??
-    row;
+  const metaHost = (row: Element): Element => {
+    for (const selector of watch.rowMetaFallbacks) {
+      const found = row.querySelector(selector);
+      if (found !== null) {
+        return found;
+      }
+    }
+    return row;
+  };
 
   const formatDate = (iso: string): string => {
     const [date] = iso.split("T");
@@ -742,14 +720,14 @@ export const installWatchLater = (
     | { before: Element | null; parent: Element }
     | undefined => {
     const chip = visibleSortControl();
-    const header = chip?.closest("#header");
+    const header = chip?.closest(watch.sortHeaderSelector);
     if (header?.parentElement !== null && header?.parentElement !== undefined) {
       return { before: header, parent: header.parentElement };
     }
     if (chip?.parentElement !== null && chip?.parentElement !== undefined) {
       return { before: chip, parent: chip.parentElement };
     }
-    const list = document.querySelector("ytd-playlist-video-list-renderer");
+    const list = document.querySelector(watch.playlistListSelector);
     if (list === null) {
       return undefined;
     }
@@ -922,7 +900,7 @@ export const installWatchLater = (
       return;
     }
     const root = document.createElement("div");
-    root.className = "lounge-wl-toolbar";
+    root.className = "lounge-wl-toolbar lounge-ui-scope";
 
     const search = ui.createInput(document, {
       ariaLabel: strings.search.label,
@@ -1361,7 +1339,7 @@ export const installWatchLater = (
     passive: true,
   });
   document.addEventListener("keydown", onShortcut);
-  document.addEventListener("yt-navigate-finish", onNavigate);
+  document.addEventListener(events.navigateFinish, onNavigate);
 
   reportSessionIndex();
   void hydrate();
@@ -1394,7 +1372,7 @@ export const installWatchLater = (
     document.removeEventListener("pointerout", onPointerGone);
     document.removeEventListener("scroll", onScroll, true);
     document.removeEventListener("keydown", onShortcut);
-    document.removeEventListener("yt-navigate-finish", onNavigate);
+    document.removeEventListener(events.navigateFinish, onNavigate);
     observer?.disconnect();
     observer = null;
     markCard(null);

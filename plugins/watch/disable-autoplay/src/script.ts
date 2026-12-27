@@ -6,6 +6,8 @@
  * is its own tiny program because the plugin-kit remembers the last script for
  * reload re-injection on disable.
  */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 import type { DisableAutoplayConfig } from "./config";
 import { installDisableAutoplay } from "./engine";
 import type { DisableAutoplayEngineConfig } from "./engine";
@@ -24,7 +26,7 @@ export const renderDisableAutoplayScript = (
     "  if (typeof window.__loungeDisableAutoplayTeardown === 'function') {",
     "    try { window.__loungeDisableAutoplayTeardown(); } catch {}",
     "  }",
-    `  (${installDisableAutoplay.toString()})(${JSON.stringify(engineConfig)});`,
+    `  (${installDisableAutoplay.toString()})(${JSON.stringify(engineConfig)}, ${JSON.stringify(YOUTUBE_SELECTORS)});`,
     "})();",
   ].join("\n");
 };

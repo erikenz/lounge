@@ -21,6 +21,7 @@
     "@lounge/core": "workspace:*",
     "@lounge/plugin-kit": "workspace:*",
     "@lounge/store": "workspace:*",
+    "@lounge/ui": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -12,7 +12,7 @@
  *
  * ## Why injection is acceptable here
  *
- * Like the update toast (`update-toast.ts`), this is one of the app's two narrow
+ * Like the update toast (`@lounge/ui/update-toast`), this is one of the app's two narrow
  * page-UI exceptions. The component never reads the page or touches YouTube
  * markup; it appends one host element to `document.body` and draws inside an
  * open shadow root, so page CSS cannot style it and app CSS cannot leak out.
@@ -113,8 +113,8 @@ const STYLES = `
     width: 560px;
     max-width: calc(100vw - 32px);
     max-height: calc(100vh - 64px);
-    color: #e7e7ea;
-    font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
+    color: var(--foreground);
+    font: 12px/1.5 var(--font-sans);
     text-align: left;
     /* No layout containment: it would make this host the containing block
      * for the design system's fixed-position popup, which renders in the top
@@ -123,366 +123,6 @@ const STYLES = `
 
   * {
     box-sizing: border-box;
-  }
-
-  .panel {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100vh - 64px);
-    background: #17171d;
-    border: 1px solid #26262e;
-    border-radius: 12px;
-    box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
-    overflow: hidden;
-  }
-
-  .header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border-bottom: 1px solid #26262e;
-    padding: 10px 14px;
-  }
-
-  .header h1 {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .scroll {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    overflow-y: auto;
-    min-height: 0;
-    padding: 12px 14px 14px;
-  }
-
-  h2 {
-    margin: 2px 0 0;
-    color: #8b8b95;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .status {
-    margin: 0;
-    color: #8b8b95;
-    min-height: 1.5em;
-  }
-
-  .status.error {
-    color: #e0a26a;
-  }
-
-  .plugins {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .plugin {
-    background: #101014;
-    border: 1px solid #26262e;
-    border-radius: 8px;
-    padding: 10px 12px;
-  }
-
-  .plugin.off {
-    opacity: 0.72;
-  }
-
-  .head {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .name {
-    font-weight: 600;
-    font-size: 13px;
-  }
-
-  .description {
-    margin: 2px 0 0;
-    color: #8b8b95;
-  }
-
-  .toggle {
-    margin-left: auto;
-    flex: 0 0 auto;
-  }
-
-  .inject-warning {
-    position: relative;
-    flex: 0 0 auto;
-    align-self: center;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    border: 1px solid #e0a26a;
-    border-radius: 50%;
-    color: #e0a26a;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1;
-    cursor: help;
-  }
-
-  .inject-warning::after {
-    content: attr(data-tip);
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    z-index: 10;
-    width: max-content;
-    max-width: 300px;
-    padding: 6px 8px;
-    border: 1px solid #e0a26a;
-    border-radius: 6px;
-    background: #17171d;
-    color: #e7e7ea;
-    font-size: 11px;
-    font-weight: 400;
-    line-height: 1.4;
-    white-space: normal;
-    text-align: left;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .inject-warning:hover::after,
-  .inject-warning:focus-visible::after {
-    opacity: 1;
-    visibility: visible;
-  }
-
-  .failed {
-    border-left: 2px solid #e06a6a;
-    margin: 8px 0 0;
-    padding-left: 8px;
-    color: #e06a6a;
-  }
-
-  .fields {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 10px;
-  }
-
-  .field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .field label {
-    flex: 1 1 auto;
-    color: #8b8b95;
-  }
-
-  .field > select {
-    appearance: none;
-    -webkit-appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8b95' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 9px center;
-    background-size: 14px 14px;
-    padding-right: 28px;
-  }
-
-  .field > select option {
-    background: #0d0d11;
-    color: #e7e7ea;
-  }
-
-  .field > input[type="number"],
-  .field > input[type="text"],
-  .field > select {
-    flex: 0 0 200px;
-    min-width: 0;
-    box-sizing: border-box;
-    height: 30px;
-    background: #0d0d11;
-    border: 1px solid #2a2a33;
-    border-radius: 10px;
-    color: #e7e7ea;
-    font: inherit;
-    padding: 4px 9px;
-    transition: border-color 120ms ease, box-shadow 120ms ease;
-  }
-
-  .field > input[type="number"]:focus,
-  .field > input[type="text"]:focus,
-  .field > select:focus {
-    border-color: #7ad3c3;
-    box-shadow: 0 0 0 3px rgb(122 211 195 / 18%);
-    outline: none;
-  }
-
-  .field > input[type="checkbox"] {
-    accent-color: #7ad3c3;
-    margin-left: auto;
-  }
-
-  .empty {
-    margin: 8px 0 0;
-    color: #8b8b95;
-  }
-
-  .update-version {
-    margin: 6px 0 0;
-    color: #8b8b95;
-  }
-
-  .update-status {
-    margin: 6px 0 0;
-    color: #8b8b95;
-    min-height: 1.5em;
-  }
-
-  .update-status.ready {
-    color: #7ad3c3;
-  }
-
-  .update-status.error {
-    color: #e06a6a;
-  }
-
-  .link {
-    background: none;
-    border: 0;
-    color: #7ad3c3;
-    cursor: pointer;
-    font: inherit;
-    padding: 0;
-    text-decoration: underline;
-  }
-
-  .link:hover,
-  .link:focus-visible {
-    color: #e7e7ea;
-  }
-
-  button.primary {
-    border-color: #7ad3c3;
-    color: #7ad3c3;
-  }
-
-  button:disabled {
-    cursor: default;
-    opacity: 0.55;
-  }
-
-  .actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-  }
-
-  button {
-    background: #22222b;
-    border: 1px solid #2a2a33;
-    border-radius: 8px;
-    color: #e7e7ea;
-    cursor: pointer;
-    font: inherit;
-    min-height: 28px;
-    padding: 4px 11px;
-    transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
-  }
-
-  button:hover {
-    background: #2a2a35;
-    border-color: #3a3a45;
-  }
-
-  button:focus-visible {
-    border-color: #7ad3c3;
-    box-shadow: 0 0 0 3px rgb(122 211 195 / 18%);
-    outline: none;
-  }
-
-  button.on {
-    border-color: #7ad3c3;
-    color: #7ad3c3;
-  }
-
-  button.danger {
-    border-color: #e06a6a;
-    color: #e06a6a;
-  }
-
-  button.danger:hover,
-  button.danger:focus-visible {
-    border-color: #ff8a8a;
-    color: #ff8a8a;
-  }
-
-  .confirm-backdrop {
-    position: absolute;
-    inset: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgb(0 0 0 / 55%);
-  }
-
-  .confirm-backdrop[hidden] {
-    display: none;
-  }
-
-  .confirm {
-    width: 300px;
-    max-width: 100%;
-    padding: 14px;
-    border: 1px solid #26262e;
-    border-radius: 10px;
-    background: #17171d;
-    box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
-  }
-
-  .confirm-message {
-    margin: 0 0 12px;
-    color: #e7e7ea;
-  }
-
-  .confirm-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
-  .toggle.armed {
-    border-color: #e0a26a;
-    color: #e0a26a;
-  }
-
-  .close {
-    margin-left: auto;
-    background: none;
-    border: 0;
-    color: #8b8b95;
-    font-size: 14px;
-    line-height: 1;
-    padding: 2px 5px;
-  }
-
-  .close:hover,
-  .close:focus-visible {
-    color: #e7e7ea;
   }
 
   ${LOUNGE_UI_STYLES}
@@ -707,7 +347,9 @@ export const startSettingsDialog = (
       return;
     }
     status.textContent = message;
-    status.className = failed ? "status error" : "status";
+    status.className = failed
+      ? "lounge-ui-status lounge-ui-status--error"
+      : "lounge-ui-status";
   };
 
   const sendSettingsCommand = async (
@@ -925,6 +567,7 @@ export const startSettingsDialog = (
       entry.id,
       field.key
     );
+    input.className = "lounge-ui-input";
     input.type = "number";
     if (field.type === "number") {
       if (field.min !== undefined) {
@@ -955,6 +598,7 @@ export const startSettingsDialog = (
       entry.id,
       field.key
     );
+    input.className = "lounge-ui-input";
     input.type = "text";
     input.addEventListener("input", () => {
       debounce(input.dataset.focusId ?? field.key, () => {
@@ -989,6 +633,7 @@ export const startSettingsDialog = (
       entry.id,
       field.key
     );
+    select.className = "lounge-ui-input";
 
     // A placeholder first: nothing is selected until the user picks, so opening
     // the dialog never writes a value the user did not choose.
@@ -1143,7 +788,7 @@ export const startSettingsDialog = (
     field: SettingsField
   ): HTMLElement => {
     const row = document.createElement("div");
-    row.className = "field";
+    row.className = "lounge-ui-field";
 
     const label = document.createElement("label");
     label.textContent = field.label;
@@ -1186,7 +831,7 @@ export const startSettingsDialog = (
   const toggle = (entry: PluginStateEntry): HTMLElement => {
     const button = markFocus(document.createElement("button"), entry.id);
     const outcome = toggleOutcome(entry, armed.has(entry.id));
-    button.className = toggleClassName(entry, armed.has(entry.id));
+    button.className = `lounge-ui-button lounge-ui-button--outline lounge-ui-toggle ${toggleClassName(entry, armed.has(entry.id))}`;
     button.type = "button";
     button.textContent = toggleButtonLabel(entry, armed.has(entry.id));
     button.title = toggleButtonTitle(entry, armed.has(entry.id));
@@ -1211,7 +856,7 @@ export const startSettingsDialog = (
 
   const resetButton = (entry: PluginStateEntry): HTMLElement => {
     const button = document.createElement("button");
-    button.className = "reset danger";
+    button.className = "lounge-ui-button lounge-ui-button--destructive";
     button.type = "button";
     button.textContent = "Reset to defaults";
     button.title = "Reset this plugin's settings to their schema defaults";
@@ -1223,7 +868,7 @@ export const startSettingsDialog = (
 
   const openPanelButton = (entry: PluginStateEntry): HTMLElement => {
     const button = document.createElement("button");
-    button.className = "open-panel";
+    button.className = "lounge-ui-button lounge-ui-button--outline";
     button.type = "button";
     button.textContent = "Open panel";
     button.title = "Open this plugin's panel";
@@ -1235,7 +880,7 @@ export const startSettingsDialog = (
 
   const warningBadge = (warning: string): HTMLElement => {
     const badge = document.createElement("span");
-    badge.className = "inject-warning";
+    badge.className = "lounge-ui-warning-bubble";
     badge.setAttribute("tabindex", "0");
     badge.setAttribute("role", "img");
     badge.setAttribute("aria-label", `Injection warning: ${warning}`);
@@ -1246,13 +891,15 @@ export const startSettingsDialog = (
 
   const card = (entry: PluginStateEntry): HTMLElement => {
     const container = document.createElement("section");
-    container.className = entry.enabled ? "plugin" : "plugin off";
+    container.className = entry.enabled
+      ? "lounge-ui-card"
+      : "lounge-ui-card lounge-ui-card--off";
 
     const head = document.createElement("div");
-    head.className = "head";
+    head.className = "lounge-ui-card-head";
 
     const name = document.createElement("span");
-    name.className = "name";
+    name.className = "lounge-ui-card-title";
     name.textContent = entry.name;
     head.append(name);
     if (entry.warning !== undefined) {
@@ -1266,7 +913,7 @@ export const startSettingsDialog = (
 
     if (entry.description !== undefined) {
       const description = document.createElement("p");
-      description.className = "description";
+      description.className = "lounge-ui-card-description";
       description.textContent = entry.description;
       container.append(description);
     }
@@ -1274,13 +921,13 @@ export const startSettingsDialog = (
     const failed = failedToStartLabel(entry.failedToStart);
     if (failed !== undefined) {
       const badge = document.createElement("p");
-      badge.className = "failed";
+      badge.className = "lounge-ui-failed";
       badge.textContent = failed;
       container.append(badge);
     }
 
     const actions = document.createElement("div");
-    actions.className = "actions";
+    actions.className = "lounge-ui-actions";
     actions.append(resetButton(entry));
     if (entry.enabled && entry.hasPanel === true) {
       actions.append(openPanelButton(entry));
@@ -1289,14 +936,14 @@ export const startSettingsDialog = (
     const fields = entry.settings?.fields ?? [];
     if (fields.length === 0) {
       const empty = document.createElement("p");
-      empty.className = "empty";
+      empty.className = "lounge-ui-empty";
       empty.textContent = "No editable settings.";
       container.append(empty, actions);
       return container;
     }
 
     const body = document.createElement("div");
-    body.className = "fields";
+    body.className = "lounge-ui-fields";
     for (const field of fields) {
       body.append(fieldRow(entry, field));
     }
@@ -1393,8 +1040,8 @@ export const startSettingsDialog = (
     current.updateStatus.textContent = statusView.text;
     current.updateStatus.className =
       statusView.tone === "normal"
-        ? "update-status"
-        : `update-status ${statusView.tone}`;
+        ? "lounge-ui-status"
+        : `lounge-ui-status lounge-ui-status--${statusView.tone}`;
     current.checkForUpdates.disabled = !canCheckNow(updateState);
     current.checkForUpdates.textContent = checkButtonLabel(updateState);
     current.checkForUpdates.title = updateState.canUpdate
@@ -1431,36 +1078,37 @@ export const startSettingsDialog = (
     readonly releasesLink: HTMLButtonElement;
   } => {
     const container = document.createElement("section");
-    container.className = "plugin";
+    container.className = "lounge-ui-card";
 
     const head = document.createElement("div");
-    head.className = "head";
+    head.className = "lounge-ui-card-head";
     const name = document.createElement("span");
-    name.className = "name";
+    name.className = "lounge-ui-card-title";
     name.textContent = "Updates";
     head.append(name);
     container.append(head);
 
     const description = document.createElement("p");
-    description.className = "description";
+    description.className = "lounge-ui-card-description";
     description.textContent =
       "Checks GitHub Releases for a new version. Nothing is downloaded or installed without your action.";
     container.append(description);
 
     const version = document.createElement("p");
-    version.className = "update-version";
+    version.className = "lounge-ui-hint";
     version.textContent = "Installed version";
     container.append(version);
 
     const status = document.createElement("p");
-    status.className = "update-status";
+    status.className = "lounge-ui-status";
     status.setAttribute("role", "status");
     container.append(status);
 
     const actions = document.createElement("div");
-    actions.className = "actions";
+    actions.className = "lounge-ui-actions";
 
     const check = document.createElement("button");
+    check.className = "lounge-ui-button lounge-ui-button--outline";
     check.type = "button";
     check.textContent = "Check for updates";
     check.addEventListener("click", () => {
@@ -1468,7 +1116,7 @@ export const startSettingsDialog = (
     });
 
     const install = document.createElement("button");
-    install.className = "primary";
+    install.className = "lounge-ui-button lounge-ui-button--default";
     install.type = "button";
     install.textContent = "Download & install";
     install.hidden = true;
@@ -1477,7 +1125,7 @@ export const startSettingsDialog = (
     });
 
     const releases = document.createElement("button");
-    releases.className = "link";
+    releases.className = "lounge-ui-link";
     releases.type = "button";
     releases.textContent = "Release notes on GitHub";
     releases.addEventListener("click", () => {
@@ -1488,7 +1136,7 @@ export const startSettingsDialog = (
     container.append(actions);
 
     const row = document.createElement("div");
-    row.className = "field";
+    row.className = "lounge-ui-field";
     const label = document.createElement("label");
     label.textContent = "Check for updates on start";
     const box = document.createElement("input");
@@ -1517,24 +1165,24 @@ export const startSettingsDialog = (
     readonly autoHideMenuBar: HTMLInputElement;
   } => {
     const container = document.createElement("section");
-    container.className = "plugin";
+    container.className = "lounge-ui-card";
 
     const head = document.createElement("div");
-    head.className = "head";
+    head.className = "lounge-ui-card-head";
     const name = document.createElement("span");
-    name.className = "name";
+    name.className = "lounge-ui-card-title";
     name.textContent = "Menu bar";
     head.append(name);
     container.append(head);
 
     const description = document.createElement("p");
-    description.className = "description";
+    description.className = "lounge-ui-card-description";
     description.textContent =
       "The application menu sits at the top of the window. Auto-hide keeps it out of the way until you press Alt.";
     container.append(description);
 
     const row = document.createElement("div");
-    row.className = "field";
+    row.className = "lounge-ui-field";
     const label = document.createElement("label");
     label.textContent = "Auto-hide menu bar";
     const box = document.createElement("input");
@@ -1560,19 +1208,20 @@ export const startSettingsDialog = (
     style.textContent = STYLES;
 
     const panel = document.createElement("section");
-    panel.className = "panel";
+    panel.className = "lounge-ui-panel lounge-ui-dialog-panel lounge-ui-scope";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "false");
     panel.setAttribute("aria-label", "Settings");
 
     const header = document.createElement("header");
-    header.className = "header";
+    header.className = "lounge-ui-panel-header";
 
     const title = document.createElement("h1");
+    title.className = "lounge-ui-panel-title";
     title.textContent = "Settings";
 
     const close = document.createElement("button");
-    close.className = "close";
+    close.className = "lounge-ui-close";
     close.type = "button";
     close.textContent = "×";
     close.title = "Close settings";
@@ -1582,9 +1231,10 @@ export const startSettingsDialog = (
     header.append(title, close);
 
     const scroll = document.createElement("div");
-    scroll.className = "scroll";
+    scroll.className = "lounge-ui-panel-scroll";
 
     const appHeading = document.createElement("h2");
+    appHeading.className = "lounge-ui-section-title";
     appHeading.textContent = "App";
     const app = document.createElement("div");
     const updates = updatesCard();
@@ -1592,29 +1242,31 @@ export const startSettingsDialog = (
     app.append(updates.card, menu.card);
 
     const pluginsHeading = document.createElement("h2");
+    pluginsHeading.className = "lounge-ui-section-title";
     pluginsHeading.textContent = "Plugins";
     const status = document.createElement("p");
-    status.className = "status";
+    status.className = "lounge-ui-status";
     status.textContent = "connecting…";
     const list = document.createElement("div");
-    list.className = "plugins";
+    list.className = "lounge-ui-plugins";
 
     scroll.append(appHeading, app, pluginsHeading, status, list);
 
     const backdrop = document.createElement("div");
-    backdrop.className = "confirm-backdrop";
+    backdrop.className = "lounge-ui-confirm-backdrop";
     backdrop.hidden = true;
 
     const confirmBox = document.createElement("section");
-    confirmBox.className = "confirm";
+    confirmBox.className = "lounge-ui-confirm";
     confirmBox.setAttribute("role", "alertdialog");
     confirmBox.setAttribute("aria-modal", "true");
     confirmBox.setAttribute("aria-label", "Confirm reset");
 
     const confirmMessage = document.createElement("p");
-    confirmMessage.className = "confirm-message";
+    confirmMessage.className = "lounge-ui-confirm-message";
 
     const confirmCancel = document.createElement("button");
+    confirmCancel.className = "lounge-ui-button lounge-ui-button--outline";
     confirmCancel.type = "button";
     confirmCancel.textContent = "Cancel";
     confirmCancel.addEventListener("click", () => {
@@ -1623,7 +1275,7 @@ export const startSettingsDialog = (
 
     const confirmReset = document.createElement("button");
     confirmReset.type = "button";
-    confirmReset.className = "danger";
+    confirmReset.className = "lounge-ui-button lounge-ui-button--destructive";
     confirmReset.textContent = "Reset settings";
     confirmReset.addEventListener("click", () => {
       const pending = pendingReset;
@@ -1636,7 +1288,7 @@ export const startSettingsDialog = (
     });
 
     const confirmActions = document.createElement("div");
-    confirmActions.className = "confirm-actions";
+    confirmActions.className = "lounge-ui-confirm-actions";
     confirmActions.append(confirmCancel, confirmReset);
     confirmBox.append(confirmMessage, confirmActions);
     backdrop.append(confirmBox);

@@ -1,5 +1,6 @@
 import { Script } from "node:vm";
 
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describeSettings } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
@@ -384,7 +385,7 @@ describe("stats-for-nerds script", () => {
     expect(script).toContain("Dropped frames");
     expect(script).toContain("Subgenres");
     expect(script).toContain('"subgenres":["nu metal","alternative metal"]');
-    expect(script).toContain("ytmusic-menu-renderer");
+    expect(script).toContain(YOUTUBE_SELECTORS.music.playerBarMenuFallbacks[0]);
     expect(script).toContain("formatStatNumber");
     expect(script).toContain("stopPropagation");
     expect(script).toContain("preventDefault");

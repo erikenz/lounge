@@ -34,6 +34,11 @@ permissions:
   # strictDepBuilds from failing every install.
   electron-winstaller:
     build: false
+  # @tailwindcss/cli depends on @parcel/watcher for --watch only; our CSS build
+  # is one-shot, so its native postinstall is refused like the other reviewed
+  # denials here.
+  "@parcel/watcher":
+    build: false
   # dbus-next's optional native addon (used only for Linux abstract sockets,
   # and replaced by a Node net socket in patches/dbus-next). A reviewed denial,
   # not a native build to keep in step with Electron's ABI across platforms.

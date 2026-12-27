@@ -16,6 +16,8 @@
  * context menu because the menu is only suppressed while a gesture is in
  * flight, and a press that never became a drag re-opens it.
  */
+import type { YoutubeSelectors } from "@lounge/core";
+
 export interface GesturesEngineConfig {
   readonly seek: boolean;
   readonly seekSecondsPer100Px: number;
@@ -27,26 +29,18 @@ export interface GesturesEngineConfig {
   readonly wheelVolumeStep: number;
 }
 
-export const installGestures = (config: GesturesEngineConfig): void => {
+export const installGestures = (
+  config: GesturesEngineConfig,
+  selectors: YoutubeSelectors
+): void => {
   interface PageWindow extends Window {
     __loungeGesturesTeardown?: () => void;
   }
 
   const page = window as PageWindow;
 
-  const SURFACE_SELECTOR = "#movie_player, .html5-video-player, #player, video";
-  const CONTROL_SELECTOR = [
-    "button",
-    "input",
-    "select",
-    "textarea",
-    "[contenteditable='true']",
-    "[role='slider']",
-    ".ytp-chrome-bottom",
-    ".ytp-chrome-top",
-    ".ytp-popup",
-    ".ytp-settings-menu",
-  ].join(", ");
+  const SURFACE_SELECTOR = selectors.watch.gestureSurfaceSelector;
+  const CONTROL_SELECTOR = selectors.watch.gestureControlSelector;
   const DRAG_THRESHOLD_PX = 8;
   const HUD_VISIBLE_MS = 1200;
   const HUD_CLASS = "lounge-gesture-hud";
@@ -97,7 +91,7 @@ export const installGestures = (config: GesturesEngineConfig): void => {
     Math.min(max, Math.max(min, value));
 
   const getVideo = (): HTMLVideoElement | null =>
-    document.querySelector<HTMLVideoElement>("video");
+    document.querySelector<HTMLVideoElement>(selectors.media.video);
 
   const rightButtonHeld = (event: MouseEvent): boolean =>
     // oxlint-disable-next-line no-bitwise -- MouseEvent.buttons is a bitmask; bit 2 is the right button.
@@ -375,7 +369,7 @@ export const installGestures = (config: GesturesEngineConfig): void => {
   });
   window.addEventListener("blur", onBlur);
   window.addEventListener("popstate", onNavigated);
-  document.addEventListener("yt-navigate-finish", onNavigated);
+  document.addEventListener(selectors.events.navigateFinish, onNavigated);
 
   page.__loungeGesturesTeardown = () => {
     reset();
@@ -389,7 +383,7 @@ export const installGestures = (config: GesturesEngineConfig): void => {
     document.removeEventListener("wheel", onWheel, true);
     window.removeEventListener("blur", onBlur);
     window.removeEventListener("popstate", onNavigated);
-    document.removeEventListener("yt-navigate-finish", onNavigated);
+    document.removeEventListener(selectors.events.navigateFinish, onNavigated);
     hud?.remove();
     hud = undefined;
     style?.remove();

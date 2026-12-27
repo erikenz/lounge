@@ -1,3 +1,4 @@
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describe, expect, it } from "vitest";
 
 import plugin, {
@@ -45,7 +46,7 @@ describe("disable-autoplay", () => {
     expect(script).toContain("__loungeDisableAutoplayTeardown");
     expect(script).toContain("ARM_TIMEOUT_MS");
     expect(script).toContain('"applyOnce":true');
-    expect(script).toContain("ytp-autonav-toggle-button");
+    expect(script).toContain(YOUTUBE_SELECTORS.watch.autonavToggleSelector);
     expect(script).toContain("lounge-player-command");
   });
 

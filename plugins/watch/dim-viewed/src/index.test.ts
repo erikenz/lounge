@@ -1,3 +1,4 @@
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describe, expect, it } from "vitest";
 
 import plugin, {
@@ -42,7 +43,7 @@ describe("dim-viewed", () => {
     expect(script).toContain("THRESHOLDS");
     expect(script).toContain('"opacity":0.25');
     expect(script).toContain("lounge-dv-viewed");
-    expect(script).toContain("ytd-thumbnail-overlay-playback-status-renderer");
+    expect(script).toContain(YOUTUBE_SELECTORS.watch.watchedBadgeSelector);
   });
 
   it("teardown calls the registered disposer", () => {

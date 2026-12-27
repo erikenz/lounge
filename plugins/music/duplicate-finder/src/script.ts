@@ -4,6 +4,8 @@
  * (exact matches and variants) with unchecked checkboxes and a confirmation
  * step before removal.
  */
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 import type { DuplicateGroup } from "./duplicates";
 
 export const DUPLICATE_FINDER_STATE = "__loungeDuplicateFinder";
@@ -29,6 +31,7 @@ export const renderDuplicateFinderScript = (
       : JSON.stringify(payload).replaceAll("<", "\\u003c");
   return `(() => {
   const STATE_KEY = ${JSON.stringify(DUPLICATE_FINDER_STATE)};
+  const YTM = ${JSON.stringify(YOUTUBE_SELECTORS.music)};
   const PAYLOAD = ${data};
   const previous = globalThis[STATE_KEY];
   if (previous && typeof previous.teardown === "function") {
@@ -75,28 +78,21 @@ export const renderDuplicateFinderScript = (
     ".lounge-duplicate-menu-item{display:flex;align-items:center;gap:16px;box-sizing:border-box;width:100%;height:48px;margin:0;padding:0 16px;border:0;background:transparent;color:#fff;cursor:pointer;font:400 14px/1.4 Roboto,'Noto Naskh Arabic UI',Arial,sans-serif;text-align:left}",
     ".lounge-duplicate-menu-item:hover,.lounge-duplicate-menu-item:focus-visible{background:rgba(255,255,255,.1);outline:none}",
     ".lounge-duplicate-menu-item svg{width:18px;height:18px;flex:0 0 18px;fill:currentColor}",
-    "#lounge-duplicate-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.55)}",
-    ".lounge-duplicate-dialog{box-sizing:border-box;width:560px;max-width:100%;max-height:80vh;display:flex;flex-direction:column;border:1px solid #26262e;border-radius:12px;background:#17171d;color:#e7e7ea;font:12px/1.5 system-ui,sans-serif;box-shadow:0 16px 40px rgba(0,0,0,.55);overflow:hidden}",
-    ".lounge-duplicate-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #26262e}",
+    "#lounge-duplicate-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:rgb(0 0 0 / 55%)}",
+    ".lounge-duplicate-dialog{box-sizing:border-box;width:560px;max-width:100%;max-height:80vh;display:flex;flex-direction:column;overflow:hidden}",
     ".lounge-duplicate-head h2{margin:0;font-size:13px;font-weight:600}",
-    ".lounge-duplicate-sub{color:#8b8b95;font-size:11px}",
-    ".lounge-duplicate-close{margin-left:auto;background:none;border:0;color:#8b8b95;cursor:pointer;font-size:15px;line-height:1;padding:2px 5px}",
+    ".lounge-duplicate-sub{color:var(--muted-foreground);font-size:11px}",
     ".lounge-duplicate-body{padding:12px 14px;overflow-y:auto;min-height:0}",
     ".lounge-duplicate-section{margin:0 0 12px}",
-    ".lounge-duplicate-section h3{margin:0 0 6px;color:#8b8b95;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}",
-    ".lounge-duplicate-group{margin:0 0 10px;padding:8px 10px;border:1px solid #26262e;border-radius:8px;background:#101014}",
+    ".lounge-duplicate-section h3{margin:0 0 6px;color:var(--muted-foreground);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}",
+    ".lounge-duplicate-group{margin:0 0 10px;padding:8px 10px}",
     ".lounge-duplicate-group-label{font-weight:600;margin-bottom:4px}",
     ".lounge-duplicate-row{display:flex;align-items:flex-start;gap:8px;padding:2px 0}",
-    ".lounge-duplicate-row input{margin-top:3px;accent-color:#7ad3c3}",
-    ".lounge-duplicate-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid #26262e}",
-    ".lounge-duplicate-dialog button{background:#22222b;border:1px solid #26262e;border-radius:6px;color:#e7e7ea;cursor:pointer;font:inherit;padding:4px 10px}",
-    ".lounge-duplicate-dialog button:hover{border-color:#7ad3c3}",
-    ".lounge-duplicate-dialog button.danger{border-color:#e06a6a;color:#e06a6a}",
-    ".lounge-duplicate-dialog button:disabled{opacity:.55;cursor:default}",
-    ".lounge-duplicate-status{color:#e0a26a;margin:0 0 8px}",
-    ".lounge-duplicate-confirm{margin-top:10px;padding:10px;border:1px solid #e06a6a;border-radius:8px;background:#1d1416}",
+    ".lounge-duplicate-row input{margin-top:3px;accent-color:var(--primary)}",
+    ".lounge-duplicate-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--border)}",
+    ".lounge-duplicate-status{color:var(--warning);margin:0 0 8px}",
+    ".lounge-duplicate-confirm{margin-top:10px;border-color:var(--destructive)}",
     ".lounge-duplicate-confirm p{margin:0 0 8px}",
-    ".lounge-duplicate-confirm-actions{display:flex;justify-content:flex-end;gap:8px}",
   ].join("\\n");
   doc.head.appendChild(style);
   cleanups.push(() => style.remove());
@@ -132,9 +128,9 @@ export const renderDuplicateFinderScript = (
         }
       }
       const playlistId = currentPlaylistId();
-      const menu = item.closest("ytmusic-menu-popup-renderer");
+      const menu = item.closest(YTM.menu.popupSelector);
       const closeButton = menu
-        ? menu.querySelector("#hidden-close-button")
+        ? menu.querySelector(YTM.menu.closeButtonSelector)
         : null;
       if (closeButton && typeof closeButton.click === "function") {
         closeButton.click();
@@ -148,12 +144,12 @@ export const renderDuplicateFinderScript = (
 
   let menuRequestedAt = 0;
   const findOpenMenuList = () => {
-    for (const menu of doc.querySelectorAll("ytmusic-menu-popup-renderer")) {
+    for (const menu of doc.querySelectorAll(YTM.menu.popupSelector)) {
       const rect = menu.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) {
         continue;
       }
-      const list = menu.querySelector("tp-yt-paper-listbox#items");
+      const list = menu.querySelector(YTM.menu.listboxSelector);
       if (list) {
         return list;
       }
@@ -185,7 +181,7 @@ export const renderDuplicateFinderScript = (
     } else {
       list.prepend(item);
     }
-    const menu = list.closest("ytmusic-menu-popup-renderer");
+    const menu = list.closest(YTM.menu.popupSelector);
     if (menu) {
       if (menu.dataset.loungeDuplicateOverflowX === undefined) {
         menu.dataset.loungeDuplicateOverflowX = menu.style.overflowX;
@@ -212,9 +208,7 @@ export const renderDuplicateFinderScript = (
     if (!target || typeof target.closest !== "function") {
       return;
     }
-    const trigger = target.closest(
-      "ytmusic-editable-playlist-detail-header-renderer ytmusic-menu-renderer button, ytmusic-responsive-header-renderer .action-buttons ytmusic-menu-renderer button"
-    );
+    const trigger = target.closest(YTM.menu.playlistTriggerSelector);
     if (trigger === null) {
       return;
     }
@@ -230,7 +224,7 @@ export const renderDuplicateFinderScript = (
     if (!target || typeof target.closest !== "function") {
       return;
     }
-    const menu = target.closest("ytmusic-menu-popup-renderer");
+    const menu = target.closest(YTM.menu.popupSelector);
     if (!menu || !menu.querySelector(".lounge-duplicate-menu-item")) {
       return;
     }
@@ -260,7 +254,7 @@ export const renderDuplicateFinderScript = (
       clearTimeout(observerTimer);
     }
     for (const item of doc.querySelectorAll(".lounge-duplicate-menu-item")) {
-      const menu = item.closest("ytmusic-menu-popup-renderer");
+      const menu = item.closest(YTM.menu.popupSelector);
       if (menu && menu.dataset.loungeDuplicateOverflowX !== undefined) {
         menu.style.overflowX = menu.dataset.loungeDuplicateOverflowX;
         delete menu.dataset.loungeDuplicateOverflowX;
@@ -273,20 +267,21 @@ export const renderDuplicateFinderScript = (
   if (PAYLOAD !== null) {
     const backdrop = doc.createElement("div");
     backdrop.id = "lounge-duplicate-backdrop";
+    backdrop.className = "lounge-ui-scope";
     const dialog = doc.createElement("section");
-    dialog.className = "lounge-duplicate-dialog";
+    dialog.className = "lounge-duplicate-dialog lounge-ui-panel";
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-label", "Duplicate songs");
 
     const head = doc.createElement("div");
-    head.className = "lounge-duplicate-head";
+    head.className = "lounge-duplicate-head lounge-ui-panel-header";
     const heading = doc.createElement("h2");
     heading.textContent = PAYLOAD.title || "Duplicate songs";
     const sub = doc.createElement("span");
     sub.className = "lounge-duplicate-sub";
     sub.textContent = typeof PAYLOAD.total === "number" ? PAYLOAD.total + " tracks" : "";
-    const closeButton = makeButton("\\u00d7", "lounge-duplicate-close");
+    const closeButton = makeButton("\\u00d7", "lounge-ui-close");
     closeButton.setAttribute("aria-label", "Close duplicate songs");
     head.append(heading, sub, closeButton);
 
@@ -334,7 +329,7 @@ export const renderDuplicateFinderScript = (
       section.appendChild(h3);
       for (const group of groups) {
         const box = doc.createElement("div");
-        box.className = "lounge-duplicate-group";
+        box.className = "lounge-duplicate-group lounge-ui-card";
         const label = doc.createElement("div");
         label.className = "lounge-duplicate-group-label";
         label.textContent = group.label;
@@ -374,7 +369,10 @@ export const renderDuplicateFinderScript = (
     const foot = doc.createElement("div");
     foot.className = "lounge-duplicate-foot";
     if (PAYLOAD.editable && hasGroups) {
-      const removeButton = makeButton("Remove selected");
+      const removeButton = makeButton(
+        "Remove selected",
+        "lounge-ui-button lounge-ui-button--default"
+      );
       removeButton.disabled = true;
       const updateEnabled = () => {
         removeButton.disabled = body.querySelectorAll("input[type=checkbox]:checked").length === 0;
@@ -398,14 +396,20 @@ export const renderDuplicateFinderScript = (
           existing.remove();
         }
         const confirm = doc.createElement("div");
-        confirm.className = "lounge-duplicate-confirm";
+        confirm.className = "lounge-duplicate-confirm lounge-ui-confirm";
         const message = doc.createElement("p");
         message.textContent = "Remove " + items.length + " track(s) from this playlist? This cannot be undone.";
         const actions = doc.createElement("div");
-        actions.className = "lounge-duplicate-confirm-actions";
-        const cancel = makeButton("Cancel");
+        actions.className = "lounge-ui-confirm-actions";
+        const cancel = makeButton(
+          "Cancel",
+          "lounge-ui-button lounge-ui-button--outline"
+        );
         cancel.addEventListener("click", () => confirm.remove());
-        const go = makeButton("Confirm removal", "danger");
+        const go = makeButton(
+          "Confirm removal",
+          "lounge-ui-button lounge-ui-button--destructive"
+        );
         go.addEventListener("click", () => {
           go.disabled = true;
           go.textContent = "Removing\\u2026";
@@ -416,11 +420,17 @@ export const renderDuplicateFinderScript = (
         body.appendChild(confirm);
         confirm.scrollIntoView({ block: "nearest" });
       });
-      const cancelButton = makeButton("Close");
+      const cancelButton = makeButton(
+        "Close",
+        "lounge-ui-button lounge-ui-button--outline"
+      );
       cancelButton.addEventListener("click", () => closeDialog());
       foot.append(removeButton, cancelButton);
     } else {
-      const close = makeButton("Close");
+      const close = makeButton(
+        "Close",
+        "lounge-ui-button lounge-ui-button--outline"
+      );
       close.addEventListener("click", () => closeDialog());
       foot.appendChild(close);
     }

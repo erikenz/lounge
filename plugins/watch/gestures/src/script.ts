@@ -1,3 +1,5 @@
+import { YOUTUBE_SELECTORS } from "@lounge/core";
+
 import type { GesturesConfig } from "./config";
 import { installGestures } from "./engine";
 import type { GesturesEngineConfig } from "./engine";
@@ -18,7 +20,7 @@ export const renderGesturesScript = (config: GesturesConfig): string => {
     "  if (typeof window.__loungeGesturesTeardown === 'function') {",
     "    try { window.__loungeGesturesTeardown(); } catch {}",
     "  }",
-    `  (${installGestures.toString()})(${JSON.stringify(engineConfig)});`,
+    `  (${installGestures.toString()})(${JSON.stringify(engineConfig)}, ${JSON.stringify(YOUTUBE_SELECTORS)});`,
     "})();",
   ].join("\n");
 };

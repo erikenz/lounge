@@ -1,5 +1,6 @@
 import { Script } from "node:vm";
 
+import { YOUTUBE_SELECTORS } from "@lounge/core";
 import { describeSettings } from "@lounge/plugin-kit";
 import { describe, expect, it } from "vitest";
 
@@ -73,9 +74,15 @@ describe("video-toggle component", () => {
 
     expect(script).toContain("ATV_PREFERRED");
     expect(script).toContain("OMV_PREFERRED");
-    expect(script).toContain("#song-video");
-    expect(script).toContain("#song-image");
-    expect(script).toContain("ytmusic-av-toggle");
+    expect(script).toContain(
+      YOUTUBE_SELECTORS.music.videoToggle.songVideoSelector
+    );
+    expect(script).toContain(
+      YOUTUBE_SELECTORS.music.videoToggle.songImageSelector
+    );
+    expect(script).toContain(
+      YOUTUBE_SELECTORS.music.videoToggle.avToggleSelector
+    );
     expect(() => new Script(script)).not.toThrow();
   });
 });

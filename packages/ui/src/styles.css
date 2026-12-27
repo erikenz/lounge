@@ -1,0 +1,985 @@
+/*
+ * Lounge design-system stylesheet, ported from the shadcn
+ * `--preset b27GcrRo --base ui-sdk` setup (style `ui-sdk-rhea`).
+ *
+ * The theme keeps shadcn's variable names and oklch values, adapted to the
+ * Lounge palette. Component recipes below are the vanilla-DOM equivalents of
+ * the shadcn components generated around @ui-sdk/react; Lounge renders
+ * @ui-sdk/web custom elements directly (and serialises plugin functions into
+ * pages), so the recipes are compiled to `lounge-ui-*` classes and injected as
+ * the `LOUNGE_UI_STYLES` string.
+ *
+ * Only prefixed classes and scoped token selectors are emitted (utilities are
+ * compiled with `source(none)` and `@apply` only), because this stylesheet is
+ * also injected into YouTube pages. Do not add unscoped selectors or preflight.
+ */
+@import "@ui-sdk/core/layer.css";
+
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Tokens are scoped to the roots that own Lounge UI, never `:root`: the
+ * stylesheet is injected into host pages where generic variable names could
+ * collide with the page's own design tokens. `:host` covers shadow roots;
+ * `.lounge-ui-scope` covers data: documents and injected widgets; the `ui-*`
+ * selectors let a standalone control work with no wrapper.
+ */
+:where(
+  :host,
+  .lounge-ui-scope,
+  ui-button,
+  ui-combobox,
+  ui-select,
+  ui-input,
+  ui-input-group,
+  ui-select-trigger,
+  [data-slot="combobox-content"],
+  [data-slot="select-content"]
+) {
+  color-scheme: dark;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --background: oklch(16.1% 0.008 285.4);
+  --foreground: oklch(92.9% 0.004 286.3);
+  --card: oklch(20.7% 0.012 285.3);
+  --card-foreground: oklch(92.9% 0.004 286.3);
+  --popover: oklch(20.7% 0.012 285.3);
+  --popover-foreground: oklch(92.9% 0.004 286.3);
+  --primary: oklch(80.6% 0.089 181.1);
+  --primary-foreground: oklch(16.1% 0.008 285.4);
+  --secondary: oklch(25.6% 0.017 285.1);
+  --secondary-foreground: oklch(92.9% 0.004 286.3);
+  --muted: oklch(25.6% 0.017 285.1);
+  --muted-foreground: oklch(64% 0.015 286);
+  --accent: oklch(28.9% 0.016 285.3);
+  --accent-foreground: oklch(92.9% 0.004 286.3);
+  --destructive: oklch(66.6% 0.148 21.9);
+  --warning: oklch(75.9% 0.103 62.4);
+  --warning-foreground: oklch(16.1% 0.008 285.4);
+  --border: oklch(28.9% 0.016 285.3);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(80.6% 0.089 181.1);
+  --chart-1: oklch(80.6% 0.089 181.1);
+  --chart-2: oklch(87.3% 0.089 162.4);
+  --chart-3: oklch(75.9% 0.103 62.4);
+  --chart-4: oklch(64% 0.015 286);
+  --chart-5: oklch(25.6% 0.017 285.1);
+  --radius: 0.375rem;
+  --sidebar: oklch(20.7% 0.012 285.3);
+  --sidebar-foreground: oklch(92.9% 0.004 286.3);
+  --sidebar-primary: oklch(80.6% 0.089 181.1);
+  --sidebar-primary-foreground: oklch(16.1% 0.008 285.4);
+  --sidebar-accent: oklch(25.6% 0.017 285.1);
+  --sidebar-accent-foreground: oklch(92.9% 0.004 286.3);
+  --sidebar-border: oklch(28.9% 0.016 285.3);
+  --sidebar-ring: oklch(80.6% 0.089 181.1);
+
+  /* Legacy Lounge tokens, kept as aliases until every consumer uses the
+   * shadcn names above. */
+  --lounge-ui-surface: var(--background);
+  --lounge-ui-surface-raised: var(--card);
+  --lounge-ui-border: var(--border);
+  --lounge-ui-border-hover: oklch(35.3% 0.019 285.4);
+  --lounge-ui-border-focus: var(--ring);
+  --lounge-ui-text: var(--foreground);
+  --lounge-ui-text-dim: var(--muted-foreground);
+  --lounge-ui-accent: var(--primary);
+  --lounge-ui-radius: calc(var(--radius) * 1.8);
+  --lounge-ui-radius-sm: calc(var(--radius) * 1.4);
+  --lounge-ui-ring: 0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
+  --lounge-ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='%68ttp://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --lounge-ui-check: url("data:image/svg+xml,%3Csvg xmlns='%68ttp://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:where(.lounge-ui-scope) {
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* ── shadcn Button ─────────────────────────────────────────────────────── */
+
+.lounge-ui-button {
+  @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-transparent text-sm font-medium whitespace-nowrap transition-all outline-none select-none;
+  height: 2rem;
+  padding-inline: 0.75rem;
+}
+
+.lounge-ui-button:focus-visible {
+  @apply border-ring ring-ring/30 ring-3;
+}
+
+.lounge-ui-button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.lounge-ui-button:disabled,
+.lounge-ui-button[data-disabled] {
+  @apply pointer-events-none opacity-50;
+}
+
+.lounge-ui-button--default {
+  @apply bg-primary text-primary-foreground;
+}
+
+.lounge-ui-button--default:hover {
+  @apply bg-primary/80;
+}
+
+.lounge-ui-button--outline {
+  @apply border-border bg-background;
+}
+
+.lounge-ui-button--outline:hover {
+  @apply bg-muted text-foreground;
+}
+
+.lounge-ui-button--secondary {
+  @apply bg-secondary text-secondary-foreground;
+}
+
+.lounge-ui-button--secondary:hover {
+  @apply bg-secondary/80;
+}
+
+.lounge-ui-button--ghost {
+  @apply border-transparent bg-transparent;
+}
+
+.lounge-ui-button--ghost:hover {
+  @apply bg-muted text-foreground;
+}
+
+.lounge-ui-button--destructive {
+  @apply bg-destructive/10 text-destructive;
+}
+
+.lounge-ui-button--destructive:hover {
+  @apply bg-destructive/20;
+}
+
+.lounge-ui-button--destructive:focus-visible {
+  @apply border-destructive/40 ring-destructive/20;
+}
+
+.lounge-ui-button--link {
+  @apply text-primary border-transparent bg-transparent underline-offset-4;
+}
+
+.lounge-ui-button--link:hover {
+  @apply underline;
+}
+
+.lounge-ui-button--xs {
+  height: 1.5rem;
+  padding-inline: 0.625rem;
+  @apply text-xs;
+}
+
+.lounge-ui-button--sm {
+  height: 1.75rem;
+  padding-inline: 0.75rem;
+}
+
+.lounge-ui-button--lg {
+  height: 2.25rem;
+  padding-inline: 1rem;
+}
+
+.lounge-ui-button--icon,
+.lounge-ui-button--icon-sm,
+.lounge-ui-button--icon-lg {
+  padding-inline: 0;
+}
+
+.lounge-ui-button--icon {
+  width: 2rem;
+}
+
+.lounge-ui-button--icon-sm {
+  width: 1.75rem;
+}
+
+.lounge-ui-button--icon-lg {
+  width: 2.25rem;
+}
+
+.lounge-ui-button.is-on {
+  @apply border-primary text-primary;
+}
+
+.lounge-ui-button.is-armed {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+/* ── shadcn Input / native field ──────────────────────────────────────── */
+
+.lounge-ui-input {
+  @apply bg-input/50 h-8 min-w-0 rounded-2xl border border-transparent px-2.5 py-1 text-sm transition-[color,box-shadow] duration-200 outline-none;
+  color: var(--foreground);
+  font-family: inherit;
+}
+
+.lounge-ui-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.lounge-ui-input:focus-visible,
+.lounge-ui-input:focus {
+  @apply border-ring ring-ring/30 ring-3;
+}
+
+.lounge-ui-input:disabled,
+.lounge-ui-input[data-disabled] {
+  @apply cursor-not-allowed opacity-50;
+}
+
+select.lounge-ui-input {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: var(--lounge-ui-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  background-size: 0.85rem 0.85rem;
+  padding-right: 1.75rem;
+}
+
+select.lounge-ui-input option {
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
+/* ── shadcn Card / panel chrome ───────────────────────────────────────── */
+
+.lounge-ui-panel {
+  @apply border-border bg-card text-card-foreground relative flex flex-col overflow-hidden rounded-2xl border;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+}
+
+.lounge-ui-panel--fill {
+  height: 100%;
+}
+
+.lounge-ui-panel--pad {
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.lounge-ui-panel-header {
+  @apply border-border flex items-center gap-2 border-b px-3.5 py-2.5;
+}
+
+.lounge-ui-panel-title {
+  @apply m-0 text-xs font-semibold tracking-[0.12em] uppercase;
+}
+
+.lounge-ui-panel-scroll {
+  @apply flex min-h-0 flex-col gap-2.5 overflow-y-auto px-3.5 pt-3 pb-3.5;
+}
+
+.lounge-ui-section-title {
+  @apply text-muted-foreground mt-0.5 mb-0 text-[11px] font-semibold tracking-[0.12em] uppercase;
+}
+
+.lounge-ui-status {
+  @apply text-muted-foreground m-0 min-h-[1.5em];
+}
+
+.lounge-ui-status--error {
+  color: var(--destructive);
+}
+
+.lounge-ui-status--ready {
+  color: var(--primary);
+}
+
+.lounge-ui-card {
+  @apply border-border bg-background rounded-xl border px-3 py-2.5;
+}
+
+.lounge-ui-card--off {
+  opacity: 0.72;
+}
+
+.lounge-ui-card-head {
+  @apply flex items-baseline gap-2;
+}
+
+.lounge-ui-card-title {
+  @apply text-[13px] font-semibold;
+}
+
+.lounge-ui-card-description {
+  @apply text-muted-foreground mt-0.5 mb-0;
+}
+
+.lounge-ui-fields {
+  @apply mt-2.5 flex flex-col gap-2;
+}
+
+.lounge-ui-field {
+  @apply flex items-center gap-2;
+}
+
+.lounge-ui-field > label {
+  @apply text-muted-foreground flex-1;
+}
+
+.lounge-ui-field > .lounge-ui-input,
+.lounge-ui-field > input[type="number"],
+.lounge-ui-field > input[type="text"],
+.lounge-ui-field > select {
+  flex: 0 0 180px;
+}
+
+.lounge-ui-field > input[type="checkbox"] {
+  margin-left: auto;
+  accent-color: var(--primary);
+}
+
+.lounge-ui-actions {
+  @apply mt-2.5 flex gap-2;
+}
+
+.lounge-ui-empty,
+.lounge-ui-hint {
+  @apply text-muted-foreground mt-2 mb-0;
+}
+
+.lounge-ui-hint {
+  font-size: 11px;
+}
+
+.lounge-ui-warning,
+.lounge-ui-failed {
+  @apply mt-2 mb-0 border-l-2 pl-2;
+}
+
+.lounge-ui-warning {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.lounge-ui-warning::before {
+  content: "⚠ ";
+}
+
+.lounge-ui-failed {
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+
+.lounge-ui-warning-bubble {
+  @apply relative inline-flex shrink-0 items-center justify-center self-center rounded-full border text-[11px] leading-none font-bold;
+  width: 1rem;
+  height: 1rem;
+  border-color: var(--warning);
+  color: var(--warning);
+  cursor: help;
+}
+
+.lounge-ui-warning-bubble::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: 300px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.lounge-ui-warning-bubble:hover::after,
+.lounge-ui-warning-bubble:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+.lounge-ui-close {
+  @apply text-muted-foreground ml-auto inline-flex size-7 items-center justify-center rounded-xl border-0 bg-transparent p-0 text-sm leading-none transition-colors;
+}
+
+.lounge-ui-close:hover,
+.lounge-ui-close:focus-visible {
+  @apply bg-muted text-foreground outline-none;
+}
+
+.lounge-ui-confirm-backdrop {
+  @apply absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-4;
+}
+
+.lounge-ui-confirm-backdrop[hidden] {
+  display: none;
+}
+
+.lounge-ui-confirm {
+  @apply border-border bg-card text-card-foreground w-[300px] max-w-full rounded-2xl border p-3.5;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+}
+
+.lounge-ui-confirm-message {
+  @apply mt-0 mb-3;
+}
+
+.lounge-ui-confirm-actions {
+  @apply flex justify-end gap-2;
+}
+
+.lounge-ui-link {
+  @apply text-primary border-0 bg-transparent p-0 underline underline-offset-4;
+}
+
+.lounge-ui-link:hover,
+.lounge-ui-link:focus-visible {
+  color: var(--foreground);
+}
+
+/* ── Plugin panel document primitives ────────────────────────────────── */
+
+.lounge-ui-title {
+  @apply font-semibold tracking-[0.02em];
+}
+
+.lounge-ui-subtitle {
+  @apply text-muted-foreground;
+  font-size: 11px;
+}
+
+.lounge-ui-readout {
+  @apply font-semibold tabular-nums;
+  color: var(--primary);
+}
+
+/* ── ui-sdk web controls, styled with the same tokens ─────────────────── */
+
+.lounge-ui-row {
+  @apply bg-input/50 text-foreground box-border flex min-h-8 min-w-0 items-center gap-0.5 rounded-2xl border border-transparent transition-[color,box-shadow] duration-200;
+  flex: 0 0 200px;
+}
+
+.lounge-ui-row:focus-within {
+  @apply border-ring ring-ring/30 ring-3;
+}
+
+.lounge-ui-row ui-combobox-input {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lounge-ui-row ui-combobox-input input,
+ui-input-group ui-input input {
+  width: 100%;
+  min-width: 0;
+  height: 1.75rem;
+  box-sizing: border-box;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--radius) * 1.8);
+  color: var(--foreground);
+  font: inherit;
+  outline: none;
+  padding: 0.25rem 0.625rem;
+}
+
+.lounge-ui-row ui-combobox-input input::placeholder,
+ui-input-group ui-input input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.lounge-ui-row [data-slot="combobox-chips"] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 2px 3px 5px;
+}
+
+.lounge-ui-row [data-slot="combobox-chips"] ui-combobox-input {
+  display: block;
+  flex: 1 1 72px;
+  min-width: 0;
+}
+
+.lounge-ui-row [data-slot="combobox-chips"] ui-combobox-input input {
+  height: 22px;
+  padding: 2px 4px;
+}
+
+.lounge-ui-row ui-combobox-trigger {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding-right: 2px;
+}
+
+.lounge-ui-row ui-combobox-trigger button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) * 1.4);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: 0;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.lounge-ui-row ui-combobox-trigger button::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  mask: var(--lounge-ui-chevron) center / contain no-repeat;
+  -webkit-mask: var(--lounge-ui-chevron) center / contain no-repeat;
+}
+
+.lounge-ui-row ui-combobox-trigger button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+ui-input-group {
+  align-items: center;
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 2px;
+  min-width: 0;
+  min-height: 2rem;
+  background: var(--input);
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) * 1.8);
+  color: var(--foreground);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+ui-input-group:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent);
+}
+
+ui-input-group ui-input {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+ui-input-group ui-input input {
+  height: 1.75rem;
+  padding: 0.25rem 0.625rem;
+}
+
+ui-input-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding-right: 2px;
+}
+
+ui-input-clear button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 26px;
+  height: 26px;
+  background: none;
+  border: 0;
+  border-radius: calc(var(--radius) * 1.4);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  padding: 0;
+}
+
+ui-input-clear button:not([data-filled]) {
+  display: none;
+}
+
+ui-input-clear button:hover,
+ui-input-clear button:focus-visible {
+  background: var(--muted);
+  color: var(--foreground);
+  outline: none;
+}
+
+ui-select {
+  display: inline-block;
+  min-width: 0;
+}
+
+ui-select-trigger {
+  display: block;
+}
+
+ui-select-trigger button {
+  align-items: center;
+  box-sizing: border-box;
+  background: var(--input);
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) * 1.8);
+  color: var(--foreground);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 8px;
+  justify-content: space-between;
+  min-height: 2rem;
+  min-width: 0;
+  padding: 0.25rem 0.625rem;
+  text-align: left;
+  width: 100%;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+ui-select-trigger button:hover {
+  border-color: var(--border);
+}
+
+ui-select-trigger button:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent);
+  outline: none;
+}
+
+ui-select-trigger button[data-disabled],
+ui-button button[data-disabled] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.lounge-ui-chevron {
+  align-items: center;
+  color: var(--muted-foreground);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 0;
+  height: 15px;
+  justify-content: center;
+  width: 15px;
+}
+
+.lounge-ui-chevron::before {
+  background: currentColor;
+  content: "";
+  height: 100%;
+  mask: var(--lounge-ui-chevron) center / contain no-repeat;
+  -webkit-mask: var(--lounge-ui-chevron) center / contain no-repeat;
+  width: 100%;
+}
+
+ui-button {
+  display: contents;
+}
+
+ui-button button {
+  @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-transparent text-sm font-medium whitespace-nowrap transition-all outline-none select-none;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+ui-button button:hover {
+  background: var(--muted);
+}
+
+ui-button button:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent);
+  outline: none;
+}
+
+ui-button button[data-pending] {
+  cursor: progress;
+}
+
+[data-slot="combobox-content"],
+[data-slot="select-content"] {
+  box-sizing: border-box;
+  min-width: 12rem;
+  min-width: var(--anchor-width, 12rem);
+  max-height: 340px;
+  max-height: min(340px, var(--available-height, 340px));
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.8);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+  color: var(--popover-foreground);
+  font: 0.75rem/1.5 var(--font-sans);
+  outline: none;
+  z-index: 1000;
+}
+
+[data-slot="combobox-list"],
+[data-slot="select-list"] {
+  display: block;
+}
+
+[data-slot="combobox-empty"],
+[data-slot="select-empty"] {
+  padding: 6px 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+[data-slot="combobox-empty"]:empty {
+  display: none;
+}
+
+[data-slot="combobox-item"],
+[data-slot="select-item"],
+ui-select-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: calc(var(--radius) * 1.4);
+  color: var(--popover-foreground);
+  cursor: default;
+  user-select: none;
+  outline: none;
+}
+
+[data-slot="combobox-item"][data-highlighted],
+[data-slot="select-item"][data-highlighted],
+ui-select-item[data-highlighted] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+[data-slot="combobox-item"][data-selected],
+[data-slot="select-item"][data-selected],
+ui-select-item[data-selected] {
+  color: var(--primary);
+}
+
+[data-slot="combobox-item"][data-disabled],
+[data-slot="select-item"][data-disabled],
+ui-select-item[data-disabled] {
+  color: var(--muted-foreground);
+  opacity: 0.55;
+}
+
+[data-slot="combobox-item"] mark {
+  background: none;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+[data-slot="combobox-item-indicator"],
+[data-slot="select-item-indicator"],
+ui-select-item-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 15px;
+  height: 15px;
+  color: var(--primary);
+}
+
+[data-slot="combobox-item-indicator"]::before,
+[data-slot="select-item-indicator"]::before,
+ui-select-item-indicator::before {
+  background: currentColor;
+  content: "";
+  height: 100%;
+  mask: var(--lounge-ui-check) center / contain no-repeat;
+  -webkit-mask: var(--lounge-ui-check) center / contain no-repeat;
+  width: 100%;
+}
+
+[data-slot="combobox-item"]:not([data-selected])
+  [data-slot="combobox-item-indicator"],
+[data-slot="select-item"]:not([data-selected])
+  [data-slot="select-item-indicator"],
+ui-select-item:not([data-selected]) ui-select-item-indicator {
+  visibility: hidden;
+}
+
+[data-slot="combobox-chip"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px 5px 1px 8px;
+  border: 1px solid color-mix(in oklab, var(--primary) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--foreground);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+ui-combobox-chip-remove {
+  display: inline-flex;
+}
+
+[data-slot="combobox-chip-remove"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+[data-slot="combobox-chip-remove"]:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+/* ── Update toast ─────────────────────────────────────────────────────── */
+
+.lounge-ui-toast {
+  @apply border-border bg-card text-card-foreground flex flex-col gap-2 rounded-2xl border p-3;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+}
+
+.lounge-ui-toast-head {
+  @apply flex items-center gap-2;
+}
+
+.lounge-ui-toast-title {
+  @apply m-0 text-xs font-semibold tracking-[0.02em];
+}
+
+.lounge-ui-toast-body {
+  @apply text-muted-foreground m-0;
+}
+
+.lounge-ui-toast-actions {
+  @apply flex gap-2;
+}
+
+/* ── Settings dialog and card list helpers ─────────────────────────────── */
+
+.lounge-ui-dialog-panel {
+  max-height: calc(100vh - 64px);
+}
+
+.lounge-ui-plugins {
+  @apply flex flex-col gap-2.5;
+}
+
+.lounge-ui-toggle {
+  @apply ml-auto shrink-0;
+}
+
+.lounge-ui-toggle.on {
+  @apply border-primary text-primary;
+}
+
+.lounge-ui-toggle.armed {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.lounge-ui-list {
+  @apply flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto;
+}
+
+.lounge-ui-list-row {
+  @apply flex items-center gap-2;
+}
+
+.lounge-ui-list-name {
+  @apply flex-1 overflow-hidden text-ellipsis whitespace-nowrap;
+}

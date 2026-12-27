@@ -15,6 +15,7 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "paths": {
+      "@lounge/core": ["./packages/core/src/index.ts"],
       "@lounge/store": ["./packages/store/src/index.ts"]
     }
   }

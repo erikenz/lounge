@@ -1,8 +1,9 @@
 import { createPreloadApi, loungeChannels } from "@lounge/ipc";
-import type { UpdateToastCommand } from "@lounge/ipc";
+import type { UpdateState, UpdateToastCommand } from "@lounge/ipc";
 import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
 import { updateToastView } from "@lounge/shell/update-model";
-import { startUpdateToast } from "@lounge/shell/update-toast";
+import { installLoungeUiStyles } from "@lounge/ui";
+import { startUpdateToast } from "@lounge/ui/update-toast";
 // Registers the design system's `ui-*` custom elements before any component is
 // created: the settings dialog builds its searchable selects from them.
 import "@lounge/ui/elements";
@@ -58,6 +59,14 @@ const sendUpdateToastCommand = async (
     console.warn("[lounge-music] update toast command failed", error);
   }
 };
+
+// Shared Lounge CSS for in-page plugin widgets; injected once before page
+// scripts run so they can use the shared design-system classes and tokens.
+try {
+  installLoungeUiStyles(document);
+} catch {
+  // A page without a document root simply misses the shared styles.
+}
 
 const isOverlayWindow = process.argv.includes(OVERLAY_WINDOW_ARGUMENT);
 
@@ -116,7 +125,7 @@ if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
   // that lives in this document, so it fails alone and never takes the hook with
   // it. A no-op until main pushes a downloaded update (see `update-toast.ts`).
   try {
-    startUpdateToast({
+    startUpdateToast<UpdateState>({
       document,
       labels: {
         close: () => "Dismiss",
