@@ -32,6 +32,7 @@ import type { LoungeStore } from "@lounge/core";
 import type {
   MainBridge,
   PluginCommand,
+  PluginCommandResponse,
   PluginState,
   SettingsCommand,
 } from "@lounge/ipc";
@@ -60,8 +61,10 @@ import type {
 } from "@lounge/plugin-kit";
 import shortcuts from "@lounge/plugin-shortcuts";
 import sponsorblock from "@lounge/plugin-sponsorblock";
+import together from "@lounge/plugin-together";
 import watchLater from "@lounge/plugin-watch-later";
 import { attachVolumeLoop } from "@lounge/shell/volume-loop";
+import { toJsonValue } from "@lounge/store";
 import type { ConfigStore, JsonValue } from "@lounge/store";
 import { BrowserWindow, globalShortcut } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
@@ -101,6 +104,7 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   dimViewed,
   debloat,
   shortcuts,
+  together,
   watchLater,
   sponsorblock,
 ];
@@ -399,7 +403,9 @@ export const openPluginPanel = (
 /** The kit runtime plus the one seam only the app can provide. */
 export interface WatchPluginRuntime extends PluginRuntime {
   /** Handles one `plugin-command` sent by an overlay panel. */
-  readonly dispatchPanelCommand: (command: PluginCommand) => void;
+  readonly dispatchPanelCommand: (
+    command: PluginCommand
+  ) => PluginCommandResponse | Promise<PluginCommandResponse>;
   /** Handles one `settings-command` sent by the settings dialog. */
   readonly dispatchSettingsCommand: (command: SettingsCommand) => Promise<void>;
   /**
@@ -554,8 +560,9 @@ export const createWatchPluginRuntime = (
 
   return {
     ...runtime,
-    dispatchPanelCommand: (command) => {
-      applyPanelCommand(targets, command);
+    dispatchPanelCommand: async (command) => {
+      const result = await applyPanelCommand(targets, command);
+      return toJsonValue(result);
     },
     dispatchSettingsCommand: async (command) => {
       await applySettingsCommand(settingsTargets, command);

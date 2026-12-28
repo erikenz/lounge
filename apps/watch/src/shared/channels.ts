@@ -10,6 +10,7 @@
 import {
   defineChannels,
   playbackCommandSchema,
+  pluginCommandResponseSchema,
   pluginCommandSchema,
   pluginStateSchema,
   settingsCommandSchema,
@@ -127,6 +128,7 @@ export const watchChannels = defineChannels([
     channel: "plugin-command",
     direction: "renderer->main",
     payload: pluginCommandSchema,
+    response: pluginCommandResponseSchema,
   },
   {
     channel: "settings-command",

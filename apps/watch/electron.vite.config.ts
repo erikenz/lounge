@@ -26,9 +26,11 @@ export default defineConfig({
         exclude: [
           "@lounge/core",
           "@lounge/i18n",
+          "@lounge/innertube",
           "@lounge/ipc",
           "@lounge/shell",
           "@lounge/store",
+          "@lounge/ui",
           "@lounge/plugin-kit",
           "@lounge/plugin-debloat",
           "@lounge/plugin-dim-viewed",
@@ -37,6 +39,7 @@ export default defineConfig({
           "@lounge/plugin-shortcuts",
           "@lounge/plugin-watch-later",
           "@lounge/plugin-sponsorblock",
+          "@lounge/plugin-together",
         ],
       },
       rolldownOptions: {

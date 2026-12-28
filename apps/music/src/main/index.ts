@@ -1201,7 +1201,7 @@ const bootstrap = async (): Promise<void> => {
           if (runtime === undefined) {
             throw new Error("the plugin runtime is not running");
           }
-          runtime.dispatchPanelCommand(payload);
+          return runtime.dispatchPanelCommand(payload);
         },
         "settings-command": async (payload: SettingsCommand) => {
           const runtime = pluginRuntime;

@@ -32,7 +32,7 @@ Highlights:
   when a newer release exists; **Download & install** downloads it, verifies the
   signed manifest, installs it and restarts. Settings shows the installed
   version, a manual check button and a Releases link.
-- **Plugin runtime** with fourteen first-party plugins, listed below.
+- **Plugin runtime** with fifteen first-party plugins, listed below.
 
 ## Lounge Watch
 
@@ -196,22 +196,24 @@ fallback that can be opened from Settings or the page's right-click menu.
 | `vim-mode`           | Vim-style keyboard navigation — scroll, jump, hint-focus links and inputs — in the page.                                                                                                                                     |
 | `notifications`      | One desktop notification whenever a new track starts.                                                                                                                                                                        |
 | `sleep-timer`        | An in-page timer control (or fallback panel) that pauses playback when it reaches zero.                                                                                                                                      |
-| `duplicate-finder`   | Adds "Find duplicates" to the playlist header's action menu to find exact and variant duplicate songs and pick which to remove.                                                                                                |
+| `duplicate-finder`   | Adds "Find duplicates" to the playlist header's action menu to find exact and variant duplicate songs and pick which to remove.                                                                                              |
 | `stats-for-nerds`    | An in-page stats overlay with YouTube views/plays, genre and subgenres from iTunes/MusicBrainz/Wikipedia/optional Discogs, optional Last.fm global stats, and live technical stats.                                          |
 | `video-toggle`       | Prefers the song/cover view by default, keeps YouTube Music's Song/Video switcher available, and forces song mode for audio-only tracks.                                                                                     |
 | `disliked-filter`    | Keeps a local blocklist of disliked tracks, auto-skips them and hides matching rows; managed from an optional panel.                                                                                                         |
+| `together`           | Listens to music together in a private peer-to-peer room: shared playback, queue and playlist import, collaboration modes, play-now/add-to-queue prompts and automatic host handoff.                                         |
 
 ### Lounge Watch plugins
 
-| Plugin             | What it does                                                                                                                                   |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `watch-later`      | Mirrors YouTube's Watch Later list into local SQLite, syncs changes back, and enhances the Watch Later page with search, filters and progress. |
-| `sponsorblock`     | Skips sponsor segments using either the official SponsorBlock extension (downloaded after consent) or the built-in SponsorBlock API client.    |
-| `disable-autoplay` | Stops YouTube from automatically playing the next video.                                                                                       |
-| `gestures`         | Mouse gestures on the YouTube player.                                                                                                          |
-| `dim-viewed`       | Dims cards that YouTube marks as already watched.                                                                                              |
-| `debloat`          | Hides parts of YouTube's layout such as the Shorts shelf.                                                                                      |
-| `shortcuts`        | Global media keys for play/pause, next and previous (shared with Lounge Music).                                                                |
+| Plugin             | What it does                                                                                                                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `watch-later`      | Mirrors YouTube's Watch Later list into local SQLite, syncs changes back, and enhances the Watch Later page with search, filters and progress.                                     |
+| `sponsorblock`     | Skips sponsor segments using either the official SponsorBlock extension (downloaded after consent) or the built-in SponsorBlock API client.                                        |
+| `disable-autoplay` | Stops YouTube from automatically playing the next video.                                                                                                                           |
+| `gestures`         | Mouse gestures on the YouTube player.                                                                                                                                              |
+| `dim-viewed`       | Dims cards that YouTube marks as already watched.                                                                                                                                  |
+| `debloat`          | Hides parts of YouTube's layout such as the Shorts shelf.                                                                                                                          |
+| `shortcuts`        | Global media keys for play/pause, next and previous (shared with Lounge Music).                                                                                                    |
+| `together`         | Watches videos together in a private peer-to-peer room: shared playback, queue and playlist import, collaboration modes, play-now/add-to-queue prompts and automatic host handoff. |
 
 The menu bar is shown by default; **Settings → App** can auto-hide it until
 `Alt` is pressed.
@@ -256,6 +258,12 @@ forward it. When enabled:
 - `duplicate-finder` reads playlist entries and applies removals through
   YouTube Music's InnerTube API using your signed-in session cookies.
 - `adblocker` filters matching requests locally.
+- `together` connects room peers directly over WebRTC data channels. Signaling
+  goes through Trystero's default public Nostr relays (hashed room topics and
+  encrypted handshakes) and public STUN servers; room state, queue and playback
+  details never pass through a Lounge-operated server. Users can optionally
+  configure their own Nostr relay or TURN server in the plugin settings. A room code is the shared secret and should
+  only be given to people you want in the room.
 
 Packaged Lounge Music builds installed outside a system package manager query
 GitHub Releases for updates unless update checks are disabled in Settings.

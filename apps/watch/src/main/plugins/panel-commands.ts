@@ -24,7 +24,11 @@
  */
 import type { PluginCommand } from "@lounge/ipc";
 import { pluginConfigWriteSchema } from "@lounge/ipc";
-import type { PluginContext, PluginDefinition } from "@lounge/plugin-kit";
+import type {
+  PanelCommandResult,
+  PluginContext,
+  PluginDefinition,
+} from "@lounge/plugin-kit";
 
 /** Action every registered plugin accepts: write one config path. */
 export const SET_CONFIG_ACTION = "set-config";
@@ -61,7 +65,7 @@ const rejectCommand = (message: string): never => {
 export const dispatchPanelCommand = (
   targets: PanelCommandTargets,
   command: PluginCommand
-): void => {
+): PanelCommandResult => {
   const { action, pluginId, value } = command;
 
   const definition = targets.definition(pluginId);
@@ -93,7 +97,7 @@ export const dispatchPanelCommand = (
 
     // `ctx.set` re-validates the merged config against the plugin's schema.
     ctx.set(write.data.path, write.data.value);
-    return;
+    return undefined;
   }
 
   const handler = definition.handlePanelCommand;
@@ -103,5 +107,8 @@ export const dispatchPanelCommand = (
     return;
   }
 
-  handler(ctx, action, value);
+  // SAFETY: the handler contract is documented on PanelCommandResult; the
+  // handler type stays `unknown` so sync plugin chains do not become
+  // Promise-returning call sites for no-floating-promises.
+  return handler(ctx, action, value) as PanelCommandResult;
 };

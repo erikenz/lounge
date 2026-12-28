@@ -34,6 +34,7 @@ import type {
   MainBridge,
   PlaybackCommand,
   PluginCommand,
+  PluginCommandResponse,
   PluginState,
   SettingsCommand,
 } from "@lounge/ipc";
@@ -68,9 +69,11 @@ import shortcuts from "@lounge/plugin-shortcuts";
 import sleepTimer from "@lounge/plugin-sleep-timer";
 import statsForNerds from "@lounge/plugin-stats-for-nerds";
 import syncedLyrics from "@lounge/plugin-synced-lyrics";
+import together from "@lounge/plugin-together";
 import videoToggle from "@lounge/plugin-video-toggle";
 import vimMode from "@lounge/plugin-vim-mode";
 import { attachVolumeLoop } from "@lounge/shell/volume-loop";
+import { toJsonValue } from "@lounge/store";
 import type { ConfigStore } from "@lounge/store";
 import { BrowserWindow, globalShortcut, Notification } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
@@ -100,6 +103,7 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   pictureInPicture,
   playbackSpeed,
   syncedLyrics,
+  together,
   vimMode,
   notifications,
   sleepTimer,
@@ -579,6 +583,12 @@ const createPlaybackSeam = (): NonNullable<PluginContext["playback"]> => ({
   enterPip: () => {
     sendPlaybackCommand({ type: "pip" });
   },
+  seek: (seconds) => {
+    if (!Number.isFinite(seconds)) {
+      return;
+    }
+    sendPlaybackCommand({ seconds: Math.max(0, seconds), type: "seek" });
+  },
   setSpeed: (rate) => {
     sendPlaybackCommand({ rate: clampRate(rate), type: "speed" });
   },
@@ -794,7 +804,9 @@ export const openPluginPanel = (
 /** The kit runtime plus the one seam only the app can provide. */
 export interface MusicPluginRuntime extends PluginRuntime {
   /** Handles one `plugin-command` sent by an overlay panel. */
-  readonly dispatchPanelCommand: (command: PluginCommand) => void;
+  readonly dispatchPanelCommand: (
+    command: PluginCommand
+  ) => PluginCommandResponse | Promise<PluginCommandResponse>;
   /** Handles one `settings-command` sent by the settings dialog. */
   readonly dispatchSettingsCommand: (command: SettingsCommand) => Promise<void>;
   /**
@@ -930,8 +942,9 @@ export const createMusicPluginRuntime = (
 
   return {
     ...runtime,
-    dispatchPanelCommand: (command) => {
-      applyPanelCommand(targets, command);
+    dispatchPanelCommand: async (command) => {
+      const result = await applyPanelCommand(targets, command);
+      return toJsonValue(result);
     },
     dispatchSettingsCommand: async (command) => {
       await applySettingsCommand(settingsTargets, command);

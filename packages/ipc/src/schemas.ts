@@ -175,6 +175,18 @@ export const pluginCommandSchema = z.strictObject({
 export type PluginCommand = z.infer<typeof pluginCommandSchema>;
 
 /**
+ * The JSON value a plugin command handler may return to its panel.
+ *
+ * Optional: most panel actions are fire-and-forget writes and return nothing;
+ * a panel that asks a question (session view, playlist lookup) receives the
+ * handler's JSON answer through the bridge envelope. `undefined` is accepted so
+ * existing handlers that return nothing stay valid.
+ */
+export const pluginCommandResponseSchema = z.json().optional();
+
+export type PluginCommandResponse = z.infer<typeof pluginCommandResponseSchema>;
+
+/**
  * The value of a `set-config` plugin command: one dotted config path and the
  * JSON value to write there.
  *
