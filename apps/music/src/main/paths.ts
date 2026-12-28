@@ -1,9 +1,9 @@
 /**
- * Where the preload bundle lives at runtime.
+ * Where the preload bundles live at runtime.
  *
- * One file serves every window the app opens: the music window, the optional
- * debug overlay and each plugin overlay. The preload itself decides, from its own
- * URL and its argv, how much of the API to activate in each of them.
+ * The music window and the debug overlay load the full preload; plugin
+ * overlays load the smaller bridge-only preload so no page UI or settings
+ * dialog startup is dragged into a sandboxed `data:` document.
  */
 import path from "node:path";
 
@@ -11,3 +11,13 @@ import path from "node:path";
 // non-ESM package), so `__dirname` is the real runtime global here.
 // oxlint-disable-next-line unicorn/prefer-module
 export const PRELOAD_PATH = path.join(__dirname, "../preload/index.js");
+/**
+ * Overlay panels get only the bridge, never the music page's UI runtime.
+ * Kept in its own output directory because electron-vite empties `out/preload`
+ * on every rebuild, including during dev.
+ */
+export const OVERLAY_PRELOAD_PATH = path.join(
+  // oxlint-disable-next-line unicorn/prefer-module -- electron-vite main bundle is CommonJS; __dirname is the runtime global.
+  __dirname,
+  "../overlay/overlay.js"
+);

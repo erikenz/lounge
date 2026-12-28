@@ -100,7 +100,7 @@ describe("panel command contract", () => {
     };
     const { cleanup, ctx } = await createHarness(definition);
 
-    dispatchPanelCommand(targetsFor(definition, ctx), {
+    void dispatchPanelCommand(targetsFor(definition, ctx), {
       action: "probe",
       pluginId: definition.id,
     });
@@ -115,7 +115,7 @@ describe("panel command dispatch", () => {
   it("applies a plugin action through that plugin's own handler", async () => {
     const { cleanup, ctx, stateStore } = await createHarness(preciseVolume);
 
-    dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
+    void dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
       action: "set-volume",
       pluginId: preciseVolume.id,
       value: 0.3,
@@ -139,7 +139,7 @@ describe("panel command dispatch", () => {
       },
     });
 
-    dispatchPanelCommand(targetsFor(pictureInPicture, ctx), {
+    void dispatchPanelCommand(targetsFor(pictureInPicture, ctx), {
       action: "enter-pip",
       pluginId: pictureInPicture.id,
     });
@@ -152,7 +152,7 @@ describe("panel command dispatch", () => {
   it("writes a config path for the generic set-config action", async () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
 
-    dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
+    void dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
       action: SET_CONFIG_ACTION,
       pluginId: preciseVolume.id,
       value: { path: "step", value: 0.5 },
@@ -167,7 +167,7 @@ describe("panel command dispatch", () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
 
     expect(() => {
-      dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
+      void dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: { path: "step", value: 5 },
@@ -182,7 +182,7 @@ describe("panel command dispatch", () => {
     const { cleanup, ctx } = await createHarness(channelDefaults);
 
     expect(() => {
-      dispatchPanelCommand(targetsFor(channelDefaults, ctx), {
+      void dispatchPanelCommand(targetsFor(channelDefaults, ctx), {
         action: SET_CONFIG_ACTION,
         pluginId: channelDefaults.id,
         value: { path: "defaults", value: { Quiet: 2 } },
@@ -197,21 +197,21 @@ describe("panel command dispatch", () => {
     const targets = targetsFor(preciseVolume, ctx);
 
     expect(() => {
-      dispatchPanelCommand(targets, {
+      void dispatchPanelCommand(targets, {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: 0.5,
       });
     }).toThrow(/needs \{ path, value \}/u);
     expect(() => {
-      dispatchPanelCommand(targets, {
+      void dispatchPanelCommand(targets, {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: { path: "step" },
       });
     }).toThrow(/needs \{ path, value \}/u);
     expect(() => {
-      dispatchPanelCommand(targets, {
+      void dispatchPanelCommand(targets, {
         action: SET_CONFIG_ACTION,
         pluginId: preciseVolume.id,
         value: { value: 1 },
@@ -225,7 +225,7 @@ describe("panel command dispatch", () => {
     const { cleanup, ctx } = await createHarness(preciseVolume);
 
     expect(() => {
-      dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
+      void dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
         action: "set-volume",
         pluginId: "not-a-plugin",
         value: 0.5,
@@ -239,11 +239,14 @@ describe("panel command dispatch", () => {
     const { cleanup, ctx, stateStore } = await createHarness(preciseVolume);
 
     expect(() => {
-      dispatchPanelCommand(targetsFor(preciseVolume, ctx, { enabled: false }), {
-        action: "set-volume",
-        pluginId: preciseVolume.id,
-        value: 0.5,
-      });
+      void dispatchPanelCommand(
+        targetsFor(preciseVolume, ctx, { enabled: false }),
+        {
+          action: "set-volume",
+          pluginId: preciseVolume.id,
+          value: 0.5,
+        }
+      );
     }).toThrow(/is not enabled/u);
     expect(stateStore.get().playback.volume).toBe(1);
 
@@ -260,7 +263,7 @@ describe("panel command dispatch", () => {
     const { cleanup, ctx } = await createHarness(definition);
 
     expect(() => {
-      dispatchPanelCommand(targetsFor(definition, ctx), {
+      void dispatchPanelCommand(targetsFor(definition, ctx), {
         action: "set-volume",
         pluginId: definition.id,
         value: 0.5,
@@ -274,7 +277,7 @@ describe("panel command dispatch", () => {
     const { cleanup, ctx, stateStore } = await createHarness(preciseVolume);
 
     expect(() => {
-      dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
+      void dispatchPanelCommand(targetsFor(preciseVolume, ctx), {
         action: "set-mood",
         pluginId: preciseVolume.id,
         value: 0.5,

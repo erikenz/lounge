@@ -3,9 +3,9 @@ import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
  * One factory for every app-owned window: `createAppWindow(role, options)`
  * owns the preferences block, so the window creations cannot drift apart.
  *
- * Roles differ in exactly one preference: an overlay panel reaches main
- * through the same preload as every other window, told via
- * `additionalArguments` that its video hook is off
+ * Roles differ in their preload and one preference: the music window and the
+ * debug overlay use the full preload; an overlay panel uses the bridge-only
+ * preload and is told via `additionalArguments` that its video hook is off
  * (`OVERLAY_WINDOW_ARGUMENT`).
  *
  * The music window is the one deliberate hardening-versus-capability balance,
@@ -28,7 +28,7 @@ import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
 import { BrowserWindow } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
-import { PRELOAD_PATH } from "./paths";
+import { OVERLAY_PRELOAD_PATH, PRELOAD_PATH } from "./paths";
 
 /** Which window is being created; only `overlay` gets the extra argument. */
 export type AppWindowRole = "debug-overlay" | "music";
@@ -69,6 +69,10 @@ export const sandboxedWebPreferences = (
   // not to start the video hook.
   if (role === "overlay") {
     preferences.additionalArguments = [OVERLAY_WINDOW_ARGUMENT];
+    // The full music preload registers page UI custom elements and starts the
+    // in-page dialog before it exposes the bridge; that work cannot initialize
+    // in a sandboxed `data:` overlay. Overlays get the bridge-only preload.
+    preferences.preload = OVERLAY_PRELOAD_PATH;
   }
   return preferences;
 };

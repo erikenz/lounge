@@ -5,6 +5,7 @@ import {
   appCommandSchema,
   appStateSchema,
   playbackCommandSchema,
+  pluginCommandResponseSchema,
   pluginCommandSchema,
   pluginStateSchema,
   settingsCommandSchema,
@@ -206,6 +207,7 @@ export const loungeChannels = defineChannels([
     channel: "plugin-command",
     direction: "renderer->main",
     payload: pluginCommandSchema,
+    response: pluginCommandResponseSchema,
   },
   {
     channel: "settings-command",

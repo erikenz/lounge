@@ -39,6 +39,8 @@ const api: LoungeMusicApi = createPreloadApi(ipcRenderer, loungeChannels, {
   subscriptionChannel: "subscription-command",
 });
 
+const isOverlayWindow = process.argv.includes(OVERLAY_WINDOW_ARGUMENT);
+
 if (process.contextIsolated) {
   contextBridge.exposeInMainWorld("lounge", api);
 } else {
@@ -67,8 +69,6 @@ try {
 } catch {
   // A page without a document root simply misses the shared styles.
 }
-
-const isOverlayWindow = process.argv.includes(OVERLAY_WINDOW_ARGUMENT);
 
 if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {
   // Before the page's own scripts run: the transport capture has to exist in the

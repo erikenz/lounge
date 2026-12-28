@@ -10,7 +10,7 @@ export { PluginKitError } from "./errors";
 export type { PluginKitErrorCode } from "./errors";
 
 export { rejectPanelCommand } from "./panel-command";
-export type { PanelCommandHandler } from "./panel-command";
+export type { PanelCommandHandler, PanelCommandResult } from "./panel-command";
 
 export type {
   ComponentConfig,

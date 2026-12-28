@@ -1,0 +1,33 @@
+{
+  "name": "@lounge/plugin-together",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lounge plugin: listen and watch together over peer-to-peer WebRTC rooms",
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "ultracite check",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run",
+    "build": "echo '@lounge/plugin-together is consumed as TypeScript source (Bundler resolution); no build output.'"
+  },
+  "dependencies": {
+    "@lounge/core": "workspace:*",
+    "@lounge/innertube": "workspace:*",
+    "@lounge/plugin-kit": "workspace:*",
+    "@lounge/store": "workspace:*",
+    "@lounge/ui": "workspace:*",
+    "trystero": "catalog:",
+    "werift": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:"
+  }
+}

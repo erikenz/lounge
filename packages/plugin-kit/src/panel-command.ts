@@ -15,20 +15,31 @@
  * the contract lives on the definition, so the app resolves a handler from the
  * plugin it registered instead of keeping a table of its own.
  */
+import type { JsonValue } from "@lounge/store";
+
 import { PluginKitError } from "./errors";
 import type { PluginContext } from "./types";
 
 /**
  * Handles one command aimed at this plugin, with the plugin's real context.
  *
+ * The return type stays `unknown` on purpose: synchronous handlers that return
+ * nothing must not become Promise-returning call sites for the many existing
+ * plugins that chain one handler from another. The main-process dispatcher
+ * awaits whatever comes back and converts it through `toJsonValue`, so a handler
+ * may return nothing, a JSON answer, or a Promise of either.
+ *
  * @throws {PluginKitError} with code `invalid-command` on an unknown action or an
  * invalid value; the main-process dispatcher turns that into a bridge rejection.
  */
+// oxlint-disable-next-line typescript/no-invalid-void-type -- a handler may return nothing; returning a JSON value is the optional answer path.
+export type PanelCommandResult = JsonValue | void | Promise<JsonValue | void>;
+
 export type PanelCommandHandler = (
   ctx: PluginContext,
   action: string,
   value: unknown
-) => void;
+) => unknown;
 
 /**
  * Rejects one panel command.
