@@ -50,7 +50,6 @@ import {
   session,
   shell,
 } from "electron";
-import type { BrowserWindowConstructorOptions } from "electron";
 
 import { MUSIC_ORIGIN } from "../shared/music-origin";
 import { isSignInUrl } from "../shared/sign-in-origin";
@@ -77,6 +76,7 @@ import { createSnapshotSubscriptions } from "./snapshot-subscriptions";
 import { isMusicWindowTarget, selectSnapshotTargets } from "./snapshot-targets";
 import { startMusicSession } from "./startup-sequence";
 import { isTransportTarget, sendTransportCommand } from "./transport";
+import { MIN_HEIGHT, MIN_WIDTH, windowOptionsFrom } from "./window-geometry";
 
 // NOTE on window positioning: on native Wayland, Electron cannot position,
 // move or resize windows (xdg-shell has no global coordinates), and running
@@ -125,10 +125,6 @@ const CONFIG_FILE_NAME = "config.json";
  */
 const APP_NAME = "Lounge Music";
 const REPOSITORY_URL = "https://github.com/erikenz/lounge";
-const DEFAULT_WIDTH = 1280;
-const DEFAULT_HEIGHT = 800;
-const MIN_WIDTH = 800;
-const MIN_HEIGHT = 600;
 const GEOMETRY_DEBOUNCE_MS = 400;
 /**
  * Hard ceiling on the graceful quit. A renderer can veto a window close and a
@@ -463,22 +459,6 @@ const debounce = (task: () => void, delayMs: number): Debounced => {
     task();
   };
   return { flush, schedule };
-};
-
-const windowOptionsFrom = (
-  state: WindowState
-): Pick<BrowserWindowConstructorOptions, "height" | "width" | "x" | "y"> => {
-  const width = Math.max(MIN_WIDTH, state.width ?? DEFAULT_WIDTH);
-  const height = Math.max(MIN_HEIGHT, state.height ?? DEFAULT_HEIGHT);
-  if (
-    Number.isInteger(state.x) &&
-    Number.isInteger(state.y) &&
-    state.x !== undefined &&
-    state.y !== undefined
-  ) {
-    return { height, width, x: state.x, y: state.y };
-  }
-  return { height, width };
 };
 
 /**
