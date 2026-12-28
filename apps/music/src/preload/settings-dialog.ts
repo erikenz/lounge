@@ -126,6 +126,37 @@ const STYLES = `
   }
 
   ${LOUNGE_UI_STYLES}
+
+  /* Narrow windows now reach 400 DIP: let field controls and card actions
+   * wrap onto their own line instead of overflowing the panel's clip. */
+  @media (max-width: 520px) {
+    .lounge-ui-field {
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+
+    .lounge-ui-field > label {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .lounge-ui-field > .lounge-ui-input,
+    .lounge-ui-field > input[type="number"],
+    .lounge-ui-field > input[type="text"],
+    .lounge-ui-field > select,
+    .lounge-ui-field .lounge-ui-row {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+
+    .lounge-ui-actions {
+      flex-wrap: wrap;
+    }
+
+    .lounge-ui-card-head {
+      flex-wrap: wrap;
+    }
+  }
 `;
 
 interface ConfirmParts {
