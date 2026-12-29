@@ -2,15 +2,30 @@
  * The in-page half of `precise-volume`: snap YouTube Music's volume control to
  * the configured step and show a numeric percentage while adjusting.
  *
+ * YouTube Music's slider is a *display* control. Its 0..100 value goes through
+ * the player's own perceptual curve and per-track loudness normalisation before
+ * it reaches the `<video>` element's 0..1 `volume`, so the slider fraction is
+ * NOT the app's volume level. This script therefore never turns a slider value
+ * into a `set-volume` command: it snaps the committed slider value before
+ * YouTube's own `change` handler reads it, and YouTube applies the snapped value
+ * through its normal path. The app's store follows the resulting
+ * `volumechange` like any other volume change, and the panel keeps its own
+ * write path.
+ *
+ * The readout shows the slider's own percentage (the control the user is
+ * moving), not the normalised `video.volume`: marking one and flashing the other
+ * is what made the readout twitch between two conflicting numbers.
+ *
  * The page script is a plain string (no serialisation tricks needed: it is
  * generated from one numeric config value). It is idempotent and replaces its
  * previous install, so re-injecting after a config change or a page reload is
  * enough to update it; the teardown script removes everything it added.
  *
- * When YouTube's own volume slider can be found, the script listens to it and
- * snaps the committed value; when it cannot (a layout change, or the page has
+ * When YouTube's own volume slider can be found, the script snaps it and lets
+ * YouTube apply the volume. When it cannot (a layout change, or the page has
  * not built the player yet), a compact replacement slider is injected until the
- * native one appears.
+ * native one appears; that fallback slider writes through the app's
+ * `set-volume` action because it is already in the app's 0..1 volume scale.
  */
 import { YOUTUBE_SELECTORS } from "@lounge/core";
 
@@ -29,7 +44,10 @@ export const renderPreciseVolumeScript = (step: number): string => {
   }
   const doc = document;
   const clamp = (value) => Math.min(1, Math.max(0, value));
-  const snap = (value) => Math.round(clamp(value) / STEP) * STEP;
+  const snap = (value) => {
+    const steps = Math.round(clamp(value) / STEP);
+    return clamp(Number((steps * STEP).toFixed(6)));
+  };
   const invoke = (action, value) => {
     const api = globalThis.lounge;
     if (!api || typeof api.invoke !== "function") {
@@ -104,6 +122,9 @@ export const renderPreciseVolumeScript = (step: number): string => {
     readout.remove();
   });
 
+  let activeFallback = null;
+  let attachedSlider = null;
+
   const onVolumeChange = (event) => {
     const target = event.target;
     if (!target || target.tagName !== "VIDEO") {
@@ -111,43 +132,70 @@ export const renderPreciseVolumeScript = (step: number): string => {
     }
     if (activeFallback) {
       activeFallback.update(target.volume);
+      mark(target.volume);
+      return;
+    }
+    if (attachedSlider) {
+      // The slider path's readout is in the slider's display percentage; the
+      // video's normalised volume is a different scale and must not overwrite
+      // the number the user is adjusting.
+      return;
     }
     mark(target.volume);
   };
   doc.addEventListener("volumechange", onVolumeChange, true);
   cleanups.push(() => doc.removeEventListener("volumechange", onVolumeChange, true));
 
-  let activeFallback = null;
-  let attachedSlider = null;
+  const sliderScale = (slider) => {
+    const max = Number(slider.max);
+    return Number.isFinite(max) && max > 1 ? max : 1;
+  };
+  const sliderFraction = (slider, value) => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? clamp(numeric / sliderScale(slider)) : 0;
+  };
 
   const attachSlider = (slider) => {
     if (attachedSlider === slider) {
       return;
     }
-    const rawValue = () => {
-      const numeric = Number(slider.value);
-      return Number.isFinite(numeric) ? numeric : 0;
+    const readValue = () => sliderFraction(slider, slider.value);
+    const readImmediate = () => {
+      const immediate = Number(slider.immediateValue);
+      return Number.isFinite(immediate)
+        ? clamp(immediate / sliderScale(slider))
+        : readValue();
     };
-    const scale = () => {
-      const max = Number(slider.max);
-      return Number.isFinite(max) && max > 1 ? max : 1;
+    const onSliderValue = () => {
+      flash(readValue());
     };
-    const onInput = () => {
-      flash(rawValue() / scale());
+    const onSliderImmediate = () => {
+      flash(readImmediate());
     };
-    const onChange = () => {
-      const level = snap(rawValue() / scale());
-      flash(level);
-      invoke("set-volume", level);
-      if (typeof slider.value === "number") {
-        slider.value = level * scale();
+    // Capture on the document runs before YouTube's own change listener on the
+    // slider target, so YouTube reads and applies the snapped value.
+    const onSliderCommit = (event) => {
+      if (event.target !== slider) {
+        return;
       }
+      const snapped = snap(readValue());
+      const scale = sliderScale(slider);
+      const next = Number((snapped * scale).toFixed(6));
+      if (typeof slider.value === "number") {
+        slider.value = next;
+      }
+      if (typeof slider.immediateValue === "number") {
+        slider.immediateValue = next;
+      }
+      flash(readValue());
     };
-    slider.addEventListener("input", onInput);
-    slider.addEventListener("change", onChange);
+    slider.addEventListener("value-change", onSliderValue);
+    slider.addEventListener("immediate-value-change", onSliderImmediate);
+    doc.addEventListener("change", onSliderCommit, true);
     cleanups.push(() => {
-      slider.removeEventListener("input", onInput);
-      slider.removeEventListener("change", onChange);
+      slider.removeEventListener("value-change", onSliderValue);
+      slider.removeEventListener("immediate-value-change", onSliderImmediate);
+      doc.removeEventListener("change", onSliderCommit, true);
     });
     attachedSlider = slider;
   };

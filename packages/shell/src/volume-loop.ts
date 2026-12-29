@@ -54,8 +54,17 @@
  */
 import type { LoungeState, LoungeStore } from "@lounge/core";
 
-/** A smaller difference is the echo of what was just forwarded. */
 export const VOLUME_EPSILON = 0.001;
+/**
+ * How long a forwarded level may echo back and still be recognised.
+ *
+ * Two fresh writes can cross (for example a plugin's write and the page's own
+ * report): the page echoes both, and the echo of the earlier one arrives after
+ * the later one was forwarded. Remembering forwarded levels for a short while
+ * keeps such an echo from being mistaken for a new write and bounced back — the
+ * ping-pong that made the volume oscillate faster and faster.
+ */
+export const ECHO_WINDOW_MS = 1000;
 /**
  * Writes one track start may cost after the immediate one.
  *
@@ -109,6 +118,12 @@ interface PendingRestore {
   reassertsLeft: number;
 }
 
+/** One level recently sent to the page, kept until its echo has been seen. */
+interface ForwardedLevel {
+  readonly level: number;
+  readonly at: number;
+}
+
 const clampLevel = (value: number): number => {
   if (!Number.isFinite(value)) {
     return 0;
@@ -131,6 +146,9 @@ export const createVolumeLoop = (ports: VolumeLoopPorts): VolumeLoop => {
       ? undefined
       : clampLevel(ports.storedVolume);
   let lastForwarded = clampLevel(stateStore.get().playback.volume);
+  const recentForwards: ForwardedLevel[] = [];
+  /** Non-null while this loop itself is writing the store (restore/re-assert). */
+  let internalWrite: number | null = null;
   let pending: PendingRestore | null = null;
   /** True from a track start until the microtask has decided who owns the level. */
   let contested = false;
@@ -145,7 +163,44 @@ export const createVolumeLoop = (ports: VolumeLoopPorts): VolumeLoop => {
    */
   const writeVolume = (level: number): void => {
     const { playback } = stateStore.get();
-    stateStore.update({ playback: { ...playback, volume: level } });
+    internalWrite = level;
+    try {
+      stateStore.update({ playback: { ...playback, volume: level } });
+    } finally {
+      internalWrite = null;
+    }
+  };
+
+  const pruneForwards = (now: number): void => {
+    // Entries are appended in clock order.
+    while (
+      recentForwards.length > 0 &&
+      now - recentForwards[0].at > ECHO_WINDOW_MS
+    ) {
+      recentForwards.shift();
+    }
+  };
+
+  const takeForward = (level: number): boolean => {
+    const index = recentForwards.findIndex(
+      (entry) => Math.abs(entry.level - level) < VOLUME_EPSILON
+    );
+    if (index === -1) {
+      return false;
+    }
+    recentForwards.splice(index, 1);
+    return true;
+  };
+
+  const rememberForward = (level: number, at: number): void => {
+    for (let index = recentForwards.length - 1; index >= 0; index -= 1) {
+      if (
+        Math.abs((recentForwards[index]?.level ?? -1) - level) < VOLUME_EPSILON
+      ) {
+        recentForwards.splice(index, 1);
+      }
+    }
+    recentForwards.push({ at, level });
   };
 
   const arm = (videoId: string): void => {
@@ -209,16 +264,37 @@ export const createVolumeLoop = (ports: VolumeLoopPorts): VolumeLoop => {
   return {
     observe: ({ videoId, volume }) => {
       const level = clampLevel(volume);
+      const now = clock();
       // A pending restore whose window closed is spent, whatever its budget:
       // from here on, a differing volume on this track is a person acting.
-      if (pending !== null && clock() > pending.until) {
+      if (pending !== null && now > pending.until) {
         pending = null;
       }
+      pruneForwards(now);
 
       // 1 + 2. Forward fresh writes; adopt them as the user's newest intent
       // unless a contested track start may still own the level.
-      if (Math.abs(level - lastForwarded) >= VOLUME_EPSILON) {
+      const internal =
+        internalWrite !== null &&
+        Math.abs(level - internalWrite) < VOLUME_EPSILON;
+      const matchesLast = Math.abs(level - lastForwarded) < VOLUME_EPSILON;
+      let fresh = false;
+      if (internal) {
+        // Our own restore/re-assert write is always a fresh forward.
+        takeForward(level);
+        fresh = !matchesLast;
+      } else if (matchesLast) {
+        // The echo of the latest forward (or no change at all).
+        takeForward(level);
+      } else if (takeForward(level)) {
+        // A late echo of an earlier forward: recognised, never bounced back.
+      } else {
+        fresh = true;
+      }
+
+      if (fresh) {
         lastForwarded = level;
+        rememberForward(level, now);
         ports.sendToPage(level);
         ports.persist(level);
         if (
