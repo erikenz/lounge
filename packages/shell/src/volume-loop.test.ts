@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   attachVolumeLoop,
+  ECHO_WINDOW_MS,
   MAX_REASSERTS,
   REASSERT_WINDOW_MS,
   VOLUME_EPSILON,
@@ -361,5 +362,65 @@ describe(attachVolumeLoop, () => {
 
     expect(fake.levels).toStrictEqual([]);
     expect(fake.sent).toStrictEqual([]);
+  });
+
+  it("forwards the re-assert even when it matches an earlier forward", async () => {
+    const fake = createFakeStore();
+    const stop = attach(fake, 0.35);
+
+    fake.startTrack("one");
+    await settle();
+    fake.reportVolume(0.6);
+
+    // The restore is its own fresh write; the older 0.35 marker must not
+    // swallow it as an echo.
+    expect(fake.store.get().playback.volume).toBeCloseTo(0.35, 5);
+    expect(fake.sent).toStrictEqual([0.35, 0.6, 0.35]);
+
+    stop();
+  });
+
+  it("does not bounce a late echo of an earlier forward back to the page", async () => {
+    const fake = createFakeStore();
+    const stop = attach(fake, 0.35);
+
+    fake.startTrack("one");
+    await settle();
+    fake.clock.at = REASSERT_WINDOW_MS * 2;
+
+    // Two fresh writes cross (for example a page restore and a plugin write),
+    // so both levels are in flight to the page.
+    fake.reportVolume(0.4);
+    fake.reportVolume(0.6);
+
+    expect(fake.sent).toStrictEqual([0.35, 0.4, 0.6]);
+
+    // Their echoes arrive out of order. Neither is a new user intent, so
+    // neither is forwarded back — the loop settles at the last write.
+    fake.reportVolume(0.4);
+    fake.reportVolume(0.6);
+
+    expect(fake.sent).toStrictEqual([0.35, 0.4, 0.6]);
+    expect(fake.persisted).toStrictEqual([0.35, 0.4, 0.6]);
+    expect(fake.store.get().playback.volume).toBeCloseTo(0.6, 5);
+
+    stop();
+  });
+
+  it("treats an old level as fresh once the echo window has passed", () => {
+    const fake = createFakeStore();
+    const stop = attach(fake, undefined);
+
+    fake.reportVolume(0.4);
+    fake.reportVolume(0.6);
+
+    expect(fake.sent).toStrictEqual([0.4, 0.6]);
+
+    fake.clock.at = ECHO_WINDOW_MS + 1;
+    fake.reportVolume(0.4);
+
+    expect(fake.sent).toStrictEqual([0.4, 0.6, 0.4]);
+
+    stop();
   });
 });
