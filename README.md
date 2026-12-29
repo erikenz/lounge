@@ -180,7 +180,7 @@ Plugins are disabled on first launch. Open Settings with `Ctrl+,` (`Cmd+,` on
 macOS) to enable and configure them. Plugins that inject into the web page show
 an injection warning and ask for confirmation before they are enabled. Player
 plugins act on the page by default; a plugin's panel is an optional pop-out or
-fallback that can be opened from Settings or the page's right-click menu.
+fallback that can be opened from Settings.
 
 ### Lounge Music plugins
 

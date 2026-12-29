@@ -58,7 +58,7 @@
     "appId": "com.loungewatch.app",
     "productName": "Lounge Watch",
     "directories": {
-      "buildResources": "build",
+      "buildResources": "assets",
       "output": "release"
     },
     "fileOptions": {
@@ -88,7 +88,7 @@
         }
       },
       "executableName": "lounge-watch",
-      "icon": "build/icon.png",
+      "icon": "assets/icon.png",
       "target": [
         "AppImage",
         "deb",
@@ -98,7 +98,7 @@
     "mac": {
       "artifactName": "lounge-watch-${arch}.${ext}",
       "category": "public.app-category.entertainment",
-      "icon": "build/icon.png",
+      "icon": "assets/icon.png",
       "target": [
         "dmg",
         "zip"
@@ -106,7 +106,7 @@
     },
     "win": {
       "artifactName": "lounge-watch-${version}-${arch}-setup.${ext}",
-      "icon": "build/icon.png",
+      "icon": "assets/icon.png",
       "target": [
         "nsis"
       ],
@@ -125,7 +125,13 @@
       "owner": "erikenz",
       "repo": "lounge",
       "channel": "watch"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "assets/icon.png",
+        "to": "icon.png"
+      }
+    ]
   },
   "desktopName": "com.loungewatch.app"
 }

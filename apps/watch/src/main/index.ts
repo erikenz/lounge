@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { createIntegrationCore } from "@lounge/core";
 import type { IntegrationCore } from "@lounge/core";
-import { getLanguage, resolveLanguage, setLanguage } from "@lounge/i18n";
+import { getLanguage, resolveLanguage, setLanguage, t } from "@lounge/i18n";
 import { createMainBridge } from "@lounge/ipc";
 import type {
   IpcInvokeEvent,
@@ -19,7 +19,12 @@ import type {
   DialogsSeam,
   WebExtensionSeam,
 } from "@lounge/plugin-kit";
+import { buildAppMenuTemplate } from "@lounge/shell/app-menu";
 import { toWebContentsLike } from "@lounge/shell/cdp-adapter";
+import {
+  buildContextMenuTemplate,
+  togglePictureInPicture,
+} from "@lounge/shell/context-menu";
 import { isPermissionGranted } from "@lounge/shell/permissions";
 import { createPushService } from "@lounge/shell/push-service";
 import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
@@ -45,6 +50,7 @@ import type { ConfigStore, WindowState } from "@lounge/store";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -62,7 +68,11 @@ import type {
   WatchSubscriptionCommand,
 } from "../shared/channels";
 import { isSignInUrl } from "../shared/sign-in-origin";
-import { isYouTubeUrl, YOUTUBE_ORIGIN } from "../shared/youtube-origin";
+import {
+  isYouTubeHomeUrl,
+  isYouTubeUrl,
+  YOUTUBE_ORIGIN,
+} from "../shared/youtube-origin";
 import {
   aboutDialogOptions,
   OPEN_REPOSITORY_BUTTON,
@@ -95,11 +105,8 @@ import {
   createWatchPluginRuntime,
   disposePluginRuntime,
   enablePersistedPlugins,
-  firstPartyPluginDefinitions,
 } from "./plugins/plugins";
 import { sendPlaybackCommand } from "./plugins/seams";
-import { buildContextMenuTemplate } from "./shell/context-menu";
-import { buildAppMenuTemplate } from "./shell/menu";
 
 // NOTE on window positioning: on native Wayland, Electron cannot position,
 // move or resize windows (xdg-shell has no global coordinates). Remembered
@@ -132,6 +139,10 @@ const APP_ID = "com.loungewatch.app";
 const CONFIG_FILE_NAME = "config.json";
 const APP_NAME = "Lounge Watch";
 const REPOSITORY_URL = "https://github.com/erikenz/lounge";
+/** Window icon (Linux/Windows; macOS uses the bundled .icns). */
+const APP_ICON_PATH = app.isPackaged
+  ? path.join(process.resourcesPath, "icon.png")
+  : path.join(app.getAppPath(), "assets/icon.png");
 const FORCE_EXIT_TIMEOUT_MS = 4000;
 const DEBUG_STATE_ENV = "LOUNGE_DEBUG_STATE";
 const DEBUG_MENU_ENV = "LOUNGE_DEBUG_MENU";
@@ -311,6 +322,7 @@ const createMainWindow = (
     minHeight: MIN_HEIGHT,
     autoHideMenuBar: menuAutoHide,
     backgroundColor: "#030303",
+    icon: APP_ICON_PATH,
     show: false,
   });
 
@@ -380,18 +392,34 @@ const createMainWindow = (
     });
   });
 
+  // The page's native right-click menu is built on every popup from the
+  // click's own params and the app's identity; plugins and their panels stay in
+  // the settings dialog.
   window.webContents.on("context-menu", (_event, params) => {
     const menu = Menu.buildFromTemplate(
       buildContextMenuTemplate({
-        backToWatch: steerBackToYouTube,
-        definitions: firstPartyPluginDefinitions,
-        editFlags: params.editFlags,
-        enabledIds: () => pluginRuntime?.enabled() ?? [],
-        isEditable: params.isEditable,
-        openPanel: (pluginId) => {
-          pluginRuntime?.openPluginPanel(pluginId);
+        backToApp: steerBackToYouTube,
+        backToAppEnabled: !isYouTubeHomeUrl(window.webContents.getURL()),
+        backToAppId: "context-back-to-youtube",
+        backToAppLabel: t("context.backToYouTube"),
+        copyImageAt: (x, y) => {
+          window.webContents.copyImageAt(x, y);
+        },
+        copyText: (text) => {
+          void clipboard.writeText(text).catch(() => null);
+        },
+        openExternal: (url) => {
+          void shell.openExternal(url);
         },
         openSettings: openSettingsDialog,
+        params,
+        saveUrl: (url) => {
+          window.webContents.downloadURL(url);
+        },
+        togglePictureInPicture: () => {
+          togglePictureInPicture(window.webContents);
+        },
+        translate: t,
       })
     );
     menu.popup({ frame: params.frame ?? undefined, window });
@@ -462,8 +490,10 @@ const refreshAppMenu = (): void => {
 
   const menu = Menu.buildFromTemplate(
     buildAppMenuTemplate({
-      about: aboutInfo(),
-      backToWatch: steerBackToYouTube,
+      appName: APP_NAME,
+      backToApp: steerBackToYouTube,
+      backToAppId: "back-to-youtube",
+      backToAppLabel: t("menu.backToYouTube"),
       debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
       installUpdate: () => {
         updates?.downloadAndInstall();
@@ -474,6 +504,7 @@ const refreshAppMenu = (): void => {
       showAbout: () => {
         void showAboutDialog();
       },
+      translate: t,
       updateVersion,
     })
   );

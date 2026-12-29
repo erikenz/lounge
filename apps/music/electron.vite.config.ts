@@ -39,6 +39,7 @@ export default defineConfig({
       externalizeDeps: {
         exclude: [
           "@lounge/core",
+          "@lounge/i18n",
           "@lounge/ipc",
           "@lounge/shell",
           "@lounge/store",
@@ -81,6 +82,7 @@ export default defineConfig({
       externalizeDeps: {
         exclude: [
           "@lounge/core",
+          "@lounge/i18n",
           "@lounge/ipc",
           "@lounge/shell",
           "@lounge/store",

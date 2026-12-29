@@ -9,6 +9,8 @@
   "type": "module",
   "exports": {
     "./app-document": "./src/app-document.ts",
+    "./app-menu": "./src/app-menu.ts",
+    "./context-menu": "./src/context-menu.ts",
     "./cdp-adapter": "./src/cdp-adapter.ts",
     "./media-session-actions": "./src/media-session-actions.ts",
     "./mpris-mapping": "./src/mpris-mapping.ts",

@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { createIntegrationCore } from "@lounge/core";
 import type { IntegrationCore } from "@lounge/core";
+import { resolveLanguage, setLanguage, t } from "@lounge/i18n";
 import { createMainBridge, loungeChannels } from "@lounge/ipc";
 import type {
   AppCommand,
@@ -18,7 +19,12 @@ import type {
   VideoEvent,
   VideoHealth,
 } from "@lounge/ipc";
+import { buildAppMenuTemplate } from "@lounge/shell/app-menu";
 import { toWebContentsLike } from "@lounge/shell/cdp-adapter";
+import {
+  buildContextMenuTemplate,
+  togglePictureInPicture,
+} from "@lounge/shell/context-menu";
 import { isPermissionGranted } from "@lounge/shell/permissions";
 import { createPushService } from "@lounge/shell/push-service";
 import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
@@ -44,6 +50,7 @@ import type { ConfigStore, WindowState } from "@lounge/store";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -51,16 +58,14 @@ import {
   shell,
 } from "electron";
 
-import { MUSIC_ORIGIN } from "../shared/music-origin";
+import { isMusicHomeUrl, MUSIC_ORIGIN } from "../shared/music-origin";
 import { isSignInUrl } from "../shared/sign-in-origin";
 import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
 import type { AboutInfo } from "./about";
 import { createAppWindow } from "./app-window";
-import { buildContextMenuTemplate } from "./context-menu";
 import { loadExtensions, parseExtensionPaths } from "./extensions";
 import { createFixtureSink } from "./fixture-sink";
 import { withSenderPolicy } from "./ipc-senders";
-import { buildAppMenuTemplate } from "./menu";
 import { startMpris } from "./mpris";
 import type { MprisService } from "./mpris";
 import { mayNavigate } from "./navigation-policy";
@@ -68,7 +73,6 @@ import {
   createMusicPluginRuntime,
   disposePluginRuntime,
   enablePersistedPlugins,
-  firstPartyPluginDefinitions,
   sendPlaybackCommand,
 } from "./plugins";
 import { toWebRequestLike } from "./request-block";
@@ -125,6 +129,10 @@ const CONFIG_FILE_NAME = "config.json";
  */
 const APP_NAME = "Lounge Music";
 const REPOSITORY_URL = "https://github.com/erikenz/lounge";
+/** Window icon (Linux/Windows; macOS uses the bundled .icns). */
+const APP_ICON_PATH = app.isPackaged
+  ? path.join(process.resourcesPath, "icon.png")
+  : path.join(app.getAppPath(), "assets/icon.png");
 const GEOMETRY_DEBOUNCE_MS = 400;
 /**
  * Hard ceiling on the graceful quit. A renderer can veto a window close and a
@@ -489,6 +497,7 @@ const createMainWindow = (
     minHeight: MIN_HEIGHT,
     autoHideMenuBar: menuAutoHide,
     backgroundColor: "#030303",
+    icon: APP_ICON_PATH,
     show: false,
   });
 
@@ -552,23 +561,34 @@ const createMainWindow = (
     event.preventDefault();
   });
 
-  // The page's native right-click menu is built from live state on every
-  // popup: plugin runtime enablement can change after startup, so a cached
-  // template would list panels that are no longer running or miss new ones.
+  // The page's native right-click menu is built on every popup from the
+  // click's own params and the app's identity; plugins and their panels stay in
+  // the settings dialog.
   window.webContents.on("context-menu", (_event, params) => {
     const menu = Menu.buildFromTemplate(
       buildContextMenuTemplate({
-        backToMusic: steerBackToMusic,
-        definitions: firstPartyPluginDefinitions,
-        editFlags: params.editFlags,
-        enabledIds: () => pluginRuntime?.enabled() ?? [],
-        isEditable: params.isEditable,
-        openPanel: (pluginId) => {
-          // The runtime is absent only before startup finished; a click there
-          // is still a no-op rather than a crash.
-          pluginRuntime?.openPluginPanel(pluginId);
+        backToApp: steerBackToMusic,
+        backToAppEnabled: !isMusicHomeUrl(window.webContents.getURL()),
+        backToAppId: "context-back-to-music",
+        backToAppLabel: t("context.backToYouTubeMusic"),
+        copyImageAt: (x, y) => {
+          window.webContents.copyImageAt(x, y);
+        },
+        copyText: (text) => {
+          void clipboard.writeText(text).catch(() => null);
+        },
+        openExternal: (url) => {
+          void shell.openExternal(url);
         },
         openSettings: openSettingsDialog,
+        params,
+        saveUrl: (url) => {
+          window.webContents.downloadURL(url);
+        },
+        togglePictureInPicture: () => {
+          togglePictureInPicture(window.webContents);
+        },
+        translate: t,
       })
     );
     menu.popup({ frame: params.frame ?? undefined, window });
@@ -786,23 +806,26 @@ const refreshAppMenu = (): void => {
 
   const menu = Menu.buildFromTemplate(
     buildAppMenuTemplate({
-      about: aboutInfo(),
+      appName: APP_NAME,
       // A packaged build ships the menu the README describes: no debugger on the
       // signed-in session and no force-reload that skips the app's own handling.
+      backToApp: steerBackToMusic,
+      backToAppId: "back-to-music",
+      backToAppLabel: t("menu.backToYouTubeMusic"),
       debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
-      openSettings: () => {
-        openSettingsDialog();
-      },
-      backToMusic: steerBackToMusic,
-      showAbout: () => {
-        void showAboutDialog();
-      },
-      updateVersion,
       installUpdate: () => {
         // The menu is a trusted main-process surface, so it can start the same
         // user-driven download-and-install flow as the toast and settings card.
         updates?.downloadAndInstall();
       },
+      openSettings: () => {
+        openSettingsDialog();
+      },
+      showAbout: () => {
+        void showAboutDialog();
+      },
+      translate: t,
+      updateVersion,
     })
   );
   Menu.setApplicationMenu(menu);
@@ -1116,6 +1139,12 @@ const bootstrap = async (): Promise<void> => {
       directory: app.getPath("userData"),
       fileName: CONFIG_FILE_NAME,
     });
+
+    const language = resolveLanguage(configStore.get("language"));
+    setLanguage(language);
+    if (language !== configStore.get("language")) {
+      configStore.set("language", language);
+    }
 
     // Snapshot the persisted volume NOW, before the music window exists: the
     // volume loop persists every level the page reports, and YouTube's own

@@ -7,6 +7,7 @@
  * update feed is compared against, so the About entry is also the quickest way
  * to see whether an update landed.
  */
+import { t } from "@lounge/i18n";
 import type { MessageBoxOptions } from "electron";
 
 export interface AboutInfo {
@@ -21,10 +22,13 @@ export const OPEN_REPOSITORY_BUTTON = 0;
 
 export const aboutDialogOptions = (info: AboutInfo): MessageBoxOptions => ({
   type: "info",
-  title: `About ${info.name}`,
+  title: t("about.title", { name: info.name }),
   message: info.name,
-  detail: `Version ${info.version}\n${info.repository}`,
-  buttons: ["Open repository", "Close"],
+  detail: t("about.detailMusic", {
+    version: info.version,
+    repository: info.repository,
+  }),
+  buttons: [t("about.openRepository"), t("about.close")],
   // Opening the browser is the unusual action, so the safe one is the default
   // and is what Escape and the window's close button answer.
   defaultId: 1,

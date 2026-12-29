@@ -26,3 +26,13 @@ export const isMusicUrl = (candidate: string): boolean => {
     return false;
   }
 };
+
+/** Whether `candidate` is the YouTube Music home page (root of the origin). */
+export const isMusicHomeUrl = (candidate: string): boolean => {
+  try {
+    const url = new URL(candidate);
+    return url.origin === MUSIC_ORIGIN && url.pathname === "/";
+  } catch {
+    return false;
+  }
+};

@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@lounge/core": "workspace:*",
+    "@lounge/i18n": "workspace:*",
     "@lounge/ipc": "workspace:*",
     "@lounge/plugin-adblocker": "workspace:*",
     "@lounge/plugin-channel-defaults": "workspace:*",
@@ -64,7 +65,7 @@
     "appId": "com.loungemusic.app",
     "productName": "Lounge Music",
     "directories": {
-      "buildResources": "build",
+      "buildResources": "assets",
       "output": "release"
     },
     "fileOptions": {
@@ -94,7 +95,7 @@
         }
       },
       "executableName": "lounge-music",
-      "icon": "build/icon.png",
+      "icon": "assets/icon.png",
       "target": [
         "AppImage",
         "deb",
@@ -104,7 +105,7 @@
     "mac": {
       "artifactName": "lounge-music-${arch}.${ext}",
       "category": "public.app-category.music",
-      "icon": "build/icon.png",
+      "icon": "assets/icon.png",
       "target": [
         "dmg",
         "zip"
@@ -112,7 +113,7 @@
     },
     "win": {
       "artifactName": "lounge-music-${version}-${arch}-setup.${ext}",
-      "icon": "build/icon.png",
+      "icon": "assets/icon.png",
       "target": [
         "nsis"
       ],
@@ -130,7 +131,13 @@
       "provider": "github",
       "owner": "erikenz",
       "repo": "lounge"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "assets/icon.png",
+        "to": "icon.png"
+      }
+    ]
   },
   "desktopName": "com.loungemusic.app"
 }
