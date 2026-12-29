@@ -476,7 +476,7 @@ EOF
   chmod 644 "$DESKTOP_FILE"
 
   # Best effort: the desktop entry still works without an icon.
-  ICON_URL="$RAW_ROOT/$RELEASE_TAG/$APP_SOURCE_DIR/build/icon.png"
+  ICON_URL="$RAW_ROOT/$RELEASE_TAG/$APP_SOURCE_DIR/assets/icon.png"
   mkdir -p "$ICON_DIR" 2>/dev/null || true
   if curl -fsSL --proto '=https' --tlsv1.2 -o "$TMP_DIR/icon.png" "$ICON_URL" 2>/dev/null; then
     install -m 644 "$TMP_DIR/icon.png" "$ICON_FILE" 2>/dev/null || true

@@ -321,7 +321,7 @@ describe("install.sh", () => {
     expect(log).toContain(`${RELEASE_BASE_URL}/lounge-music-x86_64.AppImage`);
     expect(log).toContain(`${RELEASE_BASE_URL}/SHA256SUMS`);
     expect(log).toContain(
-      `https://raw.githubusercontent.com/erikenz/lounge/${RELEASE_TAG}/apps/music/build/icon.png`
+      `https://raw.githubusercontent.com/erikenz/lounge/${RELEASE_TAG}/apps/music/assets/icon.png`
     );
     expect(result.stdout).toContain(
       `Installed Lounge Music ${RELEASE_VERSION} to ${binary}`

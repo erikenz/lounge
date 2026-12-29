@@ -1,27 +1,53 @@
 import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildAppMenuTemplate } from "./menu";
-import type { AppMenuInput } from "./menu";
+import { buildAppMenuTemplate } from "./app-menu";
+import type { AppMenuInput, AppMenuMessageKey } from "./app-menu";
 
 interface MenuLike {
+  id?: string;
   label?: string;
   click?: () => void;
+  role?: string;
+  type?: string;
 }
 
+const english: Readonly<Record<AppMenuMessageKey, string>> = {
+  "menu.about": "About {name}",
+  "menu.installUpdate": "Download and install update {version}",
+  "menu.settings": "Settings…",
+  "menu.view": "View",
+};
+
+const spanish: Readonly<Record<AppMenuMessageKey, string>> = {
+  "menu.about": "Acerca de {name}",
+  "menu.installUpdate": "Descargar e instalar la actualización {version}",
+  "menu.settings": "Configuración…",
+  "menu.view": "Ver",
+};
+
+const translator =
+  (catalog: Readonly<Record<AppMenuMessageKey, string>>) =>
+  (key: AppMenuMessageKey, params?: Record<string, string>): string => {
+    let message = catalog[key];
+    for (const [name, value] of Object.entries(params ?? {})) {
+      message = message.replace(`{${name}}`, value);
+    }
+    return message;
+  };
+
 const input = (overrides: Partial<AppMenuInput> = {}): AppMenuInput => ({
-  about: {
-    name: "Lounge Music",
-    repository: "https://github.com/erikenz/lounge",
-    version: "0.5.0",
-  },
+  appName: "Lounge Music",
+  backToApp: vi.fn<(...args: unknown[]) => unknown>(),
+  backToAppId: "back-to-music",
+  backToAppLabel: "Back to YouTube Music",
   // Development default: the View menu's debug entries are on unless a test
   // says otherwise, so every other expectation below reads as in dev.
   debugEntries: true,
   installUpdate: vi.fn<(...args: unknown[]) => unknown>(),
   openSettings: vi.fn<(...args: unknown[]) => unknown>(),
-  backToMusic: vi.fn<(...args: unknown[]) => unknown>(),
   showAbout: vi.fn<(...args: unknown[]) => unknown>(),
+  translate: translator(english),
   updateVersion: undefined,
   ...overrides,
 });
@@ -40,14 +66,14 @@ const viewSubmenu = (
     ...input(),
     debugEntries,
     ...overrides,
-  }).find((item) => item.label === "&View");
+  }).find((item) => item.label === "View");
   return (view as { submenu: MenuItemConstructorOptions[] }).submenu;
 };
 
-/** The Lounge submenu (settings, update, About, quit), with overrides applied. */
-const loungeItems = (overrides: Partial<AppMenuInput> = {}): MenuLike[] => {
-  const [lounge] = buildAppMenuTemplate({ ...input(), ...overrides });
-  return (lounge as { submenu: MenuLike[] }).submenu;
+/** The app submenu (settings, update, About, quit), with overrides applied. */
+const appItems = (overrides: Partial<AppMenuInput> = {}): MenuLike[] => {
+  const [app] = buildAppMenuTemplate({ ...input(), ...overrides });
+  return (app as { submenu: MenuLike[] }).submenu;
 };
 
 /** The roles a View submenu carries, separators omitted. */
@@ -55,12 +81,12 @@ const viewRoles = (debugEntries: boolean): (string | undefined)[] =>
   viewSubmenu(debugEntries).map((item) => item.role);
 
 describe(buildAppMenuTemplate, () => {
-  it("has only the Lounge, Edit, View and Window menus", () => {
+  it("has only the app, Edit, View and Window menus", () => {
     const labels = buildAppMenuTemplate(input()).map(
       (item) => item.label ?? "(role)"
     );
 
-    expect(labels).toStrictEqual(["&Lounge", "(role)", "&View", "(role)"]);
+    expect(labels).toStrictEqual(["Lounge Music", "(role)", "View", "(role)"]);
     expect(labels.some((label) => label.toLowerCase().includes("plugin"))).toBe(
       false
     );
@@ -68,7 +94,7 @@ describe(buildAppMenuTemplate, () => {
 
   it("opens the in-page settings dialog from Settings…", () => {
     const openSettings = vi.fn<(...args: unknown[]) => unknown>();
-    const entry = itemWithLabel(loungeItems({ openSettings }), "&Settings…");
+    const entry = itemWithLabel(appItems({ openSettings }), "Settings…");
 
     entry?.click?.();
 
@@ -88,16 +114,19 @@ describe(buildAppMenuTemplate, () => {
     ]);
   });
 
-  it("offers a way back to the music page", () => {
-    const backToMusic = vi.fn<(...args: unknown[]) => unknown>();
-    const entry = itemWithLabel(
-      viewSubmenu(false, { backToMusic }) as MenuLike[],
-      "Back to YouTube Music"
-    );
+  it("offers the app-specific way back to its home page", () => {
+    const backToApp = vi.fn<(...args: unknown[]) => unknown>();
+    const view = viewSubmenu(false, {
+      backToApp,
+      backToAppId: "back-to-youtube",
+      backToAppLabel: "Back to YouTube",
+    }) as MenuLike[];
 
-    entry?.click?.();
+    expect(view[0]?.id).toBe("back-to-youtube");
 
-    expect(backToMusic).toHaveBeenCalledOnce();
+    itemWithLabel(view, "Back to YouTube")?.click?.();
+
+    expect(backToApp).toHaveBeenCalledOnce();
   });
 
   it("leaves no separator gap where the debug entries were", () => {
@@ -123,15 +152,10 @@ describe(buildAppMenuTemplate, () => {
       "toggleDevTools",
     ]);
   });
-});
 
-describe("the Lounge menu", () => {
-  it("carries an About entry that opens the About dialog", () => {
+  it("carries an About entry named after the app", () => {
     const showAbout = vi.fn<(...args: unknown[]) => unknown>();
-    const entry = itemWithLabel(
-      loungeItems({ showAbout }),
-      "About Lounge Music"
-    );
+    const entry = itemWithLabel(appItems({ showAbout }), "About Lounge Music");
 
     entry?.click?.();
 
@@ -140,19 +164,44 @@ describe("the Lounge menu", () => {
 
   it("offers no install while no update is available", () => {
     expect(
-      loungeItems().some((item) => item.label?.startsWith("Download") === true)
+      appItems().some((item) => item.label?.startsWith("Download") === true)
     ).toBe(false);
   });
 
   it("offers the install, naming the version, once one is available", () => {
     const installUpdate = vi.fn<(...args: unknown[]) => unknown>();
     const entry = itemWithLabel(
-      loungeItems({ installUpdate, updateVersion: "0.6.0" }),
+      appItems({ installUpdate, updateVersion: "0.6.0" }),
       "Download and install update 0.6.0"
     );
 
     entry?.click?.();
 
     expect(installUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("renders every label through the supplied translator", () => {
+    const spanishInput = input({
+      appName: "Lounge Watch",
+      backToAppLabel: "Volver a YouTube",
+      translate: translator(spanish),
+    });
+    const labels = buildAppMenuTemplate(spanishInput).map(
+      (item) => item.label ?? "(role)"
+    );
+
+    expect(labels).toStrictEqual(["Lounge Watch", "(role)", "Ver", "(role)"]);
+    expect(
+      itemWithLabel(appItems(spanishInput), "Configuración…")
+    ).toBeDefined();
+    expect(
+      itemWithLabel(appItems(spanishInput), "Acerca de Lounge Watch")
+    ).toBeDefined();
+    expect(
+      itemWithLabel(
+        appItems({ ...spanishInput, updateVersion: "1.0.0" }),
+        "Descargar e instalar la actualización 1.0.0"
+      )
+    ).toBeDefined();
   });
 });

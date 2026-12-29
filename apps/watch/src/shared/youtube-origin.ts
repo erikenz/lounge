@@ -19,3 +19,13 @@ export const isYouTubeUrl = (candidate: string): boolean => {
     return false;
   }
 };
+
+/** Whether `candidate` is the YouTube home page (root of the watch origin). */
+export const isYouTubeHomeUrl = (candidate: string): boolean => {
+  try {
+    const url = new URL(candidate);
+    return url.origin === YOUTUBE_ORIGIN && url.pathname === "/";
+  } catch {
+    return false;
+  }
+};

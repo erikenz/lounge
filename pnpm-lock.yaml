@@ -259,6 +259,9 @@ importers:
       '@lounge/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lounge/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@lounge/ipc':
         specifier: workspace:*
         version: link:../../packages/ipc

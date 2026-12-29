@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isMusicUrl, MUSIC_ORIGIN } from "./music-origin";
+import { isMusicHomeUrl, isMusicUrl, MUSIC_ORIGIN } from "./music-origin";
 
 /**
  * The rule every navigation, targeting and sender decision keys on. It is tested
@@ -41,5 +41,17 @@ describe(isMusicUrl, () => {
     ]) {
       expect(isMusicUrl(url)).toBe(false);
     }
+  });
+});
+
+describe(isMusicHomeUrl, () => {
+  it("accepts only the root of the music origin", () => {
+    expect(isMusicHomeUrl(MUSIC_ORIGIN)).toBe(true);
+    expect(isMusicHomeUrl(`${MUSIC_ORIGIN}/`)).toBe(true);
+    expect(isMusicHomeUrl(`${MUSIC_ORIGIN}/?utm_source=app`)).toBe(true);
+    expect(isMusicHomeUrl(`${MUSIC_ORIGIN}/watch?v=1`)).toBe(false);
+    expect(isMusicHomeUrl("https://www.youtube.com/")).toBe(false);
+    expect(isMusicHomeUrl("https://music.youtube.com.evil.test/")).toBe(false);
+    expect(isMusicHomeUrl("not a url")).toBe(false);
   });
 });

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lounge Watch icon prototype A">
+  <defs>
+    <linearGradient id="tile-A-watch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2b33"/>
+      <stop offset="0.52" stop-color="#18191e"/>
+      <stop offset="1" stop-color="#0d0e11"/>
+    </linearGradient>
+    <radialGradient id="glow-A-watch" cx="0.5" cy="0.22" r="0.78">
+      <stop offset="0" stop-color="#5FD9CE" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#5FD9CE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mark-A-watch" x1="256" y1="220" x2="768" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A8F4E6"/>
+      <stop offset="0.52" stop-color="#60DCD1"/>
+      <stop offset="1" stop-color="#2EA9A6"/>
+    </linearGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#tile-A-watch)"/>
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#glow-A-watch)"/>
+  <rect x="54" y="54" width="916" height="916" rx="218" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="5"/>
+  
+      <rect x="300" y="344" width="424" height="336" rx="84" fill="none" stroke="url(#mark-A-watch)" stroke-width="48"/>
+      <path d="M 452 424 L 606 512 L 452 600 Z" fill="url(#mark-A-watch)" stroke="url(#mark-A-watch)" stroke-width="34" stroke-linejoin="round"/>
+      <rect x="404" y="622" width="216" height="20" rx="10" fill="url(#mark-A-watch)" fill-opacity="0.8"/>
+    
+</svg>
