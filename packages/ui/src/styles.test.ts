@@ -23,4 +23,12 @@ describe(LOUNGE_UI_STYLES, () => {
     expect(LOUNGE_UI_STYLES).not.toContain("http");
     expect(LOUNGE_UI_STYLES).not.toContain("*,:before");
   });
+
+  it("uses px lengths independent of the host page root font size", () => {
+    expect(LOUNGE_UI_STYLES).not.toMatch(
+      /(?<![\w-])-?(?:\d+(?:\.\d+)?|\.\d+)rem\b/u
+    );
+    expect(LOUNGE_UI_STYLES).toContain("--spacing:4px");
+    expect(LOUNGE_UI_STYLES).toContain("font-size:12px");
+  });
 });
