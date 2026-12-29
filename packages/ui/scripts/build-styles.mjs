@@ -53,6 +53,15 @@ try {
     ":where(.lounge-ui-scope,ui-button,ui-combobox,ui-select,ui-input,ui-input-group){"
   );
 
+  // A `rem` inside an injected stylesheet still resolves against the host
+  // page's root font size (YouTube Music sets `html { font-size: 10px }`),
+  // not the browser default. Freeze every rem length to px at the 16px design
+  // scale so injected UI keeps its intended dimensions in any host page.
+  css = css.replaceAll(
+    /(?<![\w-])(?<amount>-?(?:\d+(?:\.\d+)?|\.\d+))rem\b/gu,
+    (_match, amount) => `${Math.round(Number(amount) * 16 * 1000) / 1000}px`
+  );
+
   // Tailwind's property defaults otherwise use a universal selector that would
   // restyle every element on an injected host page. Scope them to Lounge UI.
   const tailwindScope =
