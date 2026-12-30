@@ -10,6 +10,7 @@ import vitest from "ultracite/oxlint/vitest";
 const musicPluginSlugs = [
   "adblocker",
   "channel-defaults",
+  "country-charts",
   "notifications",
   "picture-in-picture",
   "playback-speed",

@@ -29,6 +29,7 @@
     "@lounge/ipc": "workspace:*",
     "@lounge/plugin-adblocker": "workspace:*",
     "@lounge/plugin-channel-defaults": "workspace:*",
+    "@lounge/plugin-country-charts": "workspace:*",
     "@lounge/plugin-disliked-filter": "workspace:*",
     "@lounge/plugin-duplicate-finder": "workspace:*",
     "@lounge/plugin-kit": "workspace:*",

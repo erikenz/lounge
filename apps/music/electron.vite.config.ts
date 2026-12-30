@@ -47,6 +47,7 @@ export default defineConfig({
           "@lounge/ui",
           "@lounge/plugin-precise-volume",
           "@lounge/plugin-channel-defaults",
+          "@lounge/plugin-country-charts",
           "@lounge/plugin-shortcuts",
           "@lounge/plugin-adblocker",
           "@lounge/plugin-picture-in-picture",

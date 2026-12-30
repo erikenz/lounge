@@ -32,7 +32,7 @@ Highlights:
   when a newer release exists; **Download & install** downloads it, verifies the
   signed manifest, installs it and restarts. Settings shows the installed
   version, a manual check button and a Releases link.
-- **Plugin runtime** with fifteen first-party plugins, listed below.
+- **Plugin runtime** with sixteen first-party plugins, listed below.
 
 ## Lounge Watch
 
@@ -197,6 +197,7 @@ fallback that can be opened from Settings.
 | `notifications`      | One desktop notification whenever a new track starts.                                                                                                                                                                        |
 | `sleep-timer`        | An in-page timer control (or fallback panel) that pauses playback when it reaches zero.                                                                                                                                      |
 | `duplicate-finder`   | Adds "Find duplicates" to the playlist header's action menu to find exact and variant duplicate songs and pick which to remove.                                                                                              |
+| `country-charts`     | Adds a country selector next to the More button of Explore's Top songs and Trending shelves, showing another country's charts without changing the account location.                                                         |
 | `stats-for-nerds`    | An in-page stats overlay with YouTube views/plays, genre and subgenres from iTunes/MusicBrainz/Wikipedia/optional Discogs, optional Last.fm global stats, and live technical stats.                                          |
 | `video-toggle`       | Prefers the song/cover view by default, keeps YouTube Music's Song/Video switcher available, and forces song mode for audio-only tracks.                                                                                     |
 | `disliked-filter`    | Keeps a local blocklist of disliked tracks, auto-skips them and hides matching rows; managed from an optional panel.                                                                                                         |
@@ -257,6 +258,9 @@ forward it. When enabled:
   keys are stored in the plugin config file.
 - `duplicate-finder` reads playlist entries and applies removals through
   YouTube Music's InnerTube API using your signed-in session cookies.
+- `country-charts` reads country chart data from YouTube Music's InnerTube
+  charts endpoint using your signed-in session cookies; selecting a country
+  only filters that request and does not change your account location.
 - `adblocker` filters matching requests locally.
 - `together` connects room peers directly over WebRTC data channels. Signaling
   goes through Trystero's default public Nostr relays (hashed room topics and
