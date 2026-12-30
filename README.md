@@ -334,6 +334,23 @@ pnpm smoke:watch                       # smoke-test the built Watch app
 
 Additional agent and testing notes live in [`docs/agents/`](docs/agents/).
 
+## Theming
+
+Both apps follow an optional `theme.json` in their user-data directory
+(`~/.config/lounge-music/theme.json`, `~/.config/lounge-watch/theme.json` on
+Linux). Settings → Appearance toggles custom theming and chooses
+System/Dark/Light. The file accepts raw Lounge `colors` or a portable
+terminal-style `palette` (see
+[`packages/ui/src/theme.ts`](packages/ui/src/theme.ts)); changes apply live.
+
+Omarchy users can install the shipped template and theme-set hook:
+
+```sh
+./contrib/omarchy/setup.sh
+```
+
+See [`contrib/omarchy/README.md`](contrib/omarchy/README.md) for details.
+
 ## License
 
 [MIT](LICENSE).

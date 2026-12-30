@@ -9,6 +9,7 @@ import type {
   MainBridge,
   PluginCommand,
   SettingsCommand,
+  ThemeState,
   UpdateCommand,
   UpdateToastCommand,
   VideoEvent,
@@ -44,9 +45,13 @@ import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
 import {
   createConfigStore,
   DEFAULT_CHECK_ON_START,
+  DEFAULT_CUSTOM_THEME,
   DEFAULT_MENU_AUTO_HIDE,
+  DEFAULT_THEME_MODE,
 } from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
+import { DEFAULT_THEME_STATE, effectiveThemeState } from "@lounge/ui/theme";
+import { readThemeFile, watchThemeFile } from "@lounge/ui/theme-file";
 import {
   app,
   BrowserWindow,
@@ -54,6 +59,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   session,
   shell,
 } from "electron";
@@ -203,6 +209,9 @@ let activeBridge: MainBridge<WatchChannels> | undefined;
 let configStore: ConfigStore | undefined;
 /** The update controller; created once the config store exists. */
 let updates: UpdateController | undefined;
+let themeState: ThemeState = DEFAULT_THEME_STATE;
+let themeFileState: ThemeState = DEFAULT_THEME_STATE;
+let stopThemeWatch: (() => void) | undefined;
 let pluginRuntime: ReturnType<typeof createWatchPluginRuntime> | undefined;
 /** The exported MPRIS player; undefined when the session bus is unavailable. */
 let mprisService: MprisService | undefined;
@@ -215,6 +224,46 @@ let smokeRun: SmokeRun | undefined;
 const settingsPageInjections = new WeakMap<object, Promise<boolean>>();
 
 const videoEvents = createVideoEventBus();
+
+const warnTheme = (message: string): void => {
+  console.warn("[lounge-watch] theme", message);
+};
+
+/** Persisted appearance preferences, read from the shared config store. */
+const currentAppearance = (): {
+  readonly customTheme: boolean;
+  readonly mode: "system" | "dark" | "light";
+} => ({
+  customTheme:
+    configStore?.get("appearance.customTheme") ?? DEFAULT_CUSTOM_THEME,
+  mode: configStore?.get("appearance.mode") ?? DEFAULT_THEME_MODE,
+});
+
+/** Applies the appearance preference to Electron and recomputes the pushed theme. */
+const applyThemeAppearance = (): void => {
+  const appearance = currentAppearance();
+  const usesCustomFile =
+    appearance.customTheme && themeFileState.source === "file";
+  // A custom theme supplies its own mode; otherwise the preference drives
+  // native chrome so System can keep following OS changes.
+  nativeTheme.themeSource = usesCustomFile
+    ? themeFileState.mode
+    : appearance.mode;
+  themeState = effectiveThemeState(themeFileState, {
+    customTheme: appearance.customTheme,
+    mode: appearance.mode,
+    systemDark: nativeTheme.shouldUseDarkColors,
+  });
+};
+
+/** Follows OS light/dark changes only while the preference is System. */
+const onNativeThemeUpdated = (): void => {
+  if (currentAppearance().mode !== "system") {
+    return;
+  }
+  applyThemeAppearance();
+  pushService.push("theme-state");
+};
 
 const pushService = createPushService<WatchChannels>({
   bridge: () => activeBridge,
@@ -266,11 +315,19 @@ pushService.register("update-state", {
 
 pushService.register("app-state", {
   payload: (): WatchAppState => ({
+    customTheme: currentAppearance().customTheme,
     language: getLanguage(),
     menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
+    themeMode: currentAppearance().mode,
   }),
   primeOnLoad: true,
   select: (windows) => windows.filter((window) => isWatchWindowTarget(window)),
+});
+
+pushService.register("theme-state", {
+  payload: () => themeState,
+  primeOnLoad: true,
+  select: (windows) => selectSnapshotTargets(windows, RENDERER_ROOT),
 });
 
 /** A target URL the watch window may steer into itself. */
@@ -685,6 +742,22 @@ const handleAppCommand = (payload: WatchAppCommand): void => {
       pushService.push("app-state");
       return;
     }
+    case "set-custom-theme": {
+      store.set("appearance.customTheme", payload.value);
+      applyThemeAppearance();
+      for (const channel of ["theme-state", "app-state"] as const) {
+        pushService.push(channel);
+      }
+      return;
+    }
+    case "set-theme-mode": {
+      store.set("appearance.mode", payload.value);
+      applyThemeAppearance();
+      for (const channel of ["theme-state", "app-state"] as const) {
+        pushService.push(channel);
+      }
+      return;
+    }
     case "set-language": {
       store.set("language", payload.value);
       setLanguage(payload.value);
@@ -789,6 +862,19 @@ const bootstrap = async (): Promise<void> => {
   try {
     await app.whenReady();
 
+    const themeFile = path.join(app.getPath("userData"), "theme.json");
+    themeFileState = readThemeFile(themeFile, { warn: warnTheme });
+    themeState = themeFileState;
+    stopThemeWatch = watchThemeFile(
+      themeFile,
+      (next) => {
+        themeFileState = next;
+        applyThemeAppearance();
+        pushService.push("theme-state");
+      },
+      { initial: themeFileState, warn: warnTheme }
+    );
+
     session.defaultSession.setPermissionCheckHandler((_contents, permission) =>
       isPermissionGranted(permission)
     );
@@ -806,6 +892,8 @@ const bootstrap = async (): Promise<void> => {
       fileName: CONFIG_FILE_NAME,
     });
     configStore = store;
+    applyThemeAppearance();
+    nativeTheme.on("updated", onNativeThemeUpdated);
 
     const language = resolveLanguage(store.get("language"));
     setLanguage(language);
@@ -889,6 +977,7 @@ const bootstrap = async (): Promise<void> => {
     pushService.primeWindow(mainWindow, [
       "app-state",
       "plugin-state",
+      "theme-state",
       "update-state",
     ]);
     app.on("browser-window-created", (_event, window) => {
@@ -1044,6 +1133,9 @@ const shutdown = async (): Promise<void> => {
     return;
   }
   shuttingDown = true;
+  stopThemeWatch?.();
+  stopThemeWatch = undefined;
+  nativeTheme.removeListener("updated", onNativeThemeUpdated);
   geometryBinder.flush();
   mprisService?.dispose();
   mprisService = undefined;

@@ -16,6 +16,8 @@ import {
   settingsCommandSchema,
   settingsDialogCommandSchema,
   stateSnapshotSchema,
+  themeModePreferenceSchema,
+  themeStateSchema,
   transportCommandSchema,
   updateCommandSchema,
   updateStateSchema,
@@ -33,8 +35,10 @@ export type WatchLanguage = z.infer<typeof watchLanguageSchema>;
 
 /** The state the settings dialog and preload render for app-level choices. */
 export const watchAppStateSchema = z.strictObject({
+  customTheme: z.boolean(),
   language: watchLanguageSchema,
   menuAutoHide: z.boolean(),
+  themeMode: themeModePreferenceSchema,
 });
 
 export type WatchAppState = z.infer<typeof watchAppStateSchema>;
@@ -48,6 +52,14 @@ export const watchAppCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("set-language"),
     value: watchLanguageSchema,
+  }),
+  z.strictObject({
+    action: z.literal("set-custom-theme"),
+    value: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal("set-theme-mode"),
+    value: themeModePreferenceSchema,
   }),
 ]);
 
@@ -86,6 +98,7 @@ export const WATCH_SUBSCRIBABLE_CHANNELS = [
   "settings-dialog",
   "update-state",
   "app-state",
+  "theme-state",
   "plugin-page-event",
 ] as const;
 
@@ -169,6 +182,11 @@ export const watchChannels = defineChannels([
     channel: "app-command",
     direction: "renderer->main",
     payload: watchAppCommandSchema,
+  },
+  {
+    channel: "theme-state",
+    direction: "main->renderer",
+    payload: themeStateSchema,
   },
   {
     channel: "subscription-command",

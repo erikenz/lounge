@@ -31,16 +31,21 @@ import {
 import type { JsonWriter } from "./persistence";
 import { configSchema, createDefaultConfig } from "./schema";
 import type {
+  AppearanceConfig,
   ConfigSchema,
   JsonValue,
   LoungeConfig,
   MenuConfig,
+  ThemeModePreference,
   UpdatesConfig,
   WindowState,
 } from "./schema";
 
 /** Compiled-time allow-list of readable/writable config paths. */
 export type ConfigPath =
+  | "appearance"
+  | "appearance.customTheme"
+  | "appearance.mode"
   | "language"
   | "menu"
   | "menu.autoHide"
@@ -61,21 +66,27 @@ type PathValue<P extends ConfigPath> = P extends `window.${infer K}`
     ? JsonValue
     : P extends "window"
       ? WindowState
-      : P extends "updates"
-        ? UpdatesConfig
-        : P extends "updates.checkOnStart"
+      : P extends "appearance"
+        ? AppearanceConfig
+        : P extends "appearance.customTheme"
           ? boolean
-          : P extends "menu"
-            ? MenuConfig
-            : P extends "menu.autoHide"
-              ? boolean
-              : P extends "language"
-                ? string
-                : P extends "volume" | "version"
-                  ? number
-                  : P extends "plugins"
-                    ? Record<string, JsonValue>
-                    : never;
+          : P extends "appearance.mode"
+            ? ThemeModePreference
+            : P extends "updates"
+              ? UpdatesConfig
+              : P extends "updates.checkOnStart"
+                ? boolean
+                : P extends "menu"
+                  ? MenuConfig
+                  : P extends "menu.autoHide"
+                    ? boolean
+                    : P extends "language"
+                      ? string
+                      : P extends "volume" | "version"
+                        ? number
+                        : P extends "plugins"
+                          ? Record<string, JsonValue>
+                          : never;
 
 export interface ConfigStoreOptions {
   /** Directory holding the config file; created on first write. */

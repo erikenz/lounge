@@ -207,6 +207,23 @@ const es = {
   "plugins.watchLater.sync.reconciling": "Reconciliando…",
   "plugins.watchLater.sync.running": "Sincronizando…",
 
+  "settings.coreEmpty": "No hay complementos base instalados.",
+  "settings.corePlugins": "Complementos base",
+  "settings.externalEmpty": "No hay complementos externos instalados.",
+  "settings.externalPlugins": "Complementos externos",
+  "settings.general": "General",
+  "settings.options": "Opciones",
+  "settings.appearance": "Apariencia",
+  "settings.appearanceCustomTheme": "Tema personalizado",
+  "settings.appearanceCustomThemeDescription":
+    "Usa los colores de theme.json en la carpeta de datos de la aplicación para aplicar el tema a la interfaz y las páginas.",
+  "settings.appearanceMode": "Modo de color",
+  "settings.appearanceModeDark": "Oscuro",
+  "settings.appearanceModeDescription":
+    "Elige el aspecto claro u oscuro integrado o sigue la configuración del sistema. Un tema personalizado define su propio modo.",
+  "settings.appearanceModeLight": "Claro",
+  "settings.appearanceModeSystem": "Sistema",
+  "settings.appearanceUseCustomTheme": "Usar tema personalizado",
   "settings.app": "Aplicación",
   "settings.autoHideMenu": "Ocultar barra de menús automáticamente",
   "settings.close": "Cerrar configuración",
@@ -214,13 +231,11 @@ const es = {
   "settings.confirmTitle":
     "Este complemento se inyecta en la página; haz clic de nuevo para habilitarlo",
   "settings.connecting": "conectando…",
-  "settings.count": "{count} complementos · {enabled} habilitados",
   "settings.disabled": "Deshabilitado",
   "settings.disablePlugin": "Deshabilitar complemento",
   "settings.disabling": "deshabilitando {plugin}…",
   "settings.domWarning":
     "Se inyecta en la página; es más probable que falle cuando YouTube cambie. Si falla, abre una incidencia en https://github.com/erikenz/lounge/issues",
-  "settings.empty": "no hay complementos registrados",
   "settings.enabled": "Habilitado",
   "settings.enablePlugin": "Habilitar complemento",
   "settings.enabling": "habilitando {plugin}…",

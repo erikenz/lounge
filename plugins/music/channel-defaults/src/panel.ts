@@ -48,7 +48,7 @@ export const renderChannelDefaultsPanelHtml = (
     "<title>Channel defaults</title>",
     "<style>",
     LOUNGE_UI_STYLES,
-    "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+    "html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}",
     ".level{width:64px;height:1.75rem;padding:2px 6px}",
     "</style>",
     "</head>",

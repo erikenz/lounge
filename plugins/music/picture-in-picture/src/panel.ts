@@ -28,7 +28,7 @@ export const renderPipPanelHtml = (options: PipPanelOptions): string =>
     "<title>Picture in picture</title>",
     "<style>",
     LOUNGE_UI_STYLES,
-    "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+    "html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}",
     ".panel{justify-content:center;padding:0 14px}",
     "</style>",
     "</head>",

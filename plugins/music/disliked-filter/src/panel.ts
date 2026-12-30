@@ -35,7 +35,7 @@ export const renderDislikedPanelHtml = (
 <title>Blocked tracks</title>
 <style>
 ${LOUNGE_UI_STYLES}
-html,body{margin:0;height:100%;background:transparent;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}
 .panel{overflow-y:auto}
 </style>
 </head>

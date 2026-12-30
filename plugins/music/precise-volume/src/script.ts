@@ -23,9 +23,8 @@
  *
  * When YouTube's own volume slider can be found, the script snaps it and lets
  * YouTube apply the volume. When it cannot (a layout change, or the page has
- * not built the player yet), a compact replacement slider is injected until the
- * native one appears; that fallback slider writes through the app's
- * `set-volume` action because it is already in the app's 0..1 volume scale.
+ * not built the player yet), the script keeps watching for it and leaves the
+ * page alone; the plugin's own panel remains the place to set volume.
  */
 import { YOUTUBE_SELECTORS } from "@lounge/core";
 
@@ -47,22 +46,6 @@ export const renderPreciseVolumeScript = (step: number): string => {
   const snap = (value) => {
     const steps = Math.round(clamp(value) / STEP);
     return clamp(Number((steps * STEP).toFixed(6)));
-  };
-  const invoke = (action, value) => {
-    const api = globalThis.lounge;
-    if (!api || typeof api.invoke !== "function") {
-      return;
-    }
-    try {
-      const answer = api.invoke("plugin-command", {
-        pluginId: "precise-volume",
-        action,
-        value,
-      });
-      if (answer && typeof answer.catch === "function") {
-        answer.catch(() => null);
-      }
-    } catch {}
   };
   const findSlider = () => {
     for (const selector of SELECTORS) {
@@ -112,7 +95,10 @@ export const renderPreciseVolumeScript = (step: number): string => {
       readout.style.opacity = "0";
     }, 1400);
   };
-  doc.body.appendChild(readout);
+  const readoutHost = doc.body || doc.documentElement;
+  if (readoutHost) {
+    readoutHost.appendChild(readout);
+  }
   mark(videoVolume());
   readout.style.opacity = "0";
   cleanups.push(() => {
@@ -122,17 +108,13 @@ export const renderPreciseVolumeScript = (step: number): string => {
     readout.remove();
   });
 
-  let activeFallback = null;
   let attachedSlider = null;
+  let observer = null;
+  let retryTimer = null;
 
   const onVolumeChange = (event) => {
     const target = event.target;
     if (!target || target.tagName !== "VIDEO") {
-      return;
-    }
-    if (activeFallback) {
-      activeFallback.update(target.volume);
-      mark(target.volume);
       return;
     }
     if (attachedSlider) {
@@ -200,93 +182,39 @@ export const renderPreciseVolumeScript = (step: number): string => {
     attachedSlider = slider;
   };
 
-  const mountFallback = () => {
-    if (activeFallback !== null) {
-      return;
+  const stopWaiting = () => {
+    if (observer !== null) {
+      observer.disconnect();
+      observer = null;
     }
-    const box = doc.createElement("div");
-    box.id = "lounge-precise-volume-fallback";
-    box.className = "lounge-ui-scope";
-    box.style.cssText = [
-      "position:fixed",
-      "left:16px",
-      "bottom:104px",
-      "z-index:2147483646",
-      "display:flex",
-      "align-items:center",
-      "gap:8px",
-      "padding:6px 10px",
-      "border-radius:calc(var(--radius) * 1.4)",
-      "background:var(--card)",
-      "border:1px solid var(--border)",
-      "color:var(--foreground)",
-      "font:12px/1.2 var(--font-sans)",
-    ].join(";");
-    const slider = doc.createElement("input");
-    slider.type = "range";
-    slider.min = "0";
-    slider.max = "1";
-    slider.step = String(STEP);
-    slider.value = String(videoVolume());
-    slider.style.accentColor = "var(--primary)";
-    slider.style.width = "140px";
-    const label = doc.createElement("span");
-    label.style.fontVariantNumeric = "tabular-nums";
-    const update = (value) => {
-      const level = clamp(value);
-      slider.value = String(level);
-      label.textContent = Math.round(level * 100) + "%";
-    };
-    update(videoVolume());
-    slider.addEventListener("input", () => {
-      update(Number(slider.value));
-      flash(Number(slider.value));
-    });
-    slider.addEventListener("change", () => {
-      const level = snap(Number(slider.value));
-      update(level);
-      flash(level);
-      invoke("set-volume", level);
-    });
-    box.append(slider, label);
-    doc.body.appendChild(box);
-    activeFallback = {
-      update,
-      teardown: () => {
-        box.remove();
-      },
-    };
-    cleanups.push(() => {
-      if (activeFallback !== null) {
-        activeFallback.teardown();
-        activeFallback = null;
-      }
-    });
+    if (retryTimer !== null) {
+      clearInterval(retryTimer);
+      retryTimer = null;
+    }
   };
 
-  let attempts = 0;
   const tryAttach = () => {
     const slider = findSlider();
     if (slider === null) {
-      mountFallback();
       return false;
     }
-    if (activeFallback !== null) {
-      activeFallback.teardown();
-      activeFallback = null;
-    }
+    stopWaiting();
     attachSlider(slider);
     return true;
   };
 
   if (!tryAttach()) {
-    const timer = setInterval(() => {
-      attempts += 1;
-      if (tryAttach() || attempts >= 20) {
-        clearInterval(timer);
-      }
+    const watchRoot = doc.documentElement || doc.body;
+    if (watchRoot && typeof MutationObserver === "function") {
+      observer = new MutationObserver(() => {
+        tryAttach();
+      });
+      observer.observe(watchRoot, { childList: true, subtree: true });
+    }
+    retryTimer = setInterval(() => {
+      tryAttach();
     }, 500);
-    cleanups.push(() => clearInterval(timer));
+    cleanups.push(stopWaiting);
   }
 
   const teardown = () => {

@@ -38,6 +38,29 @@ export const menuSchema = z.object({
 });
 
 /**
+ * Built-in versus custom (`theme.json`) look, and the light/dark preference.
+ *
+ * Custom theming defaults on so an existing `theme.json` keeps applying until
+ * the user explicitly turns it off. `"system"` follows the OS colour scheme;
+ * the explicit modes override it.
+ */
+export const THEME_MODE_VALUES = ["system", "dark", "light"] as const;
+
+export const themeModePreferenceSchema = z.enum(THEME_MODE_VALUES);
+
+export type ThemeModePreference = z.infer<typeof themeModePreferenceSchema>;
+
+export const DEFAULT_CUSTOM_THEME = true;
+export const DEFAULT_THEME_MODE: ThemeModePreference = "system";
+
+export const appearanceSchema = z.object({
+  customTheme: z.boolean().default(DEFAULT_CUSTOM_THEME),
+  mode: themeModePreferenceSchema.default(DEFAULT_THEME_MODE),
+});
+
+export type AppearanceConfig = z.infer<typeof appearanceSchema>;
+
+/**
  * Preferred UI language, as a BCP 47 tag (`"en"`, `"es"`).
  *
  * Stored as a plain non-empty string because the store is shared by every app and
@@ -85,6 +108,10 @@ export const configSchema = z.object({
   // key parses to the default, so no migration step is needed.
   updates: updatesSchema.default({ checkOnStart: DEFAULT_CHECK_ON_START }),
   menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
+  appearance: appearanceSchema.default({
+    customTheme: DEFAULT_CUSTOM_THEME,
+    mode: DEFAULT_THEME_MODE,
+  }),
   language: languageSchema,
 });
 
@@ -101,5 +128,9 @@ export const createDefaultConfig = (): LoungeConfig => ({
   plugins: {},
   updates: { checkOnStart: DEFAULT_CHECK_ON_START },
   menu: { autoHide: DEFAULT_MENU_AUTO_HIDE },
+  appearance: {
+    customTheme: DEFAULT_CUSTOM_THEME,
+    mode: DEFAULT_THEME_MODE,
+  },
   language: DEFAULT_LANGUAGE,
 });

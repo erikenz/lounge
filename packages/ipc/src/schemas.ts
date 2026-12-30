@@ -510,28 +510,65 @@ export const updateToastCommandSchema = z.discriminatedUnion("action", [
 
 export type UpdateToastCommand = z.infer<typeof updateToastCommandSchema>;
 
+/** Colour-scheme preference exposed by the settings dialog. */
+export const themeModePreferenceSchema = z.enum(["system", "dark", "light"]);
+
+export type ThemeModePreference = z.infer<typeof themeModePreferenceSchema>;
+
 /**
  * App-level preferences the in-page settings dialog renders.
  *
- * The App section's menu-bar toggle is not part of the update picture, so it
- * travels on its own state rather than widening `update-state`.
+ * The menu-bar toggle and appearance choices are not part of the update
+ * picture, so they travel on their own state rather than widening
+ * `update-state`.
  */
 export const appStateSchema = z.strictObject({
+  customTheme: z.boolean(),
   menuAutoHide: z.boolean(),
+  themeMode: themeModePreferenceSchema,
 });
 
 export type AppState = z.infer<typeof appStateSchema>;
 
 /**
+ * The app-level theme variables pushed to every window.
+ *
+ * `variables` carries only `--lounge-theme-*` custom properties: the document
+ * root receives them, so page widgets, shadow-root dialogs and `data:` overlay
+ * panels all follow one theme without knowing where it came from. Defaults are
+ * an empty map (the stylesheet's YouTube-flavoured built-in look).
+ */
+export const themeStateSchema = z.strictObject({
+  mode: z.enum(["dark", "light"]),
+  source: z.enum(["default", "file"]),
+  variables: z.record(
+    z.string().regex(/^--lounge-theme-[a-z0-9-]+$/u),
+    z.string().min(1).max(200)
+  ),
+});
+
+export type ThemeState = z.infer<typeof themeStateSchema>;
+
+/**
  * One action the in-page settings dialog sends about app-level preferences.
  *
- * Only the dialog's App section may send it, and the value is the one boolean
- * that preference stores; main validates and persists it.
+ * Only the dialog's General and Appearance sections may send these; main
+ * validates and persists the value.
  */
-export const appCommandSchema = z.strictObject({
-  action: z.literal("set-menu-auto-hide"),
-  value: z.boolean(),
-});
+export const appCommandSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("set-menu-auto-hide"),
+    value: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal("set-custom-theme"),
+    value: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal("set-theme-mode"),
+    value: themeModePreferenceSchema,
+  }),
+]);
 
 export type AppCommand = z.infer<typeof appCommandSchema>;
 
@@ -551,6 +588,7 @@ export const SUBSCRIBABLE_CHANNEL_NAMES = [
   "settings-dialog",
   "update-state",
   "app-state",
+  "theme-state",
 ] as const;
 
 /**

@@ -63,7 +63,7 @@ export const renderPanelScript = (config: SyncedLyricsConfig): string => {
 
 const PANEL_STYLES = [
   LOUNGE_UI_STYLES,
-  "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+  "html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}",
   ".panel{height:100%;border-radius:calc(var(--radius) * 2)}",
   ".header{padding:10px 14px 8px;border-bottom:1px solid var(--border)}",
   ".title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;",

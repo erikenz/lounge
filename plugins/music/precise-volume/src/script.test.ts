@@ -255,53 +255,15 @@ describe("precise-volume page script", () => {
     expect(readout?.style.opacity).toBe("0");
   });
 
-  it("keeps the replacement slider and its set-volume path when YouTube's is absent", () => {
+  it("leaves the page alone when YouTube's slider is absent, then attaches it once it appears", () => {
     const doc = createFakeDocument(null);
     doc.video.volume = 0.3;
     const { invoke } = runScript(0.05, doc);
-    const fallback = findById(doc, "lounge-precise-volume-fallback");
-    const slider = fallback?.children.find(
-      (child) => child.tagName === "INPUT"
-    );
-    const label = fallback?.children.find((child) => child.tagName === "SPAN");
 
-    expect(slider?.step).toBe("0.05");
-    expect(slider?.value).toBe("0.3");
-    expect(label?.textContent).toBe("30%");
-
-    if (slider === undefined) {
-      throw new Error("expected a fallback slider");
-    }
-    slider.value = "0.42";
-    slider.fire("input");
-
-    expect(label?.textContent).toBe("42%");
-
-    slider.fire("change");
-
-    expect(slider.value).toBe("0.4");
-    expect(label?.textContent).toBe("40%");
-    expect(invoke).toHaveBeenCalledWith("plugin-command", {
-      action: "set-volume",
-      pluginId: "precise-volume",
-      value: 0.4,
-    });
-
-    doc.video.volume = 0.7;
-    doc.fireCapture("volumechange", doc.video);
-
-    expect(slider.value).toBe("0.7");
-    expect(label?.textContent).toBe("70%");
+    expect(findById(doc, "lounge-precise-volume-fallback")).toBeUndefined();
     expect(findById(doc, "lounge-precise-volume-readout")?.textContent).toBe(
-      "70%"
+      "30%"
     );
-  });
-
-  it("switches from the fallback to YouTube's slider once it appears", () => {
-    const doc = createFakeDocument(null);
-    const { invoke } = runScript(0.01, doc);
-
-    expect(findById(doc, "lounge-precise-volume-fallback")).toBeDefined();
 
     const slider = createSlider(40);
     doc.slider = slider;
@@ -309,10 +271,15 @@ describe("precise-volume page script", () => {
 
     expect(findById(doc, "lounge-precise-volume-fallback")).toBeUndefined();
 
+    const applied: number[] = [];
+    slider.addEventListener("change", () => {
+      applied.push(Number(slider.value));
+    });
     doc.fireCapture("change", slider);
     slider.fire("change");
 
     expect(slider.value).toBe(40);
+    expect(applied).toStrictEqual([40]);
     expect(invoke).not.toHaveBeenCalled();
   });
 

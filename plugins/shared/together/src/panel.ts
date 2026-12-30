@@ -19,7 +19,7 @@ export const renderTogetherPanelScript = (pluginId: string): string =>
 const PANEL_STYLES = [
   LOUNGE_UI_STYLES,
   "*{box-sizing:border-box}",
-  "html,body{margin:0;height:100%;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:12px;user-select:none;overflow:hidden}",
+  "html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:12px;user-select:none;overflow:hidden}",
   "[hidden]{display:none!important}",
   ".panel{height:100%;display:flex;flex-direction:column;min-height:0;overflow:hidden;border-radius:calc(var(--radius) * 2);background:var(--background);color:var(--foreground)}",
   ".app-header{display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--border);background:color-mix(in oklab, var(--card) 55%, transparent);flex:none}",

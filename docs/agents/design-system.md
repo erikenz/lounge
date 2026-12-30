@@ -18,10 +18,27 @@ using the shadcn token names and recipes as the source of truth.
 - `packages/ui/components.json` — the shadcn configuration (preset
   `b27GcrRo`, base `ui-sdk`, style `ui-sdk-rhea`, Tailwind CSS entry
   `src/styles.css`).
-- `packages/ui/src/styles.css` — the theme tokens (oklch, dark), Tailwind v4
-  `@theme inline` mappings, and shadcn-equivalent component recipes written as
-  `@apply` rules on `lounge-ui-*` classes. Edit this file to change the theme
-  or a component style.
+- `packages/ui/src/styles.css` — the theme tokens (YouTube / YouTube Music
+  first, then `--lounge-theme-*` app overrides), Tailwind v4 `@theme inline`
+  mappings, and shadcn-equivalent component recipes written as `@apply` rules on
+  `lounge-ui-*` classes. Edit this file to change the theme or a component
+  style. `packages/ui/src/theme.ts` + `theme-file.ts` load an optional
+  `theme.json` from the app's user-data directory, derive the
+  `--lounge-theme-*` variables, and push them over IPC to every app document
+  (including a page-level YouTube / YouTube Music token override). The
+  settings dialog's Appearance view stores `appearance.customTheme` and
+  `appearance.mode` (`system` / `dark` / `light`) in `config.json`; main
+  applies the mode through Electron's `nativeTheme`, disables `theme.json`
+  when custom theming is off, and otherwise uses the built-in light palette
+  in `theme.ts` when light is selected. With custom theming on, the palette
+  and mode come from `theme.json` (any tool can write it; main watches the
+  file and keeps the last valid theme across malformed/partial writes).
+  `theme.json` accepts either `colors` (Lounge tokens, e.g. `background`,
+  `card`, `primary`, `radius`), a portable terminal-style `palette` block
+  (`background`, `foreground`, `accent`, `selection`, `muted`,
+  `lighter-background`, ANSI colors) that `theme.ts` maps onto Lounge tokens,
+  or both with `colors` winning. `contrib/omarchy/` ships the optional Omarchy
+  user template and publisher hook built on this format.
 - `packages/ui/scripts/build-styles.mjs` — compiles `styles.css` with
   Tailwind's CLI (`source(none)`, no utility class scanning) and writes the
   injectable `LOUNGE_UI_STYLES` string to `src/generated-styles.ts`. Tailwind's

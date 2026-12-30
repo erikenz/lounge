@@ -16,8 +16,11 @@ import type { ConfigRecord } from "./dotted-path";
 import { StoreError } from "./errors";
 import { createSilentLogger } from "./logger";
 import {
+  appearanceSchema,
   DEFAULT_CHECK_ON_START,
+  DEFAULT_CUSTOM_THEME,
   DEFAULT_MENU_AUTO_HIDE,
+  DEFAULT_THEME_MODE,
   DEFAULT_VOLUME,
   menuSchema,
   updatesSchema,
@@ -85,6 +88,8 @@ describe("store", () => {
       expect(store.get("plugins")).toStrictEqual({});
       expect(store.get("updates.checkOnStart")).toBe(DEFAULT_CHECK_ON_START);
       expect(store.get("menu.autoHide")).toBe(DEFAULT_MENU_AUTO_HIDE);
+      expect(store.get("appearance.customTheme")).toBe(DEFAULT_CUSTOM_THEME);
+      expect(store.get("appearance.mode")).toBe(DEFAULT_THEME_MODE);
       await expect(fileExists(filePath)).resolves.toBe(false);
 
       await store.dispose();
@@ -408,6 +413,10 @@ describe("store", () => {
             checkOnStart: DEFAULT_CHECK_ON_START,
           }),
           menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
+          appearance: appearanceSchema.default({
+            customTheme: DEFAULT_CUSTOM_THEME,
+            mode: DEFAULT_THEME_MODE,
+          }),
           language: z.string().default("en"),
         }),
       });

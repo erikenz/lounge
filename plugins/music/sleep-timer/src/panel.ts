@@ -52,7 +52,7 @@ export const renderSleepTimerPanelHtml = (
     "<title>Sleep timer</title>",
     "<style>",
     LOUNGE_UI_STYLES,
-    "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+    "html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}",
     ".panel{justify-content:center;padding:10px 14px}",
     ".readout{text-align:center;font-size:30px;letter-spacing:.02em}",
     ".presets{display:flex;gap:6px}",

@@ -12,6 +12,7 @@ import {
   settingsDialogCommandSchema,
   stateSnapshotSchema,
   subscriptionCommandSchema,
+  themeStateSchema,
   transportCommandSchema,
   updateCommandSchema,
   updateStateSchema,
@@ -248,6 +249,11 @@ export const loungeChannels = defineChannels([
     channel: "app-command",
     direction: "renderer->main",
     payload: appCommandSchema,
+  },
+  {
+    channel: "theme-state",
+    direction: "main->renderer",
+    payload: themeStateSchema,
   },
   {
     // The preload bridge's subscription bookkeeping: every `subscribe()` on a
