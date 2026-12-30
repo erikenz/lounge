@@ -28,6 +28,9 @@ export {
 } from "./json";
 export type { UntrustedRecord } from "./json";
 
+export { CHART_COUNTRY_OPTIONS } from "./chart-countries";
+export type { ChartCountryOption } from "./chart-countries";
+
 export { deepFind, deepFindAll, deepFindRecord } from "./deep-find";
 export type { KeyMatcher } from "./deep-find";
 

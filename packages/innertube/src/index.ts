@@ -6,7 +6,7 @@
  * cookie can sign requests when YouTube omits the plain `SAPISID` name.
  */
 import type { JsonValue } from "@lounge/store";
-import { Innertube } from "youtubei.js";
+import { ClientType, Innertube } from "youtubei.js";
 import type { Types } from "youtubei.js";
 
 export type InnerTubePayload = Readonly<Record<string, JsonValue>>;
@@ -49,6 +49,12 @@ export interface InnerTubeSession {
 export interface InnerTubeOptions {
   /** Test seam; the library's own fetch when omitted. */
   readonly fetch?: Types.FetchFunction;
+  /** The page's client surface; defaults to YouTube's WEB client. */
+  readonly client?: "music";
+  /** Interface language (`hl`). */
+  readonly language?: string;
+  /** Catalog location (`gl`). Defaults to the library's `US`. */
+  readonly location?: string;
 }
 
 /**
@@ -63,9 +69,12 @@ export const createInnerTubeSession = async (
   options: InnerTubeOptions = {}
 ): Promise<InnerTubeSession> => {
   const client = await Innertube.create({
+    ...(options.client === "music" ? { client_type: ClientType.MUSIC } : {}),
     cookie: cookieString,
     fetch: options.fetch,
     generate_session_locally: true,
+    ...(options.language === undefined ? {} : { lang: options.language }),
+    ...(options.location === undefined ? {} : { location: options.location }),
     retrieve_innertube_config: false,
     retrieve_player: false,
   });

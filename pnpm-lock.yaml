@@ -271,6 +271,9 @@ importers:
       '@lounge/plugin-channel-defaults':
         specifier: workspace:*
         version: link:../../plugins/music/channel-defaults
+      '@lounge/plugin-country-charts':
+        specifier: workspace:*
+        version: link:../../plugins/music/country-charts
       '@lounge/plugin-disliked-filter':
         specifier: workspace:*
         version: link:../../plugins/music/disliked-filter
@@ -585,6 +588,31 @@ importers:
       '@lounge/core':
         specifier: workspace:*
         version: link:../../../packages/core
+      '@lounge/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-kit
+      '@lounge/store':
+        specifier: workspace:*
+        version: link:../../../packages/store
+      '@lounge/ui':
+        specifier: workspace:*
+        version: link:../../../packages/ui
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+
+  plugins/music/country-charts:
+    dependencies:
+      '@lounge/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+      '@lounge/innertube':
+        specifier: workspace:*
+        version: link:../../../packages/innertube
       '@lounge/plugin-kit':
         specifier: workspace:*
         version: link:../../../packages/plugin-kit

@@ -41,6 +41,7 @@ import type {
 import { SPEED_MAX, SPEED_MIN } from "@lounge/ipc";
 import adblocker from "@lounge/plugin-adblocker";
 import channelDefaults from "@lounge/plugin-channel-defaults";
+import countryCharts from "@lounge/plugin-country-charts";
 import dislikedFilter from "@lounge/plugin-disliked-filter";
 import duplicateFinder from "@lounge/plugin-duplicate-finder";
 import {
@@ -111,6 +112,7 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
   dislikedFilter,
   statsForNerds,
   duplicateFinder,
+  countryCharts,
 ];
 
 /**

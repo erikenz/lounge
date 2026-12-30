@@ -167,6 +167,13 @@ export const YOUTUBE_SELECTORS = {
         "ytmusic-responsive-header-renderer .action-buttons ytmusic-menu-renderer button"
       ),
     },
+    explore: {
+      shelfSelector: "ytmusic-carousel-shelf-renderer",
+      headerSelector: "ytmusic-carousel-shelf-basic-header-renderer",
+      headerButtonGroupSelector: ".button-group",
+      headerTitleSelector: ".title",
+      moreContentButtonSelector: "#more-content-button",
+    },
     videoToggle: {
       songVideoSelector: "#song-video",
       songImageSelector: "#song-image",
