@@ -593,10 +593,10 @@ export const installVimEngine = (
     const element = document.createElement("div");
     element.setAttribute(HUD_ATTRIBUTE, "");
     element.style.position = "fixed";
-    element.style.right = "10px";
-    element.style.bottom = "10px";
+    element.style.right = "0px";
+    element.style.bottom = "0px";
     element.style.padding = "2px 6px";
-    element.style.borderRadius = "4px";
+    element.style.borderRadius = "4px 0 0 0";
     element.style.background = "rgba(17,17,20,.72)";
     element.style.color = "#f2f2f5";
     element.style.font = "10px/1.4 ui-monospace, monospace";

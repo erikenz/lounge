@@ -17,6 +17,7 @@ import {
   settingsCommandSchema,
   settingsDialogCommandSchema,
   stateSnapshotSchema,
+  themeStateSchema,
   transportCommandSchema,
   updateCommandSchema,
   updateStateSchema,
@@ -96,6 +97,7 @@ describe("loungeChannels", () => {
       "update-toast-command",
       "app-state",
       "app-command",
+      "theme-state",
       "subscription-command",
     ]);
 
@@ -114,6 +116,7 @@ describe("loungeChannels", () => {
       ["update-toast-command", updateToastCommandSchema],
       ["app-state", appStateSchema],
       ["app-command", appCommandSchema],
+      ["theme-state", themeStateSchema],
       ["subscription-command", subscriptionCommandSchema],
     ] as const;
     for (const [channel, schema] of payloads) {
@@ -133,6 +136,7 @@ describe("loungeChannels", () => {
       ["update-toast-command", "renderer->main"],
       ["app-state", "main->renderer"],
       ["app-command", "renderer->main"],
+      ["theme-state", "main->renderer"],
       ["subscription-command", "renderer->main"],
     ] as const;
     for (const [channel, direction] of directions) {
@@ -251,32 +255,93 @@ describe("update schemas", () => {
 });
 
 describe("app settings schemas", () => {
-  it("accepts a boolean menu auto-hide state and nothing else", () => {
-    expect(appStateSchema.safeParse({ menuAutoHide: true }).success).toBe(true);
-    expect(appStateSchema.safeParse({ menuAutoHide: false }).success).toBe(
-      true
-    );
+  it("accepts the menu shape, appearance and theme preferences", () => {
+    for (const state of [
+      { customTheme: true, menuAutoHide: true, themeMode: "system" },
+      { customTheme: false, menuAutoHide: false, themeMode: "dark" },
+      { customTheme: true, menuAutoHide: false, themeMode: "light" },
+    ]) {
+      expect(appStateSchema.safeParse(state).success).toBe(true);
+    }
 
-    for (const state of [{}, { menuAutoHide: "yes" }, { autoHide: true }]) {
+    for (const state of [
+      {},
+      { customTheme: true, menuAutoHide: "yes", themeMode: "system" },
+      { customTheme: true, menuAutoHide: true, themeMode: "auto" },
+      { customTheme: true, menuAutoHide: true },
+      { autoHide: true },
+    ]) {
       expect(appStateSchema.safeParse(state).success).toBe(false);
     }
   });
 
-  it("accepts only the menu auto-hide command with a boolean value", () => {
-    expect(
-      appCommandSchema.safeParse({
-        action: "set-menu-auto-hide",
-        value: true,
-      }).success
-    ).toBe(true);
+  it("accepts only the known app commands with valid values", () => {
+    for (const command of [
+      { action: "set-menu-auto-hide", value: true },
+      { action: "set-custom-theme", value: false },
+      { action: "set-theme-mode", value: "system" },
+      { action: "set-theme-mode", value: "dark" },
+      { action: "set-theme-mode", value: "light" },
+    ]) {
+      expect(appCommandSchema.safeParse(command).success).toBe(true);
+    }
 
     for (const command of [
       { action: "set-menu-auto-hide" },
       { action: "set-menu-auto-hide", value: "yes" },
+      { action: "set-custom-theme", value: "yes" },
+      { action: "set-theme-mode", value: "auto" },
       { action: "set-check-on-start", value: true },
       { action: "set-menu-auto-hide", value: true, extra: 1 },
     ]) {
       expect(appCommandSchema.safeParse(command).success).toBe(false);
+    }
+  });
+});
+
+describe("theme state schema", () => {
+  it("accepts theme overrides restricted to the lounge namespace", () => {
+    expect(
+      themeStateSchema.safeParse({
+        mode: "dark",
+        source: "file",
+        variables: {
+          "--lounge-theme-background": "#1a1b26",
+          "--lounge-theme-color-scheme": "dark",
+        },
+      }).success
+    ).toBe(true);
+    expect(
+      themeStateSchema.safeParse({
+        mode: "dark",
+        source: "default",
+        variables: {},
+      }).success
+    ).toBe(true);
+  });
+
+  it("rejects foreign variable names and malformed states", () => {
+    for (const state of [
+      {
+        mode: "dark",
+        source: "file",
+        variables: { "--ytmusic-background": "#000" },
+      },
+      {
+        mode: "dark",
+        source: "file",
+        variables: { "--lounge-theme-": "#000" },
+      },
+      { mode: "sepia", source: "file", variables: {} },
+      { mode: "dark", source: "plugin", variables: {} },
+      {
+        mode: "dark",
+        source: "file",
+        variables: { "--lounge-theme-a": "" },
+      },
+      { mode: "dark", source: "file" },
+    ]) {
+      expect(themeStateSchema.safeParse(state).success).toBe(false);
     }
   });
 });

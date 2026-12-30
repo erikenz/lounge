@@ -10,6 +10,8 @@
     "./elements": "./src/elements.ts",
     "./page-runtime": "./src/page-runtime.ts",
     "./styles.css": "./src/styles.css",
+    "./theme": "./src/theme.ts",
+    "./theme-file": "./src/theme-file.ts",
     "./page": "./dist/page.iife.js",
     "./update-toast": "./src/update-toast.ts",
     "./styles": "./src/styles.ts"

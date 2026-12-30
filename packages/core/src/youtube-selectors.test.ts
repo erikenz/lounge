@@ -32,6 +32,7 @@ describe("shared YouTube selectors", () => {
       music.playerBarMenuFallbacks,
       music.playerBarMoreFallbacks,
       music.playerBarVolumeFallbacks,
+      music.volumeIconFallbacks,
       music.volumeSliderFallbacks,
       music.dislikeButtonFallbacks,
       music.listItemRenderers,

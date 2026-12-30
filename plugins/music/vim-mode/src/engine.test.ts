@@ -18,11 +18,13 @@ import {
 } from "./test-support/vim-harness";
 
 describe("vim engine: install", () => {
-  it("marks the page installed and shows the HUD in normal mode", () => {
+  it("marks the page installed and shows the HUD flush in the bottom-right corner", () => {
     const page = runVimEngine();
 
     expect(page.installed()).toBe(true);
     expect(page.hud()?.textContent).toBe("NORMAL");
+    expect(page.hud()?.style.right).toBe("0px");
+    expect(page.hud()?.style.bottom).toBe("0px");
   });
 
   it("is idempotent: a second install adds no second key listener", () => {

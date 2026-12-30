@@ -74,6 +74,40 @@ import {
   toggleOutcome,
 } from "./settings-model";
 
+/**
+ * Keeps wheel scrolling inside the dialog: the content and sidebar scroll
+ * natively (with `overscroll-behavior: contain`), while wheel gestures over the
+ * header, padding or confirm overlay must never scroll the host page.
+ */
+const preventBackgroundWheel = (event: WheelEvent): void => {
+  const { target } = event;
+  if (
+    !(target instanceof Element) ||
+    target.closest(
+      ".lounge-ui-settings-sidebar, .lounge-ui-settings-content"
+    ) === null
+  ) {
+    event.preventDefault();
+  }
+};
+
+const THEME_MODES = ["system", "dark", "light"] as const;
+
+type ThemeModeValue = (typeof THEME_MODES)[number];
+
+const isThemeMode = (value: string): value is ThemeModeValue =>
+  THEME_MODES.some((mode) => mode === value);
+
+const themeModeLabel = (value: ThemeModeValue): string => {
+  if (value === "dark") {
+    return t("settings.appearanceModeDark");
+  }
+  if (value === "light") {
+    return t("settings.appearanceModeLight");
+  }
+  return t("settings.appearanceModeSystem");
+};
+
 /** Host element id, prefixed so it cannot collide with anything the page ships. */
 const HOST_ID = "lounge-settings-dialog";
 
@@ -108,9 +142,8 @@ const STYLES = `
     transform: translate(-50%, -50%);
     z-index: ${Z_INDEX};
     display: block;
-    width: 560px;
-    max-width: calc(100vw - 32px);
-    max-height: calc(100vh - 64px);
+    width: min(880px, calc(100vw - 32px));
+    height: min(620px, calc(100vh - 64px));
     color: var(--foreground);
     font: 12px/1.5 var(--font-sans);
     text-align: left;
@@ -127,12 +160,17 @@ const STYLES = `
 `;
 
 interface DialogParts {
+  readonly appearanceView: HTMLElement;
+  readonly content: HTMLElement;
+  readonly customTheme: HTMLInputElement;
+  readonly generalView: HTMLElement;
   readonly host: HTMLElement;
   readonly languageSelect: HTMLSelectElement;
-  readonly list: HTMLElement;
+  readonly pluginViews: HTMLElement;
   readonly root: ShadowRoot;
-  readonly scroll: HTMLElement;
+  readonly sidebar: HTMLElement;
   readonly status: HTMLElement;
+  readonly themeModeSelect: HTMLSelectElement;
   readonly autoHideMenuBar: HTMLInputElement;
   readonly updateVersion: HTMLElement;
   readonly updateStatus: HTMLElement;
@@ -303,6 +341,9 @@ export const startSettingsDialog = (
   const { document } = options;
 
   let parts: DialogParts | undefined;
+  let activePane: "appearance" | "general" = "general";
+  let activePluginId: string | undefined;
+  let lastViewKey = "";
   let pluginState: PluginState | undefined;
   let appState: WatchAppState | undefined;
   let updateState: UpdateState | undefined;
@@ -337,6 +378,7 @@ export const startSettingsDialog = (
       return;
     }
     status.textContent = message;
+    status.hidden = message === "";
     status.className = failed
       ? "lounge-ui-status lounge-ui-status--error"
       : "lounge-ui-status";
@@ -930,8 +972,48 @@ export const startSettingsDialog = (
     return active instanceof HTMLElement ? active.dataset.focusId : undefined;
   };
 
+  const sidebarItem = (
+    label: string,
+    key: string,
+    selected: boolean,
+    onSelect: () => void
+  ): HTMLElement => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "lounge-ui-settings-nav-item";
+    if (selected) {
+      button.setAttribute("aria-current", "page");
+    }
+    button.textContent = label;
+    const id = focusId("view", key);
+    button.dataset.focusId = id;
+    focusables.set(id, button);
+    button.addEventListener("click", onSelect);
+    return button;
+  };
+
+  const sidebarGroup = (
+    title: string,
+    children: readonly HTMLElement[]
+  ): HTMLElement => {
+    const group = document.createElement("section");
+    group.className = "lounge-ui-settings-group";
+    const heading = document.createElement("h2");
+    heading.className = "lounge-ui-settings-group-title";
+    heading.textContent = title;
+    group.append(heading, ...children);
+    return group;
+  };
+
+  const sidebarEmpty = (message: string): HTMLElement => {
+    const empty = document.createElement("p");
+    empty.className = "lounge-ui-settings-empty-nav";
+    empty.textContent = message;
+    return empty;
+  };
+
   /**
-   * Rebuilds the list, keeping the caret where it was.
+   * Rebuilds the sidebar and views, keeping the caret where it was.
    *
    * Restoring by focus id instead of diffing nodes keeps this small; skipping an
    * identical snapshot entirely (in `renderPlugins`) is what makes it non-janky,
@@ -945,11 +1027,81 @@ export const startSettingsDialog = (
     const previous = focusedId();
     const active = activeElement();
     const selection = readSelection(active);
-    const { scrollTop } = current.scroll;
+    const sidebarScroll = current.sidebar.scrollTop;
+    const contentScroll = current.content.scrollTop;
+    const { plugins } = pluginState;
+    const selectedEntry =
+      activePluginId === undefined
+        ? undefined
+        : plugins.find((entry) => entry.id === activePluginId);
+    if (activePluginId !== undefined && selectedEntry === undefined) {
+      activePluginId = undefined;
+    }
+    const builtinSelected = selectedEntry === undefined;
+    const viewKey = selectedEntry?.id ?? activePane;
 
     focusables.clear();
-    current.list.replaceChildren(
-      ...pluginState.plugins.map((entry) => card(entry))
+    const generalItem = sidebarItem(
+      t("settings.general"),
+      "general",
+      builtinSelected && activePane === "general",
+      () => {
+        activePluginId = undefined;
+        activePane = "general";
+        rebuild();
+      }
+    );
+    const appearanceItem = sidebarItem(
+      t("settings.appearance"),
+      "appearance",
+      builtinSelected && activePane === "appearance",
+      () => {
+        activePluginId = undefined;
+        activePane = "appearance";
+        rebuild();
+      }
+    );
+    const coreItems = plugins
+      .toSorted((left, right) => left.name.localeCompare(right.name))
+      .map((entry) =>
+        sidebarItem(
+          entry.name,
+          entry.id,
+          selectedEntry?.id === entry.id,
+          () => {
+            activePluginId = entry.id;
+            rebuild();
+          }
+        )
+      );
+    const coreGroup = sidebarGroup(
+      t("settings.corePlugins"),
+      coreItems.length === 0
+        ? [sidebarEmpty(t("settings.coreEmpty"))]
+        : coreItems
+    );
+    const externalGroup = sidebarGroup(t("settings.externalPlugins"), [
+      sidebarEmpty(t("settings.externalEmpty")),
+    ]);
+    current.sidebar.replaceChildren(
+      sidebarGroup(t("settings.options"), [generalItem, appearanceItem]),
+      coreGroup,
+      externalGroup
+    );
+
+    current.generalView.hidden = !(builtinSelected && activePane === "general");
+    current.appearanceView.hidden = !(
+      builtinSelected && activePane === "appearance"
+    );
+    current.pluginViews.hidden = selectedEntry === undefined;
+    current.pluginViews.replaceChildren(
+      ...plugins.map((entry) => {
+        const view = document.createElement("section");
+        view.className = "lounge-ui-settings-view";
+        view.hidden = entry.id !== selectedEntry?.id;
+        view.append(card(entry));
+        return view;
+      })
     );
 
     if (previous !== undefined) {
@@ -962,13 +1114,10 @@ export const startSettingsDialog = (
       }
     }
 
-    current.scroll.scrollTop = scrollTop;
-    showStatus(
-      t("settings.count", {
-        count: pluginState.plugins.length,
-        enabled: pluginState.plugins.filter((entry) => entry.enabled).length,
-      })
-    );
+    current.sidebar.scrollTop = sidebarScroll;
+    current.content.scrollTop = viewKey === lastViewKey ? contentScroll : 0;
+    lastViewKey = viewKey;
+    showStatus("");
   };
 
   const renderPlugins = (): void => {
@@ -979,10 +1128,8 @@ export const startSettingsDialog = (
     const next = pluginState.plugins;
 
     if (next.length === 0) {
-      focusables.clear();
-      current.list.replaceChildren();
+      rebuild();
       renderedSignature = "empty";
-      showStatus(t("settings.empty"));
       return;
     }
 
@@ -1016,6 +1163,12 @@ export const startSettingsDialog = (
     }
     if (activeElement() !== current.languageSelect) {
       current.languageSelect.value = appState.language;
+    }
+    if (activeElement() !== current.customTheme) {
+      current.customTheme.checked = appState.customTheme;
+    }
+    if (activeElement() !== current.themeModeSelect) {
+      current.themeModeSelect.value = appState.themeMode;
     }
   };
 
@@ -1224,6 +1377,90 @@ export const startSettingsDialog = (
     return { autoHideMenuBar: box, card: container };
   };
 
+  const appearanceCards = (): {
+    readonly customTheme: HTMLInputElement;
+    readonly modeCard: HTMLElement;
+    readonly themeCard: HTMLElement;
+    readonly themeModeSelect: HTMLSelectElement;
+  } => {
+    const themeCard = document.createElement("section");
+    themeCard.className = "lounge-ui-card";
+
+    const themeHead = document.createElement("div");
+    themeHead.className = "lounge-ui-card-head";
+    const themeTitle = document.createElement("span");
+    themeTitle.className = "lounge-ui-card-title";
+    themeTitle.textContent = t("settings.appearanceCustomTheme");
+    themeHead.append(themeTitle);
+    themeCard.append(themeHead);
+
+    const themeDescription = document.createElement("p");
+    themeDescription.className = "lounge-ui-card-description";
+    themeDescription.textContent = t(
+      "settings.appearanceCustomThemeDescription"
+    );
+    themeCard.append(themeDescription);
+
+    const themeRow = document.createElement("div");
+    themeRow.className = "lounge-ui-field";
+    const themeLabel = document.createElement("label");
+    themeLabel.textContent = t("settings.appearanceUseCustomTheme");
+    const customTheme = document.createElement("input");
+    customTheme.id = "lounge-custom-theme";
+    customTheme.type = "checkbox";
+    themeLabel.htmlFor = customTheme.id;
+    customTheme.addEventListener("change", () => {
+      sendApp({ action: "set-custom-theme", value: customTheme.checked });
+    });
+    themeRow.append(themeLabel, customTheme);
+    themeCard.append(themeRow);
+
+    const modeCard = document.createElement("section");
+    modeCard.className = "lounge-ui-card";
+
+    const modeHead = document.createElement("div");
+    modeHead.className = "lounge-ui-card-head";
+    const modeTitle = document.createElement("span");
+    modeTitle.className = "lounge-ui-card-title";
+    modeTitle.textContent = t("settings.appearanceMode");
+    modeHead.append(modeTitle);
+    modeCard.append(modeHead);
+
+    const modeDescription = document.createElement("p");
+    modeDescription.className = "lounge-ui-card-description";
+    modeDescription.textContent = t("settings.appearanceModeDescription");
+    modeCard.append(modeDescription);
+
+    const modeRow = document.createElement("div");
+    modeRow.className = "lounge-ui-field";
+    const modeLabel = document.createElement("label");
+    modeLabel.textContent = t("settings.appearanceMode");
+    const themeModeSelect = document.createElement("select");
+    themeModeSelect.className = "lounge-ui-input";
+    themeModeSelect.id = "lounge-theme-mode";
+    modeLabel.htmlFor = themeModeSelect.id;
+    for (const mode of THEME_MODES) {
+      const option = document.createElement("option");
+      option.value = mode;
+      option.textContent = themeModeLabel(mode);
+      themeModeSelect.append(option);
+    }
+    themeModeSelect.addEventListener("change", () => {
+      if (isThemeMode(themeModeSelect.value)) {
+        sendApp({ action: "set-theme-mode", value: themeModeSelect.value });
+      }
+    });
+    modeRow.append(modeLabel, themeModeSelect);
+    modeCard.append(modeRow);
+
+    return {
+      customTheme,
+      modeCard,
+      themeCard,
+      themeModeSelect,
+    };
+  };
+
   const build = (): DialogParts => {
     const host = document.createElement("div");
     host.id = HOST_ID;
@@ -1238,6 +1475,8 @@ export const startSettingsDialog = (
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "false");
     panel.setAttribute("aria-label", t("settings.title"));
+
+    panel.addEventListener("wheel", preventBackgroundWheel, { passive: false });
 
     const header = document.createElement("header");
     header.className = "lounge-ui-panel-header";
@@ -1256,42 +1495,88 @@ export const startSettingsDialog = (
 
     header.append(title, close);
 
-    const scroll = document.createElement("div");
-    scroll.className = "lounge-ui-panel-scroll";
+    const body = document.createElement("div");
+    body.className = "lounge-ui-settings-body";
 
-    const appHeading = document.createElement("h2");
-    appHeading.className = "lounge-ui-section-title";
-    appHeading.textContent = t("settings.app");
-    const app = document.createElement("div");
+    const sidebar = document.createElement("nav");
+    sidebar.className = "lounge-ui-settings-sidebar";
+    sidebar.setAttribute("aria-label", "Settings sections");
+    sidebar.append(
+      sidebarGroup(t("settings.options"), [
+        sidebarItem(t("settings.general"), "general", true, () => {
+          activePluginId = undefined;
+          activePane = "general";
+          rebuild();
+        }),
+        sidebarItem(t("settings.appearance"), "appearance", false, () => {
+          activePluginId = undefined;
+          activePane = "appearance";
+          rebuild();
+        }),
+      ]),
+      sidebarGroup(t("settings.corePlugins"), [
+        sidebarEmpty(t("settings.coreEmpty")),
+      ]),
+      sidebarGroup(t("settings.externalPlugins"), [
+        sidebarEmpty(t("settings.externalEmpty")),
+      ])
+    );
+
+    const content = document.createElement("div");
+    content.className = "lounge-ui-settings-content";
+
+    const status = document.createElement("p");
+    status.className = "lounge-ui-status";
+    status.hidden = true;
+
+    const generalView = document.createElement("section");
+    generalView.className = "lounge-ui-settings-view";
+    const generalHeading = document.createElement("h2");
+    generalHeading.className = "lounge-ui-settings-heading";
+    generalHeading.textContent = t("settings.general");
     const language = languageCard();
     const updates = updatesCard();
     const menu = menuCard();
-    app.append(language.card, updates.card, menu.card);
+    generalView.append(generalHeading, language.card, updates.card, menu.card);
 
-    const pluginsHeading = document.createElement("h2");
-    pluginsHeading.className = "lounge-ui-section-title";
-    pluginsHeading.textContent = t("settings.plugins");
-    const status = document.createElement("p");
-    status.className = "lounge-ui-status";
-    status.textContent = t("settings.connecting");
-    const list = document.createElement("div");
-    list.className = "lounge-ui-plugins";
+    const appearanceView = document.createElement("section");
+    appearanceView.className = "lounge-ui-settings-view";
+    appearanceView.hidden = true;
+    const appearanceHeading = document.createElement("h2");
+    appearanceHeading.className = "lounge-ui-settings-heading";
+    appearanceHeading.textContent = t("settings.appearance");
+    const appearance = appearanceCards();
+    appearanceView.append(
+      appearanceHeading,
+      appearance.themeCard,
+      appearance.modeCard
+    );
 
-    scroll.append(appHeading, app, pluginsHeading, status, list);
-    panel.append(header, scroll);
+    const pluginViews = document.createElement("div");
+    pluginViews.className = "lounge-ui-settings-view";
+    pluginViews.hidden = true;
+
+    content.append(status, generalView, appearanceView, pluginViews);
+    body.append(sidebar, content);
+    panel.append(header, body);
     root.append(style, panel);
 
     return {
+      appearanceView,
       autoHideMenuBar: menu.autoHideMenuBar,
       checkForUpdates: updates.checkForUpdates,
       checkOnStart: updates.checkOnStart,
+      content,
+      customTheme: appearance.customTheme,
+      generalView,
       host,
       installUpdate: updates.installUpdate,
       languageSelect: language.languageSelect,
-      list,
+      pluginViews,
       root,
-      scroll,
+      sidebar,
       status,
+      themeModeSelect: appearance.themeModeSelect,
       updateStatus: updates.updateStatus,
       updateVersion: updates.updateVersion,
     };

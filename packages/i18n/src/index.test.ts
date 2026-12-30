@@ -31,9 +31,9 @@ describe("index", () => {
     });
 
     it("interpolates named parameters", () => {
-      expect(translate("en", "settings.count", { count: 3, enabled: 1 })).toBe(
-        "3 plugins · 1 enabled"
-      );
+      expect(
+        translate("en", "settings.failedToStart", { reason: "boom" })
+      ).toBe("Failed to start: boom");
       expect(
         translate("es", "about.detail", {
           repository: "repo",

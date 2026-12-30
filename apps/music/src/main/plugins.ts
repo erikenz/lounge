@@ -494,25 +494,29 @@ export const createPageInjectHost = (): MusicPageInjectHost => {
     let alive = true;
     try {
       watched.add(id);
-      window.webContents.on("did-finish-load", () => {
+      const deliverIfMusic = (): void => {
         if (!alive || !isTransportTarget(window)) {
           return;
         }
-        const entry = pages.get(id);
-        if (entry !== undefined) {
-          deliverAll(window, entry);
-          return;
+        let entry = pages.get(id);
+        if (entry === undefined) {
+          if (latestScripts.size === 0) {
+            return;
+          }
+          // A window that existed before its first music navigation (the
+          // startup main window) gets its queued scripts on that first load.
+          entry = { scripts: new Map(latestScripts), window };
+          pages.set(id, entry);
+        } else {
+          for (const [pluginId, script] of latestScripts) {
+            if (!entry.scripts.has(pluginId)) {
+              entry.scripts.set(pluginId, script);
+            }
+          }
         }
-        // A window that existed before its first music navigation (the
-        // startup main window) gets its queued scripts on that first load.
-        if (latestScripts.size === 0) {
-          return;
-        }
-        const scripts = new Map(latestScripts);
-        const created: RememberedPage = { scripts, window };
-        pages.set(id, created);
-        deliverAll(window, created);
-      });
+        deliverAll(window, entry);
+      };
+      window.webContents.on("did-finish-load", deliverIfMusic);
       window.webContents.once("destroyed", () => {
         alive = false;
         watched.delete(id);

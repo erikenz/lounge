@@ -195,6 +195,23 @@ const en = {
   "plugins.watchLater.sync.reconciling": "Reconciling…",
   "plugins.watchLater.sync.running": "Syncing…",
 
+  "settings.coreEmpty": "No core plugins installed.",
+  "settings.corePlugins": "Core plugins",
+  "settings.externalEmpty": "No external plugins installed.",
+  "settings.externalPlugins": "External plugins",
+  "settings.general": "General",
+  "settings.options": "Options",
+  "settings.appearance": "Appearance",
+  "settings.appearanceCustomTheme": "Custom theme",
+  "settings.appearanceCustomThemeDescription":
+    "Use the colors from theme.json in the app's data folder to theme the interface and pages.",
+  "settings.appearanceMode": "Color mode",
+  "settings.appearanceModeDark": "Dark",
+  "settings.appearanceModeDescription":
+    "Choose the built-in light or dark look, or follow the system setting. A custom theme supplies its own mode.",
+  "settings.appearanceModeLight": "Light",
+  "settings.appearanceModeSystem": "System",
+  "settings.appearanceUseCustomTheme": "Use custom theme",
   "settings.app": "App",
   "settings.autoHideMenu": "Auto-hide menu bar",
   "settings.close": "Close settings",
@@ -202,13 +219,11 @@ const en = {
   "settings.confirmTitle":
     "This plugin injects into the page — click again to enable it",
   "settings.connecting": "connecting…",
-  "settings.count": "{count} plugins · {enabled} enabled",
   "settings.disabled": "Disabled",
   "settings.disablePlugin": "Disable plugin",
   "settings.disabling": "disabling {plugin}…",
   "settings.domWarning":
     "Injects into the page — more likely to break when YouTube changes. If it breaks, open an issue at https://github.com/erikenz/lounge/issues",
-  "settings.empty": "no plugins registered",
   "settings.enabled": "Enabled",
   "settings.enablePlugin": "Enable plugin",
   "settings.enabling": "enabling {plugin}…",

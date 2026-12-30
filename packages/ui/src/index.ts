@@ -44,6 +44,8 @@ import type {
 
 export { LOUNGE_UI_STYLES } from "./generated-styles";
 export { installLoungeUiStyles } from "./install-styles";
+export { applyThemeState, DEFAULT_THEME_STATE } from "./theme";
+export type { LoungeThemeState, ThemeMode, ThemeSource } from "./theme";
 
 /** Re-exported so hosts type the controls without depending on ui-sdk. */
 export type {

@@ -14,6 +14,7 @@ import type {
   SettingsCommand,
   SettingsDialogCommand,
   SubscriptionCommand,
+  ThemeState,
   UpdateCommand,
   UpdateToastCommand,
   VideoEvent,
@@ -44,9 +45,13 @@ import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
 import {
   createConfigStore,
   DEFAULT_CHECK_ON_START,
+  DEFAULT_CUSTOM_THEME,
   DEFAULT_MENU_AUTO_HIDE,
+  DEFAULT_THEME_MODE,
 } from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
+import { DEFAULT_THEME_STATE, effectiveThemeState } from "@lounge/ui/theme";
+import { readThemeFile, watchThemeFile } from "@lounge/ui/theme-file";
 import {
   app,
   BrowserWindow,
@@ -54,6 +59,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   session,
   shell,
 } from "electron";
@@ -284,6 +290,9 @@ let activeBridge: MainBridge<LoungeChannels> | undefined;
 let configStore: ConfigStore | undefined;
 /** The update controller; created once the config store and bridge exist. */
 let updates: UpdateController | undefined;
+let themeState: ThemeState = DEFAULT_THEME_STATE;
+let themeFileState: ThemeState = DEFAULT_THEME_STATE;
+let stopThemeWatch: (() => void) | undefined;
 let pluginRuntime: ReturnType<typeof createMusicPluginRuntime> | undefined;
 /** The exported MPRIS player; undefined when the session bus is unavailable. */
 let mprisService: MprisService | undefined;
@@ -302,6 +311,46 @@ let smokeRun: SmokeRun | undefined;
  * same stream the bridge publishes into.
  */
 const videoEvents = createVideoEventBus();
+
+const warnTheme = (message: string): void => {
+  console.warn("[lounge-music] theme", message);
+};
+
+/** Persisted appearance preferences, read from the shared config store. */
+const currentAppearance = (): {
+  readonly customTheme: boolean;
+  readonly mode: "system" | "dark" | "light";
+} => ({
+  customTheme:
+    configStore?.get("appearance.customTheme") ?? DEFAULT_CUSTOM_THEME,
+  mode: configStore?.get("appearance.mode") ?? DEFAULT_THEME_MODE,
+});
+
+/** Applies the appearance preference to Electron and recomputes the pushed theme. */
+const applyThemeAppearance = (): void => {
+  const appearance = currentAppearance();
+  const usesCustomFile =
+    appearance.customTheme && themeFileState.source === "file";
+  // A custom theme supplies its own mode; otherwise the preference drives
+  // native chrome so System can keep following OS changes.
+  nativeTheme.themeSource = usesCustomFile
+    ? themeFileState.mode
+    : appearance.mode;
+  themeState = effectiveThemeState(themeFileState, {
+    customTheme: appearance.customTheme,
+    mode: appearance.mode,
+    systemDark: nativeTheme.shouldUseDarkColors,
+  });
+};
+
+/** Follows OS light/dark changes only while the preference is System. */
+const onNativeThemeUpdated = (): void => {
+  if (currentAppearance().mode !== "system") {
+    return;
+  }
+  applyThemeAppearance();
+  pushService.push("theme-state");
+};
 
 /**
  * The push service: every one-way main->renderer state delivery (`state-snapshot`,
@@ -383,10 +432,20 @@ pushService.register("app-state", {
   // The dialog's App section renders the persisted menu-bar preference. Like
   // `plugin-state`, only the music window holds the dialog.
   payload: (): AppState => ({
+    customTheme: currentAppearance().customTheme,
     menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
+    themeMode: currentAppearance().mode,
   }),
   primeOnLoad: true,
   select: (windows) => windows.filter((window) => isMusicWindowTarget(window)),
+});
+
+pushService.register("theme-state", {
+  // The theme reaches every app document: the music page (and its injected
+  // widgets and shadow-root dialog), plugin overlay panels, and the debug page.
+  payload: () => themeState,
+  primeOnLoad: true,
+  select: (windows) => selectSnapshotTargets(windows, RENDERER_ROOT),
 });
 
 /** Only same-origin music.youtube.com targets are ever loaded on request. */
@@ -728,9 +787,26 @@ const handleAppCommand = (payload: AppCommand): void => {
       pushService.push("app-state");
       return;
     }
+    case "set-custom-theme": {
+      store.set("appearance.customTheme", payload.value);
+      applyThemeAppearance();
+      for (const channel of ["theme-state", "app-state"] as const) {
+        pushService.push(channel);
+      }
+      return;
+    }
+    case "set-theme-mode": {
+      store.set("appearance.mode", payload.value);
+      applyThemeAppearance();
+      for (const channel of ["theme-state", "app-state"] as const) {
+        pushService.push(channel);
+      }
+      return;
+    }
     default: {
       // Unreachable: the wire schema enumerates the actions.
-      throw new Error(`unknown app action: ${String(payload.action)}`);
+      payload satisfies never;
+      throw new Error(`unknown app action: ${String(payload)}`);
     }
   }
 };
@@ -1105,6 +1181,19 @@ const bootstrap = async (): Promise<void> => {
   try {
     await app.whenReady();
 
+    const themeFile = path.join(app.getPath("userData"), "theme.json");
+    themeFileState = readThemeFile(themeFile, { warn: warnTheme });
+    themeState = themeFileState;
+    stopThemeWatch = watchThemeFile(
+      themeFile,
+      (next) => {
+        themeFileState = next;
+        applyThemeAppearance();
+        pushService.push("theme-state");
+      },
+      { initial: themeFileState, warn: warnTheme }
+    );
+
     // Extensions load first: a `document_start` content script only reaches the
     // music window's first navigation if it is registered before that window
     // exists. They go into the default session — the one holding the user's
@@ -1139,6 +1228,8 @@ const bootstrap = async (): Promise<void> => {
       directory: app.getPath("userData"),
       fileName: CONFIG_FILE_NAME,
     });
+    applyThemeAppearance();
+    nativeTheme.on("updated", onNativeThemeUpdated);
 
     const language = resolveLanguage(configStore.get("language"));
     setLanguage(language);
@@ -1250,6 +1341,7 @@ const bootstrap = async (): Promise<void> => {
     pushService.primeWindow(mainWindow, [
       "app-state",
       "plugin-state",
+      "theme-state",
       "update-state",
     ]);
 
@@ -1397,6 +1489,9 @@ const shutdown = async (): Promise<void> => {
     return;
   }
   shuttingDown = true;
+  stopThemeWatch?.();
+  stopThemeWatch = undefined;
+  nativeTheme.removeListener("updated", onNativeThemeUpdated);
   // Before anything is torn down: the window is still alive here, the store is
   // still writable, and this is the last moment the geometry can be recorded.
   flushGeometry?.();

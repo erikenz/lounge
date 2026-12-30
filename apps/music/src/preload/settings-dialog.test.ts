@@ -445,10 +445,75 @@ describe("settings dialog", () => {
 
       expect(host?.shadow).toBeDefined();
       expect(findByText(harness.document, "h1", "Settings")).toBeDefined();
-      expect(findByText(harness.document, "h2", "App")).toBeDefined();
-      expect(findByText(harness.document, "h2", "Plugins")).toBeDefined();
-      expect(findByText(harness.document, "p", "connecting…")).toBeDefined();
+      expect(findByText(harness.document, "h2", "Options")).toBeDefined();
+      expect(findByText(harness.document, "h2", "Core plugins")).toBeDefined();
+      expect(
+        findByText(harness.document, "h2", "External plugins")
+      ).toBeDefined();
+      expect(findByText(harness.document, "h2", "General")).toBeDefined();
+      expect(findByText(harness.document, "h2", "Appearance")).toBeDefined();
+      expect(findByText(harness.document, "p", "connecting…")).toBeUndefined();
+      expect(
+        findByText(harness.document, "p", "No external plugins installed.")
+      ).toBeDefined();
       expect(host?.shadow?.children[0]?.tagName).toBe("style");
+    });
+
+    it("switches between the general view and a plugin view from the sidebar", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushPluginState({
+        plugins: [
+          plugin({
+            enabled: true,
+            id: "sleep-timer",
+            name: "Sleep timer",
+          }),
+          plugin({ enabled: false, id: "vim-mode", name: "Vim mode" }),
+        ],
+      });
+
+      const views = (): FakeElement[] =>
+        dialogElements(harness.document).filter(
+          (element) => element.className === "lounge-ui-settings-view"
+        );
+
+      // View order: general, appearance, plugin container, then one wrapper
+      // per plugin in snapshot order.
+      expect(views()[0]?.hidden).toBe(false);
+      expect(views()[1]?.hidden).toBe(true);
+      expect(
+        views()
+          .slice(2)
+          .every((view) => view.hidden)
+      ).toBe(true);
+
+      const sleepNav = button(harness.document, "Sleep timer");
+
+      sleepNav.dispatch("click");
+
+      expect(
+        button(harness.document, "Sleep timer").attributes.get("aria-current")
+      ).toBe("page");
+      expect(views()[0]?.hidden).toBe(true);
+      expect(views()[1]?.hidden).toBe(true);
+      expect(views()[2]?.hidden).toBe(false);
+      expect(views()[3]?.hidden).toBe(false);
+      expect(views()[4]?.hidden).toBe(true);
+
+      button(harness.document, "General").dispatch("click");
+
+      expect(views()[0]?.hidden).toBe(false);
+      expect(views()[1]?.hidden).toBe(true);
+
+      button(harness.document, "Appearance").dispatch("click");
+
+      expect(
+        button(harness.document, "Appearance").attributes.get("aria-current")
+      ).toBe("page");
+      expect(views()[0]?.hidden).toBe(true);
+      expect(views()[1]?.hidden).toBe(false);
+      expect(views()[2]?.hidden).toBe(true);
     });
 
     it("closes with its close button and with Esc, and not on a click outside", () => {
@@ -594,7 +659,7 @@ describe("settings dialog", () => {
 
       expect(
         findByText(harness.document, "p", "3 plugins · 2 enabled")
-      ).toBeDefined();
+      ).toBeUndefined();
     });
 
     it("hides Open panel for a disabled plugin and for one with no panel", () => {
@@ -1049,7 +1114,11 @@ describe("settings dialog", () => {
     it("sends the menu auto-hide toggle on the app channel", () => {
       const harness = createHarness();
       harness.open();
-      harness.pushAppState({ menuAutoHide: false });
+      harness.pushAppState({
+        customTheme: true,
+        menuAutoHide: false,
+        themeMode: "system",
+      });
 
       const box = fieldControl(harness.document, "lounge-menu-auto-hide");
 
@@ -1065,14 +1134,22 @@ describe("settings dialog", () => {
 
     it("renders the pushed menu auto-hide state on open and while open", () => {
       const harness = createHarness();
-      harness.pushAppState({ menuAutoHide: true });
+      harness.pushAppState({
+        customTheme: true,
+        menuAutoHide: true,
+        themeMode: "system",
+      });
       harness.open();
 
       const box = fieldControl(harness.document, "lounge-menu-auto-hide");
 
       expect(box.checked).toBe(true);
 
-      harness.pushAppState({ menuAutoHide: false });
+      harness.pushAppState({
+        customTheme: true,
+        menuAutoHide: false,
+        themeMode: "system",
+      });
 
       expect(box.checked).toBe(false);
     });
@@ -1080,7 +1157,11 @@ describe("settings dialog", () => {
     it("keeps the menu checkbox unchanged while it holds focus", () => {
       const harness = createHarness();
       harness.open();
-      harness.pushAppState({ menuAutoHide: true });
+      harness.pushAppState({
+        customTheme: true,
+        menuAutoHide: true,
+        themeMode: "system",
+      });
 
       const box = fieldControl(harness.document, "lounge-menu-auto-hide");
 
@@ -1091,7 +1172,11 @@ describe("settings dialog", () => {
 
       // The user's click sent false and main pushes the true value it still held:
       // the focused control is not rewritten mid-interaction.
-      harness.pushAppState({ menuAutoHide: true });
+      harness.pushAppState({
+        customTheme: true,
+        menuAutoHide: true,
+        themeMode: "system",
+      });
 
       expect(box.checked).toBe(false);
 
@@ -1101,9 +1186,50 @@ describe("settings dialog", () => {
       // this is the state the next push must read.
       expect(harness.shadowRoot().activeElement).toBeNull();
 
-      harness.pushAppState({ menuAutoHide: false });
+      harness.pushAppState({
+        customTheme: true,
+        menuAutoHide: false,
+        themeMode: "system",
+      });
 
       expect(box.checked).toBe(false);
+    });
+
+    it("edits custom theming and the color mode from the Appearance view", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushAppState({
+        customTheme: false,
+        menuAutoHide: false,
+        themeMode: "light",
+      });
+
+      button(harness.document, "Appearance").dispatch("click");
+
+      const customTheme = fieldControl(harness.document, "lounge-custom-theme");
+      const mode = fieldControl(harness.document, "lounge-theme-mode");
+
+      expect(customTheme.checked).toBe(false);
+      expect(mode.value).toBe("light");
+
+      customTheme.checked = true;
+      customTheme.dispatch("change");
+      mode.value = "dark";
+      mode.dispatch("change");
+
+      expect(harness.handlers.appCommands).toStrictEqual([
+        { action: "set-custom-theme", value: true },
+        { action: "set-theme-mode", value: "dark" },
+      ]);
+
+      harness.pushAppState({
+        customTheme: true,
+        menuAutoHide: false,
+        themeMode: "system",
+      });
+
+      expect(mode.value).toBe("system");
+      expect(customTheme.checked).toBe(true);
     });
 
     it("shows the installed version, status and update actions", () => {

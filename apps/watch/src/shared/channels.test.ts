@@ -20,6 +20,7 @@ describe("watchChannels", () => {
       "update-toast-command",
       "app-state",
       "app-command",
+      "theme-state",
       "subscription-command",
       "plugin-page-request",
       "plugin-page-event",
@@ -45,6 +46,24 @@ describe("watchChannels", () => {
         value: true,
       }).success
     ).toBe(true);
+    expect(
+      watchAppCommandSchema.safeParse({
+        action: "set-custom-theme",
+        value: false,
+      }).success
+    ).toBe(true);
+    expect(
+      watchAppCommandSchema.safeParse({
+        action: "set-theme-mode",
+        value: "light",
+      }).success
+    ).toBe(true);
+    expect(
+      watchAppCommandSchema.safeParse({
+        action: "set-theme-mode",
+        value: "auto",
+      }).success
+    ).toBe(false);
     expect(
       watchAppCommandSchema.safeParse({
         action: "set-language",

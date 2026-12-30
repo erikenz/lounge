@@ -1,5 +1,7 @@
 import { createPreloadApi } from "@lounge/ipc";
+import type { ThemeState } from "@lounge/ipc";
 import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
+import { applyThemeState } from "@lounge/ui/theme";
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 
 import type { LoungeWatchApi } from "../shared/api";
@@ -21,6 +23,24 @@ import { startVideoHook } from "./video-hook";
 const api: LoungeWatchApi = createPreloadApi(ipcRenderer, watchChannels, {
   subscriptionChannel: "subscription-command",
 });
+
+try {
+  api.subscribe(
+    "theme-state",
+    (state: ThemeState) => {
+      applyThemeState(document, state);
+    },
+    (failure) => {
+      console.warn(
+        "[lounge-watch] theme state rejected",
+        failure.code,
+        failure.message
+      );
+    }
+  );
+} catch {
+  // The page keeps the built-in stylesheet defaults.
+}
 
 contextBridge.exposeInMainWorld("lounge", api);
 

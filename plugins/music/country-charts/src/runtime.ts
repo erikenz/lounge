@@ -173,9 +173,8 @@ export const installCountryCharts = (
   const style = doc.createElement("style");
   style.id = "lounge-country-charts-style";
   style.textContent = [
-    ".lounge-country-select-host{display:inline-flex;align-items:center;margin-right:8px;max-width:220px}",
-    ".lounge-country-select{width:100%}",
-    ".lounge-country-select-host ui-select-trigger button{min-height:32px;padding:0 10px;font-size:13px;line-height:1.2}",
+    ".lounge-country-select-host{display:inline-flex;align-items:center;margin-right:8px;max-width:240px}",
+    ".lounge-country-select{display:block;width:100%}",
     ".lounge-country-select-host ui-select-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".lounge-country-empty{padding:12px 0;color:var(--muted-foreground,#aaa);font-size:14px}",
   ].join("\\n");
@@ -397,7 +396,7 @@ export const installCountryCharts = (
       host = null;
     }
     host = doc.createElement("div");
-    host.className = "lounge-country-select-host";
+    host.className = "lounge-country-select-host lounge-ui-scope";
     host.dataset.loungeCountrySelect = kind;
     const handle = hooks.createSelect(doc, { ariaLabel: "Chart country" });
     handle.root.classList.add("lounge-country-select");

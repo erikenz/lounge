@@ -132,6 +132,12 @@ export const YOUTUBE_SELECTORS = {
       "ytmusic-player-bar #volume-slider",
       "ytmusic-player-bar tp-yt-paper-slider.volume-slider",
     ] as const,
+    /** The player bar's volume icon button (left of repeat/shuffle). */
+    volumeIconFallbacks: [
+      "ytmusic-player-bar .right-controls-buttons yt-icon-button.volume",
+      "ytmusic-player-bar yt-icon-button.volume",
+      "ytmusic-player-bar #expand-volume",
+    ] as const,
     /** Fallback chain for YouTube Music's native volume slider. */
     volumeSliderFallbacks: [
       "tp-yt-paper-slider#volume-slider",

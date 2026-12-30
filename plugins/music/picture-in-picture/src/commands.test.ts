@@ -141,7 +141,11 @@ describe("picture-in-picture script", () => {
       expect(() => new Script(script)).not.toThrow();
     }
 
-    expect(renderPictureInPictureScript()).toContain("lounge-pip-button");
-    expect(renderPictureInPictureScript()).toContain("stopPropagation");
+    const script = renderPictureInPictureScript();
+
+    expect(script).toContain("lounge-pip-button");
+    expect(script).toContain("stopPropagation");
+    expect(script).toContain("ytmusic-player-bar yt-icon-button.volume");
+    expect(script).toContain("insertBefore(button, volumeIcon)");
   });
 });

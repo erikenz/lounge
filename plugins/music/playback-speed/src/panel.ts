@@ -41,7 +41,7 @@ export const renderSpeedPanelHtml = (options: SpeedPanelOptions): string =>
     "<title>Playback speed</title>",
     "<style>",
     LOUNGE_UI_STYLES,
-    "html,body{margin:0;height:100%;background:transparent;user-select:none}",
+    "html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}",
     ".panel{justify-content:center;padding:0 14px}",
     ".buttons{display:flex;gap:6px}",
     ".buttons button{flex:1;padding-inline:0}",

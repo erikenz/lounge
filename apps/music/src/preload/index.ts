@@ -1,8 +1,8 @@
 import { createPreloadApi, loungeChannels } from "@lounge/ipc";
-import type { UpdateState, UpdateToastCommand } from "@lounge/ipc";
+import type { ThemeState, UpdateState, UpdateToastCommand } from "@lounge/ipc";
 import { OVERLAY_WINDOW_ARGUMENT } from "@lounge/shell/overlay-window";
 import { updateToastView } from "@lounge/shell/update-model";
-import { installLoungeUiStyles } from "@lounge/ui";
+import { applyThemeState, installLoungeUiStyles } from "@lounge/ui";
 import { startUpdateToast } from "@lounge/ui/update-toast";
 // Registers the design system's `ui-*` custom elements before any component is
 // created: the settings dialog builds its searchable selects from them.
@@ -68,6 +68,27 @@ try {
   installLoungeUiStyles(document);
 } catch {
   // A page without a document root simply misses the shared styles.
+}
+
+// App theme variables: main pushes them to every window, and the shared
+// stylesheet reads them through `var(--lounge-theme-*)`. Applying them on the
+// document root also reaches shadow-root dialogs and page-world widgets.
+try {
+  api.subscribe(
+    "theme-state",
+    (state: ThemeState) => {
+      applyThemeState(document, state);
+    },
+    (failure) => {
+      console.warn(
+        "[lounge-music] theme state rejected",
+        failure.code,
+        failure.message
+      );
+    }
+  );
+} catch {
+  // No bridge means no theme; the built-in stylesheet defaults still apply.
 }
 
 if (!isOverlayWindow && window.location.origin === MUSIC_ORIGIN) {

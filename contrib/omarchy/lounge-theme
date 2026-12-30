@@ -1,0 +1,58 @@
+#!/bin/bash
+
+# Omarchy theme-set hook: publishes the rendered Lounge palette to whichever
+# Lounge apps are installed (their config directories already exist).
+set -euo pipefail
+
+source_path="$HOME/.local/state/omarchy/current/theme/lounge-theme.json"
+config_root="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+exec {theme_lock}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
+flock "$theme_lock"
+
+[[ -f $source_path ]] || exit 0
+palette=$(<"$source_path")
+
+if [[ $palette == *'{{'* ]]; then
+  echo "Skipping Lounge theme: rendered theme has unresolved colors." >&2
+  exit 0
+fi
+
+if ! jq -e '
+  def valid_block:
+    type == "object" and
+    length > 0 and
+    all(.[]; type == "string" and length > 0);
+  (.mode == "dark" or .mode == "light") and
+  ((.palette // {} | valid_block) or (.colors // {} | valid_block))
+' <<<"$palette" >/dev/null 2>&1; then
+  echo "Skipping Lounge theme: rendered theme is invalid." >&2
+  exit 0
+fi
+
+tmp=""
+cleanup() {
+  [[ -z $tmp ]] || rm -f "$tmp"
+}
+trap cleanup EXIT
+
+publish() {
+  local dir="$1"
+  local target="$dir/theme.json"
+
+  tmp=$(mktemp "$dir/.theme.json.XXXXXX")
+  printf '%s\n' "$palette" >"$tmp"
+  if [[ -f $target ]] && cmp -s "$tmp" "$target"; then
+    rm -f "$tmp"
+    tmp=""
+    return
+  fi
+  mv "$tmp" "$target"
+  tmp=""
+}
+
+for app in lounge-music lounge-watch; do
+  dir="$config_root/$app"
+  [[ -d $dir ]] || continue
+  publish "$dir"
+done

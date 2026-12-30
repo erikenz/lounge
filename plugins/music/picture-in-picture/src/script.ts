@@ -11,6 +11,7 @@ export const PICTURE_IN_PICTURE_STATE = "__loungePictureInPicture";
 export const renderPictureInPictureScript = (): string => `(() => {
   const STATE_KEY = ${JSON.stringify(PICTURE_IN_PICTURE_STATE)};
   const PLAYER_BAR_CONTAINERS = ${JSON.stringify(YOUTUBE_SELECTORS.music.playerBarContainerFallbacks)};
+  const VOLUME_ICONS = ${JSON.stringify(YOUTUBE_SELECTORS.music.volumeIconFallbacks)};
   const previous = globalThis[STATE_KEY];
   if (previous && typeof previous.teardown === "function") {
     previous.teardown();
@@ -23,7 +24,7 @@ export const renderPictureInPictureScript = (): string => `(() => {
   button.setAttribute("aria-label", "Picture in picture");
   button.textContent = "PiP";
   button.className =
-    "lounge-ui-button lounge-ui-button--ghost lounge-ui-button--xs lounge-ui-scope";
+    "lounge-ui-button lounge-ui-button--ghost lounge-ui-button--icon-lg lounge-ui-scope";
   const send = (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -49,6 +50,15 @@ export const renderPictureInPictureScript = (): string => `(() => {
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick"]) {
     button.addEventListener(type, swallow);
   }
+  const findVolumeIcon = () => {
+    for (const selector of VOLUME_ICONS) {
+      const element = doc.querySelector(selector);
+      if (element) {
+        return element;
+      }
+    }
+    return null;
+  };
   const findContainer = () => {
     for (const selector of PLAYER_BAR_CONTAINERS) {
       const element = doc.querySelector(selector);
@@ -56,24 +66,43 @@ export const renderPictureInPictureScript = (): string => `(() => {
         return element;
       }
     }
-    return doc.body;
+    return doc.body || doc.documentElement;
   };
   const attach = () => {
+    const volumeIcon = findVolumeIcon();
+    if (volumeIcon && volumeIcon.parentElement) {
+      if (volumeIcon.previousSibling !== button) {
+        volumeIcon.parentElement.insertBefore(button, volumeIcon);
+      }
+      return;
+    }
     const container = findContainer();
     if (container && button.parentElement !== container) {
       container.appendChild(button);
     }
   };
   attach();
-  const observer = new MutationObserver(() => {
-    if (!doc.getElementById("lounge-pip-button")) {
-      attach();
+  let attachTimer = null;
+  const scheduleAttach = () => {
+    if (attachTimer !== null) {
+      return;
     }
-  });
-  observer.observe(doc.body, { childList: true, subtree: true });
+    attachTimer = setTimeout(() => {
+      attachTimer = null;
+      attach();
+    }, 50);
+  };
+  const observer = new MutationObserver(scheduleAttach);
+  const observeRoot = doc.body || doc.documentElement;
+  if (observeRoot) {
+    observer.observe(observeRoot, { childList: true, subtree: true });
+  }
   globalThis[STATE_KEY] = {
     teardown: () => {
       observer.disconnect();
+      if (attachTimer !== null) {
+        clearTimeout(attachTimer);
+      }
       button.removeEventListener("click", send);
       for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick"]) {
         button.removeEventListener(type, swallow);

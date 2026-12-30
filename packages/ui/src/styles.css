@@ -2,9 +2,12 @@
  * Lounge design-system stylesheet, ported from the shadcn
  * `--preset b27GcrRo --base ui-sdk` setup (style `ui-sdk-rhea`).
  *
- * The theme keeps shadcn's variable names and oklch values, adapted to the
- * Lounge palette. Component recipes below are the vanilla-DOM equivalents of
- * the shadcn components generated around @ui-sdk/react; Lounge renders
+ * The theme keeps shadcn's variable names but defaults to YouTube / YouTube
+ * Music's palette, radii and type, first inheriting the host page's
+ * `--ytmusic-*` / `--yt-spec-*` tokens and then allowing the app theme
+ * (`--lounge-theme-*`, pushed by main from the active `theme.json`) to
+ * override everything. Component recipes below are the vanilla-DOM equivalents
+ * of the shadcn components generated around @ui-sdk/react; Lounge renders
  * @ui-sdk/web custom elements directly (and serialises plugin functions into
  * pages), so the recipes are compiled to `lounge-ui-*` classes and injected as
  * the `LOUNGE_UI_STYLES` string.
@@ -23,8 +26,16 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(
+    --lounge-theme-font-sans,
+    var(
+      --ytmusic-standard-text-font-family,
+      Roboto,
+      "Noto Naskh Arabic UI",
+      Arial,
+      sans-serif
+    )
+  );
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -87,61 +98,216 @@
   [data-slot="combobox-content"],
   [data-slot="select-content"]
 ) {
-  color-scheme: dark;
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: var(--lounge-theme-color-scheme, dark);
+  --font-sans: var(
+    --lounge-theme-font-sans,
+    var(
+      --ytmusic-standard-text-font-family,
+      Roboto,
+      "Noto Naskh Arabic UI",
+      Arial,
+      sans-serif
+    )
+  );
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --background: oklch(16.1% 0.008 285.4);
-  --foreground: oklch(92.9% 0.004 286.3);
-  --card: oklch(20.7% 0.012 285.3);
-  --card-foreground: oklch(92.9% 0.004 286.3);
-  --popover: oklch(20.7% 0.012 285.3);
-  --popover-foreground: oklch(92.9% 0.004 286.3);
-  --primary: oklch(80.6% 0.089 181.1);
-  --primary-foreground: oklch(16.1% 0.008 285.4);
-  --secondary: oklch(25.6% 0.017 285.1);
-  --secondary-foreground: oklch(92.9% 0.004 286.3);
-  --muted: oklch(25.6% 0.017 285.1);
-  --muted-foreground: oklch(64% 0.015 286);
-  --accent: oklch(28.9% 0.016 285.3);
-  --accent-foreground: oklch(92.9% 0.004 286.3);
-  --destructive: oklch(66.6% 0.148 21.9);
-  --warning: oklch(75.9% 0.103 62.4);
-  --warning-foreground: oklch(16.1% 0.008 285.4);
-  --border: oklch(28.9% 0.016 285.3);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(80.6% 0.089 181.1);
-  --chart-1: oklch(80.6% 0.089 181.1);
-  --chart-2: oklch(87.3% 0.089 162.4);
-  --chart-3: oklch(75.9% 0.103 62.4);
-  --chart-4: oklch(64% 0.015 286);
-  --chart-5: oklch(25.6% 0.017 285.1);
-  --radius: 0.375rem;
-  --sidebar: oklch(20.7% 0.012 285.3);
-  --sidebar-foreground: oklch(92.9% 0.004 286.3);
-  --sidebar-primary: oklch(80.6% 0.089 181.1);
-  --sidebar-primary-foreground: oklch(16.1% 0.008 285.4);
-  --sidebar-accent: oklch(25.6% 0.017 285.1);
-  --sidebar-accent-foreground: oklch(92.9% 0.004 286.3);
-  --sidebar-border: oklch(28.9% 0.016 285.3);
-  --sidebar-ring: oklch(80.6% 0.089 181.1);
+  /* YouTube / YouTube Music first: an injected widget inherits the host page's
+   * own theme variables when they exist, and the Lounge theme override
+   * (`--lounge-theme-*`, set by the app theme) wins over both. */
+  --background: var(
+    --lounge-theme-background,
+    var(--ytmusic-background, var(--yt-spec-base-background, #0f0f0f))
+  );
+  --foreground: var(
+    --lounge-theme-foreground,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --card: var(
+    --lounge-theme-card,
+    var(
+      --ytmusic-menu-popup-background,
+      var(--yt-spec-raised-background, #212121)
+    )
+  );
+  --card-foreground: var(
+    --lounge-theme-card-foreground,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --popover: var(
+    --lounge-theme-popover,
+    var(
+      --ytmusic-menu-popup-background,
+      var(--yt-spec-menu-background, #212121)
+    )
+  );
+  --popover-foreground: var(
+    --lounge-theme-popover-foreground,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --primary: var(
+    --lounge-theme-primary,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --primary-foreground: var(
+    --lounge-theme-primary-foreground,
+    var(
+      --ytmusic-text-primary-inverse,
+      var(--yt-spec-text-primary-inverse, #0f0f0f)
+    )
+  );
+  --secondary: var(
+    --lounge-theme-secondary,
+    var(--ytmusic-search-background, var(--yt-spec-10-percent-layer, #212121))
+  );
+  --secondary-foreground: var(
+    --lounge-theme-secondary-foreground,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --muted: var(
+    --lounge-theme-muted,
+    var(
+      --ytmusic-ten-percent-layer,
+      var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1))
+    )
+  );
+  --muted-foreground: var(
+    --lounge-theme-muted-foreground,
+    var(--ytmusic-text-secondary, var(--yt-spec-text-secondary, #aaa))
+  );
+  --accent: var(
+    --lounge-theme-accent,
+    var(
+      --ytmusic-ten-percent-layer,
+      var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1))
+    )
+  );
+  --accent-foreground: var(
+    --lounge-theme-accent-foreground,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --destructive: var(
+    --lounge-theme-destructive,
+    var(
+      --ytmusic-color-lightred,
+      var(--yt-spec-brand-button-background, #ff4e45)
+    )
+  );
+  --warning: var(--lounge-theme-warning, var(--ytmusic-color-yellow, #fbc02d));
+  --warning-foreground: var(
+    --lounge-theme-warning-foreground,
+    var(--ytmusic-text-primary-inverse, #0f0f0f)
+  );
+  --border: var(
+    --lounge-theme-border,
+    var(
+      --ytmusic-divider,
+      var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1))
+    )
+  );
+  --input: var(
+    --lounge-theme-input,
+    var(--ytmusic-search-bar-background, rgba(255, 255, 255, 0.15))
+  );
+  --ring: var(
+    --lounge-theme-ring,
+    var(--ytmusic-call-to-action, var(--yt-spec-call-to-action, #3ea6ff))
+  );
+  --chart-1: var(
+    --lounge-theme-chart-1,
+    var(--ytmusic-call-to-action, #3ea6ff)
+  );
+  --chart-2: var(
+    --lounge-theme-chart-2,
+    var(--ytmusic-color-lightgreen, #2ba640)
+  );
+  --chart-3: var(--lounge-theme-chart-3, var(--ytmusic-color-yellow, #fbc02d));
+  --chart-4: var(
+    --lounge-theme-chart-4,
+    var(--ytmusic-color-lightred, #ff4e45)
+  );
+  --chart-5: var(--lounge-theme-chart-5, var(--ytmusic-color-grey3, #909090));
+  --radius: var(--lounge-theme-radius, 0.5rem);
+  --sidebar: var(
+    --lounge-theme-sidebar,
+    var(
+      --ytmusic-menu-popup-background,
+      var(--yt-spec-raised-background, #212121)
+    )
+  );
+  --sidebar-foreground: var(
+    --lounge-theme-sidebar-foreground,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --sidebar-primary: var(
+    --lounge-theme-sidebar-primary,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --sidebar-primary-foreground: var(
+    --lounge-theme-sidebar-primary-foreground,
+    var(
+      --ytmusic-text-primary-inverse,
+      var(--yt-spec-text-primary-inverse, #0f0f0f)
+    )
+  );
+  --sidebar-accent: var(
+    --lounge-theme-sidebar-accent,
+    var(
+      --ytmusic-ten-percent-layer,
+      var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1))
+    )
+  );
+  --sidebar-accent-foreground: var(
+    --lounge-theme-sidebar-accent-foreground,
+    var(--ytmusic-text-primary, var(--yt-spec-text-primary, #f1f1f1))
+  );
+  --sidebar-border: var(
+    --lounge-theme-sidebar-border,
+    var(
+      --ytmusic-divider,
+      var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1))
+    )
+  );
+  --sidebar-ring: var(
+    --lounge-theme-sidebar-ring,
+    var(--ytmusic-call-to-action, var(--yt-spec-call-to-action, #3ea6ff))
+  );
 
   /* Legacy Lounge tokens, kept as aliases until every consumer uses the
    * shadcn names above. */
   --lounge-ui-surface: var(--background);
   --lounge-ui-surface-raised: var(--card);
   --lounge-ui-border: var(--border);
-  --lounge-ui-border-hover: oklch(35.3% 0.019 285.4);
+  --lounge-ui-border-hover: var(
+    --lounge-theme-border-hover,
+    color-mix(in oklab, var(--border) 55%, var(--foreground))
+  );
   --lounge-ui-border-focus: var(--ring);
   --lounge-ui-text: var(--foreground);
   --lounge-ui-text-dim: var(--muted-foreground);
   --lounge-ui-accent: var(--primary);
-  --lounge-ui-radius: calc(var(--radius) * 1.8);
-  --lounge-ui-radius-sm: calc(var(--radius) * 1.4);
+  --lounge-ui-radius: calc(var(--radius) * 1.5);
+  --lounge-ui-radius-sm: var(--radius);
   --lounge-ui-ring: 0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
   --lounge-ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='%68ttp://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --lounge-ui-check: url("data:image/svg+xml,%3Csvg xmlns='%68ttp://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+/* Border-box for Lounge surfaces only: the host page's own box model must
+ * never leak into injected widgets or overlay panels (and vice versa). */
+:where(
+  .lounge-ui-scope,
+  .lounge-ui-scope *,
+  ui-button,
+  ui-button *,
+  ui-combobox,
+  ui-combobox *,
+  ui-select,
+  ui-select *,
+  ui-input,
+  ui-input *,
+  ui-input-group,
+  ui-input-group *
+) {
+  box-sizing: border-box;
 }
 
 :where(.lounge-ui-scope) {
@@ -154,9 +320,10 @@
 /* ── shadcn Button ─────────────────────────────────────────────────────── */
 
 .lounge-ui-button {
-  @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-transparent text-sm font-medium whitespace-nowrap transition-all outline-none select-none;
-  height: 2rem;
-  padding-inline: 0.75rem;
+  @apply inline-flex shrink-0 items-center justify-center gap-1.5 border border-transparent text-sm font-medium whitespace-nowrap transition-all outline-none select-none;
+  height: 2.25rem;
+  padding-inline: 1rem;
+  border-radius: 9999px;
 }
 
 .lounge-ui-button:focus-visible {
@@ -181,11 +348,12 @@
 }
 
 .lounge-ui-button--outline {
-  @apply border-border bg-background;
+  @apply bg-muted text-foreground border-transparent;
 }
 
 .lounge-ui-button--outline:hover {
-  @apply bg-muted text-foreground;
+  background: color-mix(in oklab, var(--foreground) 18%, transparent);
+  color: var(--foreground);
 }
 
 .lounge-ui-button--secondary {
@@ -217,7 +385,8 @@
 }
 
 .lounge-ui-button--link {
-  @apply text-primary border-transparent bg-transparent underline-offset-4;
+  @apply border-transparent bg-transparent underline-offset-4;
+  color: var(--ring);
 }
 
 .lounge-ui-button--link:hover {
@@ -225,19 +394,19 @@
 }
 
 .lounge-ui-button--xs {
-  height: 1.5rem;
-  padding-inline: 0.625rem;
+  height: 1.75rem;
+  padding-inline: 0.75rem;
   @apply text-xs;
 }
 
 .lounge-ui-button--sm {
-  height: 1.75rem;
-  padding-inline: 0.75rem;
+  height: 2rem;
+  padding-inline: 0.875rem;
 }
 
 .lounge-ui-button--lg {
-  height: 2.25rem;
-  padding-inline: 1rem;
+  height: 2.5rem;
+  padding-inline: 1.25rem;
 }
 
 .lounge-ui-button--icon,
@@ -248,14 +417,17 @@
 
 .lounge-ui-button--icon {
   width: 2rem;
+  height: 2rem;
 }
 
 .lounge-ui-button--icon-sm {
   width: 1.75rem;
+  height: 1.75rem;
 }
 
 .lounge-ui-button--icon-lg {
   width: 2.25rem;
+  height: 2.25rem;
 }
 
 .lounge-ui-button.is-on {
@@ -270,7 +442,10 @@
 /* ── shadcn Input / native field ──────────────────────────────────────── */
 
 .lounge-ui-input {
-  @apply bg-input/50 h-8 min-w-0 rounded-2xl border border-transparent px-2.5 py-1 text-sm transition-[color,box-shadow] duration-200 outline-none;
+  @apply h-8 min-w-0 border px-2.5 py-1 text-sm transition-[color,box-shadow] duration-200 outline-none;
+  background-color: var(--input);
+  border-color: var(--border);
+  border-radius: var(--radius);
   color: var(--foreground);
   font-family: inherit;
 }
@@ -307,8 +482,9 @@ select.lounge-ui-input option {
 /* ── shadcn Card / panel chrome ───────────────────────────────────────── */
 
 .lounge-ui-panel {
-  @apply border-border bg-card text-card-foreground relative flex flex-col overflow-hidden rounded-2xl border;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+  @apply border-border bg-card text-card-foreground relative flex flex-col overflow-hidden border;
+  border-radius: calc(var(--radius) * 1.5);
+  box-shadow: 0 4px 32px rgb(0 0 0 / 40%);
 }
 
 .lounge-ui-panel--fill {
@@ -349,7 +525,8 @@ select.lounge-ui-input option {
 }
 
 .lounge-ui-card {
-  @apply border-border bg-background rounded-xl border px-3 py-2.5;
+  @apply border-border bg-background border px-3 py-2.5;
+  border-radius: var(--radius);
 }
 
 .lounge-ui-card--off {
@@ -389,7 +566,7 @@ select.lounge-ui-input option {
 
 .lounge-ui-field > input[type="checkbox"] {
   margin-left: auto;
-  accent-color: var(--primary);
+  accent-color: var(--ring);
 }
 
 .lounge-ui-actions {
@@ -463,7 +640,8 @@ select.lounge-ui-input option {
 }
 
 .lounge-ui-close {
-  @apply text-muted-foreground ml-auto inline-flex size-7 items-center justify-center rounded-xl border-0 bg-transparent p-0 text-sm leading-none transition-colors;
+  @apply text-muted-foreground ml-auto inline-flex size-7 items-center justify-center border-0 bg-transparent p-0 text-sm leading-none transition-colors;
+  border-radius: 9999px;
 }
 
 .lounge-ui-close:hover,
@@ -480,8 +658,9 @@ select.lounge-ui-input option {
 }
 
 .lounge-ui-confirm {
-  @apply border-border bg-card text-card-foreground w-[300px] max-w-full rounded-2xl border p-3.5;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+  @apply border-border bg-card text-card-foreground w-[300px] max-w-full border p-3.5;
+  border-radius: calc(var(--radius) * 1.5);
+  box-shadow: 0 4px 32px rgb(0 0 0 / 40%);
 }
 
 .lounge-ui-confirm-message {
@@ -493,7 +672,8 @@ select.lounge-ui-input option {
 }
 
 .lounge-ui-link {
-  @apply text-primary border-0 bg-transparent p-0 underline underline-offset-4;
+  @apply border-0 bg-transparent p-0 underline underline-offset-4;
+  color: var(--ring);
 }
 
 .lounge-ui-link:hover,
@@ -514,13 +694,14 @@ select.lounge-ui-input option {
 
 .lounge-ui-readout {
   @apply font-semibold tabular-nums;
-  color: var(--primary);
+  color: var(--ring);
 }
 
 /* ── ui-sdk web controls, styled with the same tokens ─────────────────── */
 
 .lounge-ui-row {
-  @apply bg-input/50 text-foreground box-border flex min-h-8 min-w-0 items-center gap-0.5 rounded-2xl border border-transparent transition-[color,box-shadow] duration-200;
+  @apply bg-input text-foreground border-border box-border flex min-h-8 min-w-0 items-center gap-0.5 border transition-[color,box-shadow] duration-200;
+  border-radius: var(--radius);
   flex: 0 0 200px;
 }
 
@@ -542,7 +723,7 @@ ui-input-group ui-input input {
   box-sizing: border-box;
   background: transparent;
   border: 0;
-  border-radius: calc(var(--radius) * 1.8);
+  border-radius: var(--radius);
   color: var(--foreground);
   font: inherit;
   outline: none;
@@ -591,7 +772,7 @@ ui-input-group ui-input input::placeholder {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: calc(var(--radius) * 1.4);
+  border-radius: 9999px;
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -623,8 +804,8 @@ ui-input-group {
   min-width: 0;
   min-height: 2rem;
   background: var(--input);
-  border: 1px solid transparent;
-  border-radius: calc(var(--radius) * 1.8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   color: var(--foreground);
   transition:
     border-color 120ms ease,
@@ -662,7 +843,7 @@ ui-input-clear button {
   height: 26px;
   background: none;
   border: 0;
-  border-radius: calc(var(--radius) * 1.4);
+  border-radius: 9999px;
   color: var(--muted-foreground);
   cursor: pointer;
   font: inherit;
@@ -693,27 +874,32 @@ ui-select-trigger {
 ui-select-trigger button {
   align-items: center;
   box-sizing: border-box;
-  background: var(--input);
-  border: 1px solid transparent;
-  border-radius: calc(var(--radius) * 1.8);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+  border-radius: 9999px;
   color: var(--foreground);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
   gap: 8px;
   justify-content: space-between;
-  min-height: 2rem;
+  line-height: 1.2;
+  min-height: 2.25rem;
   min-width: 0;
-  padding: 0.25rem 0.625rem;
+  padding: 0 1rem;
   text-align: left;
   width: 100%;
   transition:
+    background-color 120ms ease,
     border-color 120ms ease,
     box-shadow 120ms ease;
 }
 
 ui-select-trigger button:hover {
-  border-color: var(--border);
+  background: var(--muted);
 }
 
 ui-select-trigger button:focus-visible {
@@ -730,7 +916,7 @@ ui-button button[data-disabled] {
 
 .lounge-ui-chevron {
   align-items: center;
-  color: var(--muted-foreground);
+  color: inherit;
   display: inline-flex;
   flex: 0 0 auto;
   font-size: 0;
@@ -753,9 +939,10 @@ ui-button {
 }
 
 ui-button button {
-  @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-transparent text-sm font-medium whitespace-nowrap transition-all outline-none select-none;
-  min-height: 2rem;
-  padding: 0.25rem 0.75rem;
+  @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-transparent text-sm font-medium whitespace-nowrap transition-all outline-none select-none;
+  min-height: 2.25rem;
+  padding: 0.25rem 1rem;
+  border-radius: 9999px;
   background: var(--secondary);
   color: var(--secondary-foreground);
 }
@@ -788,8 +975,8 @@ ui-button button[data-pending] {
   scrollbar-width: thin;
   background: var(--popover);
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 1.8);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+  border-radius: calc(var(--radius) * 1.5);
+  box-shadow: 0 4px 32px rgb(0 0 0 / 40%);
   color: var(--popover-foreground);
   font: 0.75rem/1.5 var(--font-sans);
   outline: none;
@@ -818,9 +1005,9 @@ ui-select-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: 32px;
   padding: 4px 8px;
-  border-radius: calc(var(--radius) * 1.4);
+  border-radius: var(--radius);
   color: var(--popover-foreground);
   cursor: default;
   user-select: none;
@@ -837,7 +1024,7 @@ ui-select-item[data-highlighted] {
 [data-slot="combobox-item"][data-selected],
 [data-slot="select-item"][data-selected],
 ui-select-item[data-selected] {
-  color: var(--primary);
+  color: var(--ring);
 }
 
 [data-slot="combobox-item"][data-disabled],
@@ -849,7 +1036,7 @@ ui-select-item[data-disabled] {
 
 [data-slot="combobox-item"] mark {
   background: none;
-  color: var(--primary);
+  color: var(--ring);
   font-weight: 600;
 }
 
@@ -863,7 +1050,7 @@ ui-select-item-indicator {
   margin-left: auto;
   width: 15px;
   height: 15px;
-  color: var(--primary);
+  color: var(--ring);
 }
 
 [data-slot="combobox-item-indicator"]::before,
@@ -891,9 +1078,9 @@ ui-select-item:not([data-selected]) ui-select-item-indicator {
   gap: 2px;
   max-width: 100%;
   padding: 1px 5px 1px 8px;
-  border: 1px solid color-mix(in oklab, var(--primary) 35%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--accent);
   color: var(--foreground);
   font-size: 11px;
   line-height: 1.4;
@@ -929,8 +1116,9 @@ ui-combobox-chip-remove {
 /* ── Update toast ─────────────────────────────────────────────────────── */
 
 .lounge-ui-toast {
-  @apply border-border bg-card text-card-foreground flex flex-col gap-2 rounded-2xl border p-3;
-  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+  @apply border-border bg-card text-card-foreground flex flex-col gap-2 border p-3;
+  border-radius: calc(var(--radius) * 1.5);
+  box-shadow: 0 4px 32px rgb(0 0 0 / 40%);
 }
 
 .lounge-ui-toast-head {
@@ -953,10 +1141,163 @@ ui-combobox-chip-remove {
 
 .lounge-ui-dialog-panel {
   max-height: calc(100vh - 64px);
+  border-radius: calc(var(--radius) * 1.5);
+}
+
+.lounge-ui-settings-panel {
+  height: 100%;
+  max-height: none;
+}
+
+.lounge-ui-settings-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lounge-ui-settings-sidebar {
+  display: flex;
+  flex: 0 0 206px;
+  flex-direction: column;
+  gap: 14px;
+  width: 206px;
+  min-height: 0;
+  padding: 12px 8px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  border-right: 1px solid var(--border);
+  background: var(--background);
+}
+
+.lounge-ui-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lounge-ui-settings-group-title {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lounge-ui-settings-nav-item {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.lounge-ui-settings-nav-item:hover {
+  background: var(--muted);
+}
+
+.lounge-ui-settings-nav-item[aria-current="page"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.lounge-ui-settings-nav-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.lounge-ui-settings-empty-nav {
+  margin: 2px 8px 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.lounge-ui-settings-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.lounge-ui-settings-sidebar::-webkit-scrollbar,
+.lounge-ui-settings-content::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.lounge-ui-settings-sidebar::-webkit-scrollbar-track,
+.lounge-ui-settings-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lounge-ui-settings-sidebar::-webkit-scrollbar-thumb,
+.lounge-ui-settings-content::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.lounge-ui-settings-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lounge-ui-settings-view[hidden] {
+  display: none;
+}
+
+.lounge-ui-settings-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .lounge-ui-plugins {
   @apply flex flex-col gap-2.5;
+}
+
+@media (max-width: 640px) {
+  .lounge-ui-settings-body {
+    flex-direction: column;
+  }
+
+  .lounge-ui-settings-sidebar {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: 170px;
+    padding: 8px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .lounge-ui-settings-content {
+    padding: 12px 14px 14px;
+  }
 }
 
 .lounge-ui-toggle {
