@@ -8,10 +8,28 @@
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
+const require = createRequire(import.meta.url);
+const tailwindCliPackage = JSON.parse(
+  readFileSync(require.resolve("@tailwindcss/cli/package.json"), "utf-8")
+);
+const tailwindCliBin =
+  typeof tailwindCliPackage.bin === "string"
+    ? tailwindCliPackage.bin
+    : tailwindCliPackage.bin?.tailwindcss;
+
+if (typeof tailwindCliBin !== "string") {
+  throw new TypeError("@tailwindcss/cli does not expose a tailwindcss bin");
+}
+
+const tailwindCliEntry = path.resolve(
+  path.dirname(require.resolve("@tailwindcss/cli/package.json")),
+  tailwindCliBin
+);
 const input = path.join(root, "src/styles.css");
 const output = path.join(root, "src/generated-styles.ts");
 const check = process.argv.includes("--check");
@@ -30,10 +48,22 @@ try {
   );
   writeFileSync(tempInput, source);
 
-  execFileSync("tailwindcss", ["-i", tempInput, "-o", tempCss, "--minify"], {
-    cwd: root,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  // Run the CLI's JS entry with Node instead of the `tailwindcss` bin shim:
+  // on Windows that shim is a `.cmd` file, which execFileSync cannot launch.
+  // NODE_PATH reproduces what the shim sets so Tailwind's import resolver
+  // finds packages/ui/node_modules from the temp input file.
+  const nodePath = [path.join(root, "node_modules"), process.env.NODE_PATH]
+    .filter((entry) => entry !== undefined && entry !== "")
+    .join(path.delimiter);
+  execFileSync(
+    process.execPath,
+    [tailwindCliEntry, "-i", tempInput, "-o", tempCss, "--minify"],
+    {
+      cwd: root,
+      env: { ...process.env, NODE_PATH: nodePath },
+      stdio: ["ignore", "pipe", "pipe"],
+    }
+  );
 
   let css = readFileSync(tempCss, "utf-8").trim();
 

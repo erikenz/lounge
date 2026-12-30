@@ -1,3 +1,6 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
 import {
   createMainBridge,
   defineChannels,
@@ -14,11 +17,15 @@ import {
 } from "./ipc-senders";
 
 /** The renderer output directory the app ships (`out/renderer`). */
-const RENDERER_ROOT = "/app/out/renderer";
+const RENDERER_ROOT = path.resolve("/app/out/renderer");
+const fileUrl = (target: string): string =>
+  pathToFileURL(path.resolve(target)).href;
 const options = { rendererRoot: RENDERER_ROOT };
 
 const MUSIC = "https://www.youtube.com/watch?v=1";
-const LOCAL_PAGE = "file:///app/out/renderer/debug/index.html";
+const LOCAL_PAGE = pathToFileURL(
+  path.join(RENDERER_ROOT, "debug/index.html")
+).href;
 const PANEL = "data:text/html;charset=utf-8,%3Cp%3Epanel%3C%2Fp%3E";
 const FOREIGN = "https://example.com/";
 /** Starts with the music origin; a different origin all the same. */
@@ -80,11 +87,11 @@ describe(isAllowedSender, () => {
 
   it("refuses a file: document outside the app's renderer output", () => {
     for (const url of [
-      "file:///app/out/main/index.js",
-      "file:///etc/passwd",
-      "file:///app/out/renderer/../../etc/passwd",
-      "file:///somewhere/renderer/debug/index.html",
-      "file:///app/out/renderer",
+      fileUrl("/app/out/main/index.js"),
+      fileUrl("/etc/passwd"),
+      fileUrl("/app/out/renderer/../../etc/passwd"),
+      fileUrl("/somewhere/renderer/debug/index.html"),
+      pathToFileURL(RENDERER_ROOT).href,
     ]) {
       expect(isAllowedSender("plugin-command", mainFrame(url), options)).toBe(
         false

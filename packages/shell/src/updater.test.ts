@@ -89,6 +89,25 @@ describe(supportsInPlaceUpdates, () => {
     ).toBe(true);
   });
 
+  it("requires a signed bundle for in-place macOS updates", () => {
+    expect(
+      supportsInPlaceUpdates({
+        isPackaged: true,
+        macSigned: false,
+        platform: "darwin",
+        updateConfigPresent: true,
+      })
+    ).toBe(false);
+    expect(
+      supportsInPlaceUpdates({
+        isPackaged: true,
+        macSigned: true,
+        platform: "darwin",
+        updateConfigPresent: true,
+      })
+    ).toBe(true);
+  });
+
   it("allows only an AppImage on Linux, not deb or pacman installs", () => {
     expect(
       supportsInPlaceUpdates({

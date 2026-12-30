@@ -257,18 +257,43 @@ describe("update schemas", () => {
 describe("app settings schemas", () => {
   it("accepts the menu shape, appearance and theme preferences", () => {
     for (const state of [
-      { customTheme: true, menuAutoHide: true, themeMode: "system" },
-      { customTheme: false, menuAutoHide: false, themeMode: "dark" },
-      { customTheme: true, menuAutoHide: false, themeMode: "light" },
+      {
+        customTheme: true,
+        isMac: false,
+        menuAutoHide: true,
+        themeMode: "system",
+      },
+      {
+        customTheme: false,
+        isMac: true,
+        menuAutoHide: false,
+        themeMode: "dark",
+      },
+      {
+        customTheme: true,
+        isMac: false,
+        menuAutoHide: false,
+        themeMode: "light",
+      },
     ]) {
       expect(appStateSchema.safeParse(state).success).toBe(true);
     }
 
     for (const state of [
       {},
-      { customTheme: true, menuAutoHide: "yes", themeMode: "system" },
-      { customTheme: true, menuAutoHide: true, themeMode: "auto" },
-      { customTheme: true, menuAutoHide: true },
+      {
+        customTheme: true,
+        isMac: false,
+        menuAutoHide: "yes",
+        themeMode: "system",
+      },
+      {
+        customTheme: true,
+        isMac: false,
+        menuAutoHide: true,
+        themeMode: "auto",
+      },
+      { customTheme: true, isMac: false, menuAutoHide: true },
       { autoHide: true },
     ]) {
       expect(appStateSchema.safeParse(state).success).toBe(false);

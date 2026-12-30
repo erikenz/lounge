@@ -64,9 +64,10 @@ import sponsorblock from "@lounge/plugin-sponsorblock";
 import together from "@lounge/plugin-together";
 import watchLater from "@lounge/plugin-watch-later";
 import { attachVolumeLoop } from "@lounge/shell/volume-loop";
+import { clampWindowOptionsToWorkArea } from "@lounge/shell/window-bounds";
 import { toJsonValue } from "@lounge/store";
 import type { ConfigStore, JsonValue } from "@lounge/store";
-import { BrowserWindow, globalShortcut } from "electron";
+import { BrowserWindow, globalShortcut, screen } from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import type {
@@ -118,12 +119,24 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
  */
 const overlayWindowOptions = (
   options: OverlayWindowOptions
-): BrowserWindowConstructorOptions => ({
-  ...options,
-  // The one window whose `BrowserWindow` the kit creates, so it receives the
-  // shared sandbox block instead of re-stating it (see `app-window.ts`).
-  webPreferences: sandboxedWebPreferences("overlay"),
-});
+): BrowserWindowConstructorOptions => {
+  const { height, width, x, y } = options;
+  const workArea =
+    x === undefined || y === undefined
+      ? screen.getPrimaryDisplay().workArea
+      : screen.getDisplayMatching({ height, width, x, y }).workArea;
+  const bounds = clampWindowOptionsToWorkArea(
+    { height, width, x, y },
+    workArea
+  );
+  return {
+    ...options,
+    ...bounds,
+    // The one window whose `BrowserWindow` the kit creates, so it receives the
+    // shared sandbox block instead of re-stating it (see `app-window.ts`).
+    webPreferences: sandboxedWebPreferences("overlay"),
+  };
+};
 
 /**
  * Config slot the overlay geometry store persists into.

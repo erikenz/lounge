@@ -1,3 +1,6 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import type { SnapshotWindowLike } from "./snapshot-targets";
@@ -29,11 +32,14 @@ const fakeWindow = (
   },
 });
 
-const RENDERER_ROOT = "/app/out/renderer";
+const RENDERER_ROOT = path.resolve("/app/out/renderer");
+const fileUrl = (target: string): string =>
+  pathToFileURL(path.resolve(target)).href;
 const MUSIC = "https://www.youtube.com/watch?v=1";
-const DEBUG_PAGE = "file:///app/out/renderer/debug/index.html";
+const DEBUG_PAGE = fileUrl("/app/out/renderer/debug/index.html");
 const OVERLAY = "data:text/html;charset=utf-8,%3Cp%3Epanel%3C%2Fp%3E";
-const FOREIGN_FILE = "file:///etc/passwd";
+const FOREIGN_FILE = fileUrl("/etc/passwd");
+const ESCAPED_FILE = fileUrl("/app/out/renderer/../../etc/passwd");
 const PDF = "data:application/pdf;base64,JVBERi0=";
 
 describe(isSnapshotTarget, () => {
@@ -52,7 +58,7 @@ describe(isSnapshotTarget, () => {
       "https://example.com/",
       "https://www.youtube.com.evil.test/watch?v=1",
       FOREIGN_FILE,
-      "file:///app/out/renderer/../../etc/passwd",
+      ESCAPED_FILE,
       PDF,
     ]) {
       expect(isSnapshotTarget(fakeWindow("w", { url }), RENDERER_ROOT)).toBe(
@@ -87,7 +93,7 @@ describe(isWatchWindowTarget, () => {
       "https://www.youtube.com.evil.test/watch?v=1",
       "https://example.com/",
       FOREIGN_FILE,
-      "file:///app/out/renderer/../../etc/passwd",
+      ESCAPED_FILE,
       PDF,
       "about:blank",
       "",

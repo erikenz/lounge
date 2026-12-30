@@ -6,6 +6,8 @@
  * failure handling; the filesystem write is injected.
  */
 
+import path from "node:path";
+
 import type { JsonValue, UntrustedRecord } from "@lounge/core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -149,7 +151,9 @@ describe(createFixtureSink, () => {
     await Promise.resolve();
 
     expect(writes).toHaveLength(1);
-    expect(writes[0]?.filePath).toBe("/fixtures/1234-player-1.json");
+    expect(writes[0]?.filePath).toBe(
+      path.join("/fixtures", "1234-player-1.json")
+    );
     expect(writes[0]?.contents).not.toContain("secret-token");
     expect(writes[0]?.contents).toContain(REDACTED);
   });

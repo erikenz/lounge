@@ -15,7 +15,10 @@ run the smoke check (below). It takes seconds and it runs the built app.
 ## Fast iteration
 
 The turbo gate chains lint → typecheck → test per package. Fine for a final
-check, wrong for iterating on one test. Iterate per package instead:
+check, wrong for iterating on one test. Iterate per package instead. The same
+commands work on macOS, Windows and Linux; the smoke runner resolves the
+platform's Electron binary (`.exe`, `.app/Contents/MacOS/Electron`, or
+`dist/electron`) and CI runs typecheck/test/build on macOS and Windows too.
 
 ```sh
 pnpm -F lounge-music vitest run src/main/transport.test.ts   # one file, ~200ms

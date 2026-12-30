@@ -166,6 +166,7 @@ interface DialogParts {
   readonly generalView: HTMLElement;
   readonly host: HTMLElement;
   readonly languageSelect: HTMLSelectElement;
+  readonly menuCard: HTMLElement;
   readonly pluginViews: HTMLElement;
   readonly root: ShadowRoot;
   readonly sidebar: HTMLElement;
@@ -1156,6 +1157,8 @@ export const startSettingsDialog = (
       return;
     }
 
+    // macOS uses the system menu bar; auto-hide is meaningless there.
+    current.menuCard.hidden = appState.isMac;
     // Same focus rule as a plugin field: the user's own click already moved
     // the control, and the echo of that write must not fight the control.
     if (activeElement() !== current.autoHideMenuBar) {
@@ -1572,6 +1575,7 @@ export const startSettingsDialog = (
       host,
       installUpdate: updates.installUpdate,
       languageSelect: language.languageSelect,
+      menuCard: menu.card,
       pluginViews,
       root,
       sidebar,

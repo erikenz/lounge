@@ -26,6 +26,7 @@ import {
   buildContextMenuTemplate,
   togglePictureInPicture,
 } from "@lounge/shell/context-menu";
+import { isMacAppSigned } from "@lounge/shell/mac-signing";
 import { isPermissionGranted } from "@lounge/shell/permissions";
 import { createPushService } from "@lounge/shell/push-service";
 import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
@@ -42,6 +43,7 @@ import { createUpdateController } from "@lounge/shell/updater";
 import type { UpdateController } from "@lounge/shell/updater";
 import { createVideoEventBus } from "@lounge/shell/video-event-bus";
 import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
+import { clampWindowOptionsToWorkArea } from "@lounge/shell/window-bounds";
 import {
   createConfigStore,
   DEFAULT_CHECK_ON_START,
@@ -60,6 +62,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  screen,
   session,
   shell,
 } from "electron";
@@ -170,6 +173,15 @@ if (userDataOverride !== undefined) {
   console.info(`[lounge-watch] userData redirected to ${resolved}`);
 }
 
+// One process owns the session, config store and SQLite mirror. A second launch
+// focuses the existing window instead of racing those writes (and the updater's
+// installer replacement on Windows).
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  console.info("[lounge-watch] another instance is already running");
+  app.quit();
+}
+
 try {
   const debuggingPlan = resolveRemoteDebuggingPlan({
     enabled: process.env[REMOTE_DEBUGGING_ENV],
@@ -218,6 +230,8 @@ let mprisService: MprisService | undefined;
 /** The watch window, for menu entries and MPRIS's raise action. */
 let watchWindow: BrowserWindow | undefined;
 let shuttingDown = false;
+/** A second launch arrived before bootstrap finished wiring the first window. */
+let pendingFocusRequest = false;
 let smokeRun: SmokeRun | undefined;
 
 /** The page-world settings bundle injection for the current watch document. */
@@ -316,6 +330,7 @@ pushService.register("update-state", {
 pushService.register("app-state", {
   payload: (): WatchAppState => ({
     customTheme: currentAppearance().customTheme,
+    isMac: process.platform === "darwin",
     language: getLanguage(),
     menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
     themeMode: currentAppearance().mode,
@@ -365,6 +380,10 @@ const applyMenuAutoHide = (
   if (window === undefined || window.isDestroyed()) {
     return;
   }
+  // macOS owns the global menu bar; auto-hide is a Windows/Linux window option.
+  if (process.platform === "darwin") {
+    return;
+  }
   window.setAutoHideMenuBar(autoHide);
   window.setMenuBarVisibility(!autoHide);
 };
@@ -373,14 +392,38 @@ const createMainWindow = (
   geometry: WindowState,
   menuAutoHide: boolean
 ): BrowserWindow => {
+  const saved = windowOptionsFrom(geometry);
+  const workArea =
+    saved.x === undefined || saved.y === undefined
+      ? screen.getPrimaryDisplay().workArea
+      : screen.getDisplayMatching({
+          height: saved.height,
+          width: saved.width,
+          x: saved.x,
+          y: saved.y,
+        }).workArea;
+  const bounds = clampWindowOptionsToWorkArea(saved, workArea);
   const window = createAppWindow("watch", {
-    ...windowOptionsFrom(geometry),
+    ...bounds,
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    autoHideMenuBar: menuAutoHide,
+    autoHideMenuBar: menuAutoHide && process.platform !== "darwin",
     backgroundColor: "#030303",
     icon: APP_ICON_PATH,
     show: false,
+    title: APP_NAME,
+  });
+
+  // Overlay panels are auxiliary windows: closing the main window closes them
+  // too, so Windows/Linux quit normally instead of lingering with only a panel
+  // and macOS activate can recreate the main window.
+  window.on("closed", () => {
+    for (const candidate of BrowserWindow.getAllWindows()) {
+      if (candidate === window || candidate.isDestroyed()) {
+        continue;
+      }
+      candidate.close();
+    }
   });
 
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -552,6 +595,7 @@ const refreshAppMenu = (): void => {
       backToAppId: "back-to-youtube",
       backToAppLabel: t("menu.backToYouTube"),
       debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
+      isMac: process.platform === "darwin",
       installUpdate: () => {
         updates?.downloadAndInstall();
       },
@@ -645,6 +689,15 @@ const attachSettingsShortcut = (window: BrowserWindow): void => {
 
 const geometryBinder = createWindowGeometryBinder(() => configStore);
 
+const attachInitialPlayerIngest = (
+  window: BrowserWindow,
+  core: IntegrationCore
+): void => {
+  window.webContents.on("did-finish-load", () => {
+    void ingestInitialPlayer(window.webContents, core);
+  });
+};
+
 const attachCoreToWindow = (window: BrowserWindow): IntegrationCore => {
   const core = createIntegrationCore({
     videoEvents: videoEvents.source,
@@ -654,9 +707,7 @@ const attachCoreToWindow = (window: BrowserWindow): IntegrationCore => {
   const previous = activeCore;
   activeCore = core;
 
-  window.webContents.on("did-finish-load", () => {
-    void ingestInitialPlayer(window.webContents, core);
-  });
+  attachInitialPlayerIngest(window, core);
 
   const bridge = activeBridge;
   if (bridge !== undefined) {
@@ -686,6 +737,45 @@ const raiseMainWindow = (window: BrowserWindow): void => {
   }
   window.show();
   window.focus();
+};
+
+/** Opens a fresh watch window after the previous one was closed (macOS activate
+ * or a second launch). Re-points the live core instead of rebuilding holders. */
+const openMainWindow = (): void => {
+  if (shuttingDown) {
+    return;
+  }
+  const window = createMainWindow(
+    configStore?.get("window") ?? {},
+    configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+  );
+  watchWindow = window;
+  geometryBinder.bind(window);
+  attachSettingsShortcut(window);
+  if (activeCore === undefined) {
+    attachCoreToWindow(window);
+  } else {
+    activeCore.retarget(toWebContentsLike(window.webContents));
+    attachInitialPlayerIngest(window, activeCore);
+  }
+  void loadInWindow(window, YOUTUBE_ORIGIN);
+};
+
+/** Focuses the main window when it exists, otherwise recreates it. */
+const focusOrCreateMainWindow = (): void => {
+  if (shuttingDown) {
+    return;
+  }
+  const existing = watchWindow;
+  if (existing !== undefined && !existing.isDestroyed()) {
+    raiseMainWindow(existing);
+    return;
+  }
+  if (activeBridge === undefined || configStore === undefined) {
+    pendingFocusRequest = true;
+    return;
+  }
+  openMainWindow();
 };
 
 const beginSmokeRun = (window: BrowserWindow): void => {
@@ -792,6 +882,10 @@ const createUpdates = (store: ConfigStore): UpdateController => {
     isCheckOnStart: () =>
       store.get("updates.checkOnStart") ?? DEFAULT_CHECK_ON_START,
     logTag: "lounge-watch",
+    macSigned:
+      process.platform === "darwin" && app.isPackaged
+        ? isMacAppSigned()
+        : undefined,
     onChange: onUpdateStateChange,
     openExternal: async (url) => {
       await shell.openExternal(url);
@@ -1099,23 +1193,11 @@ const bootstrap = async (): Promise<void> => {
 
     await openEnvironmentWindows();
 
-    app.on("activate", () => {
-      if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
-        const window = createMainWindow(
-          configStore?.get("window") ?? {},
-          configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
-        );
-        watchWindow = window;
-        geometryBinder.bind(window);
-        attachSettingsShortcut(window);
-        if (activeCore === undefined) {
-          attachCoreToWindow(window);
-        } else {
-          activeCore.retarget(toWebContentsLike(window.webContents));
-        }
-        void loadInWindow(window, YOUTUBE_ORIGIN);
-      }
-    });
+    app.on("activate", focusOrCreateMainWindow);
+    if (pendingFocusRequest) {
+      pendingFocusRequest = false;
+      focusOrCreateMainWindow();
+    }
   } catch (error: unknown) {
     console.error("[lounge-watch] startup failed", error);
     if (smokeEnabled) {
@@ -1161,22 +1243,25 @@ const shutdown = async (): Promise<void> => {
   app.quit();
 };
 
-app.setAppUserModelId(APP_ID);
+if (hasSingleInstanceLock) {
+  app.setAppUserModelId(APP_ID);
+  app.on("second-instance", focusOrCreateMainWindow);
 
-void bootstrap();
+  void bootstrap();
 
-app.on("before-quit", (event) => {
-  if (shuttingDown) {
-    return;
-  }
-  console.info("[lounge-watch] before-quit: starting shutdown");
-  event.preventDefault();
-  void shutdown();
-});
+  app.on("before-quit", (event) => {
+    if (shuttingDown) {
+      return;
+    }
+    console.info("[lounge-watch] before-quit: starting shutdown");
+    event.preventDefault();
+    void shutdown();
+  });
 
-app.on("window-all-closed", () => {
-  console.info("[lounge-watch] window-all-closed");
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+  app.on("window-all-closed", () => {
+    console.info("[lounge-watch] window-all-closed");
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  });
+}

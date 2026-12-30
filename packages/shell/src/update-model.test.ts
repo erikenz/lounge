@@ -65,7 +65,7 @@ describe(updateStatusView, () => {
       updateStatusView(state({ error: "offline", status: "error" }))
     ).toStrictEqual({ text: "Update failed: offline", tone: "error" });
     expect(updateStatusView(state({ canUpdate: false }))).toStrictEqual({
-      text: "In-app updates are for AppImage, macOS and Windows builds. Please update this install through your package manager or GitHub Releases.",
+      text: "In-app updates are for AppImage, signed macOS and Windows builds. Please update this install through your package manager or GitHub Releases.",
       tone: "normal",
     });
   });

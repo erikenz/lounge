@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -15,7 +17,13 @@ import type {
 
 const REPO_ROOT = "/work/lounge";
 const APP_PATH = "/work/lounge/apps/music";
-const ELECTRON = "/work/lounge/apps/music/node_modules/electron/dist/electron";
+const ELECTRON = path.join(
+  APP_PATH,
+  "node_modules",
+  "electron",
+  "dist",
+  "electron"
+);
 
 interface SpawnCall {
   readonly args: readonly string[];
@@ -56,9 +64,7 @@ describe(buildChildEnv, () => {
   it("points LOUNGE_RECORD_FIXTURES at the absolute output dir", () => {
     const env = buildChildEnv({}, "fixtures/recorded");
 
-    expect(env.LOUNGE_RECORD_FIXTURES).toBe(
-      `${process.cwd()}/fixtures/recorded`
-    );
+    expect(env.LOUNGE_RECORD_FIXTURES).toBe(path.resolve("fixtures/recorded"));
   });
 
   it("adds only the fixture flag and the debug-port opt-out to a bare env", () => {
@@ -86,7 +92,13 @@ describe(resolveElectronBinary, () => {
   });
 
   it("falls back to the root store binary", () => {
-    const rootBinary = "/work/lounge/node_modules/electron/dist/electron";
+    const rootBinary = path.join(
+      REPO_ROOT,
+      "node_modules",
+      "electron",
+      "dist",
+      "electron"
+    );
 
     expect(
       resolveElectronBinary({
@@ -113,7 +125,8 @@ describe(planLaunch, () => {
     const plan = planLaunch({
       appPath: APP_PATH,
       fileExists: (candidate) =>
-        candidate === ELECTRON || candidate === `${APP_PATH}/package.json`,
+        candidate === ELECTRON ||
+        candidate === path.join(APP_PATH, "package.json"),
       repoRoot: REPO_ROOT,
     });
 
@@ -155,7 +168,9 @@ describe(startApp, () => {
     expect(call?.args).toStrictEqual([APP_PATH]);
     expect(call?.options.cwd).toBe(APP_PATH);
     expect(call?.options.stdio).toStrictEqual(["ignore", "pipe", "pipe"]);
-    expect(call?.options.env.LOUNGE_RECORD_FIXTURES).toBe("/tmp/fixtures");
+    expect(call?.options.env.LOUNGE_RECORD_FIXTURES).toBe(
+      path.resolve("/tmp/fixtures")
+    );
     expect(call?.options.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
     expect(call?.options.env.HOME).toBe("/home/me");
   });

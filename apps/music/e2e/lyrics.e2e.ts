@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import path from "node:path";
 /**
  * End-to-end check for the synced-lyrics feature, against the built app.
@@ -41,7 +42,7 @@ const SWITCH_SETTLE_MS = 12_000;
 /** Tolerance when comparing the highlight's line start to the song clock. */
 const CLOCK_TOLERANCE_MS = 1200;
 /** Where the screenshot artifact lands for eyeballing. */
-const SCREENSHOT_PATH = "/tmp/lounge-e2e-lyrics.png";
+const SCREENSHOT_PATH = path.join(tmpdir(), "lounge-e2e-lyrics.png");
 
 // apps/music is a CommonJS package; Playwright compiles this spec to CJS.
 // oxlint-disable-next-line unicorn/prefer-module -- CJS output is where this spec executes, so `__dirname` is the real runtime value here.

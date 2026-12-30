@@ -5,7 +5,7 @@
 import type { MainBridge, PlaybackCommand } from "@lounge/ipc";
 import { SPEED_MAX, SPEED_MIN } from "@lounge/ipc";
 import type { PluginContext, TransportSeam } from "@lounge/plugin-kit";
-import { BrowserWindow, Notification } from "electron";
+import { BrowserWindow, Notification, systemPreferences } from "electron";
 
 import type { WatchChannels } from "../../shared/channels";
 import { isTransportTarget, sendTransportCommand } from "../ipc/transport";
@@ -106,7 +106,11 @@ export const createNotifySeam = (): NonNullable<PluginContext["notify"]> => ({
       // Nothing here holds the object: a refused toast must not become an
       // unhandled emitter error on the way out.
       notification.on("failed", (_event, error) => {
-        console.warn("[lounge-watch] notification failed", error);
+        const macHint =
+          process.platform === "darwin"
+            ? " (macOS notifications require a code-signed app)"
+            : "";
+        console.warn(`[lounge-watch] notification failed${macHint}`, error);
       });
       notification.show();
     } catch (error: unknown) {
@@ -156,6 +160,30 @@ export const createKeyboardShortcutHost = (
     }
   };
 
+  let promptedForMediaAccessibility = false;
+  const ensureMacMediaKeyAccessibility = (accelerator: string): void => {
+    if (process.platform !== "darwin" || !accelerator.startsWith("Media")) {
+      return;
+    }
+    try {
+      if (systemPreferences.isTrustedAccessibilityClient(false)) {
+        return;
+      }
+      if (!promptedForMediaAccessibility) {
+        promptedForMediaAccessibility = true;
+        systemPreferences.isTrustedAccessibilityClient(true);
+      }
+      console.warn(
+        `[lounge-watch] "${accelerator}" needs Accessibility permission for macOS media keys: System Settings > Privacy & Security > Accessibility`
+      );
+    } catch (error: unknown) {
+      console.warn(
+        "[lounge-watch] could not check macOS Accessibility permission",
+        error
+      );
+    }
+  };
+
   const forPlugin = (pluginId: string): NonNullable<PluginContext["keys"]> => {
     const accelerators = owned.get(pluginId) ?? new Set<string>();
     owned.set(pluginId, accelerators);
@@ -163,6 +191,7 @@ export const createKeyboardShortcutHost = (
     return {
       register: (accelerator, handler) => {
         accelerators.add(accelerator);
+        ensureMacMediaKeyAccessibility(accelerator);
         try {
           if (!registry.register(accelerator, handler)) {
             console.warn(

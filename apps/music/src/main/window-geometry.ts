@@ -1,5 +1,4 @@
 import type { WindowState } from "@lounge/store";
-import type { BrowserWindowConstructorOptions } from "electron";
 
 /** First-launch window size before any geometry has been saved. */
 export const DEFAULT_WIDTH = 1280;
@@ -25,7 +24,12 @@ export const MIN_HEIGHT = 360;
  */
 export const windowOptionsFrom = (
   state: WindowState
-): Pick<BrowserWindowConstructorOptions, "height" | "width" | "x" | "y"> => {
+): {
+  readonly height: number;
+  readonly width: number;
+  readonly x?: number;
+  readonly y?: number;
+} => {
   const width = Math.max(MIN_WIDTH, state.width ?? DEFAULT_WIDTH);
   const height = Math.max(MIN_HEIGHT, state.height ?? DEFAULT_HEIGHT);
   if (

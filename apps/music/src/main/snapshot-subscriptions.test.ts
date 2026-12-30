@@ -1,3 +1,6 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
 /**
  * The `state-snapshot` subscription tracker: registration, priming, cleanup and
  * the trust rule, against fake sender `webContents`.
@@ -27,12 +30,15 @@ interface FakeSender {
   readonly listenerCount: (channel: string) => number;
 }
 
-const RENDERER_ROOT = "/app/out/renderer";
+const RENDERER_ROOT = path.resolve("/app/out/renderer");
+const fileUrl = (target: string): string =>
+  pathToFileURL(path.resolve(target)).href;
 const MUSIC = "https://music.youtube.com/";
-const DEBUG_PAGE = "file:///app/out/renderer/debug/index.html";
+const DEBUG_PAGE = fileUrl("/app/out/renderer/debug/index.html");
 const PANEL = "data:text/html;charset=utf-8,%3Cp%3Epanel%3C%2Fp%3E";
 const FOREIGN = "https://example.com/";
-const FOREIGN_FILE = "file:///etc/passwd";
+const FOREIGN_FILE = fileUrl("/etc/passwd");
+const ESCAPED_FILE = fileUrl("/app/out/renderer/../../etc/passwd");
 const PDF = "data:application/pdf;base64,JVBERi0=";
 
 const createSender = (url = DEBUG_PAGE): FakeSender => {
@@ -213,7 +219,7 @@ describe(createSnapshotSubscriptions, () => {
       FOREIGN,
       "https://music.youtube.com.evil.test/",
       FOREIGN_FILE,
-      "file:///app/out/renderer/../../etc/passwd",
+      ESCAPED_FILE,
       PDF,
     ]) {
       const sender = createSender(url);

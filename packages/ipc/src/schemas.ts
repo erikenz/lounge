@@ -524,6 +524,7 @@ export type ThemeModePreference = z.infer<typeof themeModePreferenceSchema>;
  */
 export const appStateSchema = z.strictObject({
   customTheme: z.boolean(),
+  isMac: z.boolean(),
   menuAutoHide: z.boolean(),
   themeMode: themeModePreferenceSchema,
 });

@@ -39,6 +39,7 @@ const es = {
   "menu.about": "Acerca de {name}",
   "menu.backToYouTube": "Volver a YouTube",
   "menu.backToYouTubeMusic": "Volver a YouTube Music",
+  "menu.file": "Archivo",
   "menu.installUpdate": "Descargar e instalar la actualización {version}",
   "menu.settings": "Configuración…",
   "menu.view": "Ver",
@@ -301,7 +302,7 @@ const es = {
   "update.toast.releaseNotes": "Notas de la versión",
   "update.toast.retry": "Reintentar",
   "update.unavailable":
-    "Las actualizaciones en la aplicación son para compilaciones AppImage, macOS y Windows. Actualiza esta instalación desde tu gestor de paquetes o GitHub Releases.",
+    "Las actualizaciones en la aplicación son para compilaciones AppImage, macOS firmadas y Windows. Actualiza esta instalación desde tu gestor de paquetes o GitHub Releases.",
   "update.upToDate": "La versión {version} está actualizada.",
 } as const;
 

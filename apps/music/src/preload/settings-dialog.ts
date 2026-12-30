@@ -200,6 +200,7 @@ interface DialogParts {
   readonly customTheme: HTMLInputElement;
   readonly generalView: HTMLElement;
   readonly host: HTMLElement;
+  readonly menuCard: HTMLElement;
   readonly pluginViews: HTMLElement;
   readonly root: ShadowRoot;
   readonly sidebar: HTMLElement;
@@ -1232,6 +1233,8 @@ export const startSettingsDialog = (
       return;
     }
 
+    // macOS uses the system menu bar; auto-hide is meaningless there.
+    current.menuCard.hidden = appState.isMac;
     // Same focus rule as the updates checkbox: the user's own click already
     // moved it, and the echo of that write must not fight the control.
     if (activeElement() !== current.autoHideMenuBar) {
@@ -1618,6 +1621,7 @@ export const startSettingsDialog = (
       generalView,
       host,
       installUpdate: updates.installUpdate,
+      menuCard: menu.card,
       pluginViews,
       releasesLink: updates.releasesLink,
       root,

@@ -74,9 +74,16 @@ import together from "@lounge/plugin-together";
 import videoToggle from "@lounge/plugin-video-toggle";
 import vimMode from "@lounge/plugin-vim-mode";
 import { attachVolumeLoop } from "@lounge/shell/volume-loop";
+import { clampWindowOptionsToWorkArea } from "@lounge/shell/window-bounds";
 import { toJsonValue } from "@lounge/store";
 import type { ConfigStore } from "@lounge/store";
-import { BrowserWindow, globalShortcut, Notification } from "electron";
+import {
+  BrowserWindow,
+  globalShortcut,
+  Notification,
+  screen,
+  systemPreferences,
+} from "electron";
 import type { BrowserWindowConstructorOptions } from "electron";
 
 import { sandboxedWebPreferences } from "./app-window";
@@ -124,12 +131,24 @@ export const firstPartyPluginDefinitions: readonly PluginDefinition[] = [
  */
 const overlayWindowOptions = (
   options: OverlayWindowOptions
-): BrowserWindowConstructorOptions => ({
-  ...options,
-  // The one window whose `BrowserWindow` the kit creates, so it receives the
-  // shared sandbox block instead of re-stating it (see `app-window.ts`).
-  webPreferences: sandboxedWebPreferences("overlay"),
-});
+): BrowserWindowConstructorOptions => {
+  const { height, width, x, y } = options;
+  const workArea =
+    x === undefined || y === undefined
+      ? screen.getPrimaryDisplay().workArea
+      : screen.getDisplayMatching({ height, width, x, y }).workArea;
+  const bounds = clampWindowOptionsToWorkArea(
+    { height, width, x, y },
+    workArea
+  );
+  return {
+    ...options,
+    ...bounds,
+    // The one window whose `BrowserWindow` the kit creates, so it receives the
+    // shared sandbox block instead of re-stating it (see `app-window.ts`).
+    webPreferences: sandboxedWebPreferences("overlay"),
+  };
+};
 
 /**
  * Config slot the overlay geometry store persists into.
@@ -616,7 +635,11 @@ const createNotifySeam = (): NonNullable<PluginContext["notify"]> => ({
       // Nothing here holds the object: a refused toast must not become an
       // unhandled emitter error on the way out.
       notification.on("failed", (_event, error) => {
-        console.warn("[lounge-music] notification failed", error);
+        const macHint =
+          process.platform === "darwin"
+            ? " (macOS notifications require a code-signed app)"
+            : "";
+        console.warn(`[lounge-music] notification failed${macHint}`, error);
       });
       notification.show();
     } catch (error: unknown) {
@@ -666,6 +689,30 @@ const createKeyboardShortcutHost = (
     }
   };
 
+  let promptedForMediaAccessibility = false;
+  const ensureMacMediaKeyAccessibility = (accelerator: string): void => {
+    if (process.platform !== "darwin" || !accelerator.startsWith("Media")) {
+      return;
+    }
+    try {
+      if (systemPreferences.isTrustedAccessibilityClient(false)) {
+        return;
+      }
+      if (!promptedForMediaAccessibility) {
+        promptedForMediaAccessibility = true;
+        systemPreferences.isTrustedAccessibilityClient(true);
+      }
+      console.warn(
+        `[lounge-music] "${accelerator}" needs Accessibility permission for macOS media keys: System Settings > Privacy & Security > Accessibility`
+      );
+    } catch (error: unknown) {
+      console.warn(
+        "[lounge-music] could not check macOS Accessibility permission",
+        error
+      );
+    }
+  };
+
   const forPlugin = (pluginId: string): NonNullable<PluginContext["keys"]> => {
     const accelerators = owned.get(pluginId) ?? new Set<string>();
     owned.set(pluginId, accelerators);
@@ -673,6 +720,7 @@ const createKeyboardShortcutHost = (
     return {
       register: (accelerator, handler) => {
         accelerators.add(accelerator);
+        ensureMacMediaKeyAccessibility(accelerator);
         try {
           if (!registry.register(accelerator, handler)) {
             console.warn(

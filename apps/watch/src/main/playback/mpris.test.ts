@@ -4,7 +4,7 @@ import type { PlaybackCommand, TransportAction } from "@lounge/ipc";
 import { MPRIS_TRACK_PATH } from "@lounge/shell/mpris-mapping";
 import type { MprisPlayerInterface } from "@lounge/shell/mpris-player";
 import type { Mock } from "vitest";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MprisDeps } from "./mpris";
 import type { MprisRootInterface } from "./mpris-root";
@@ -162,6 +162,8 @@ const playerOf = (bus: FakeBus): MprisPlayerInterface =>
 const rootOf = (bus: FakeBus): MprisRootInterface =>
   bus.exported[0] as MprisRootInterface;
 
+const ORIGINAL_PLATFORM = Object.getOwnPropertyDescriptor(process, "platform");
+
 /** Runs one assertion pass with `process.platform` faked, restoring it after. */
 const withPlatform = async (
   platform: NodeJS.Platform,
@@ -182,6 +184,21 @@ const withPlatform = async (
 };
 
 describe("startMpris", () => {
+  // These exercise the Linux-only MPRIS wiring. Pin the platform so the suite
+  // covers the same bus code on every CI OS, then restore it after each case.
+  beforeEach(() => {
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: "linux",
+    });
+  });
+
+  afterEach(() => {
+    if (ORIGINAL_PLATFORM) {
+      Object.defineProperty(process, "platform", ORIGINAL_PLATFORM);
+    }
+  });
+
   it("continues without MPRIS when there is no session bus", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const bus = fakeBus({});
