@@ -26,6 +26,7 @@ import {
   buildContextMenuTemplate,
   togglePictureInPicture,
 } from "@lounge/shell/context-menu";
+import { isMacAppSigned } from "@lounge/shell/mac-signing";
 import { isPermissionGranted } from "@lounge/shell/permissions";
 import { createPushService } from "@lounge/shell/push-service";
 import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
@@ -42,6 +43,7 @@ import { createUpdateController } from "@lounge/shell/updater";
 import type { UpdateController } from "@lounge/shell/updater";
 import { createVideoEventBus } from "@lounge/shell/video-event-bus";
 import { toCoreVideoEvent } from "@lounge/shell/video-event-map";
+import { clampWindowOptionsToWorkArea } from "@lounge/shell/window-bounds";
 import {
   createConfigStore,
   DEFAULT_CHECK_ON_START,
@@ -60,6 +62,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  screen,
   session,
   shell,
 } from "electron";
@@ -248,6 +251,15 @@ if (userDataOverride !== undefined) {
   console.info(`[lounge-music] userData redirected to ${resolved}`);
 }
 
+// One process owns the session and config store. A second launch focuses the
+// existing window instead of racing writes, SQLite locks and the updater's file
+// replacements (on Windows the lock is scoped to the same userData directory).
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  console.info("[lounge-music] another instance is already running");
+  app.quit();
+}
+
 try {
   const debuggingPlan = resolveRemoteDebuggingPlan({
     enabled: process.env[REMOTE_DEBUGGING_ENV],
@@ -299,6 +311,8 @@ let mprisService: MprisService | undefined;
 /** The music window, for the menu entry that steers it back home. */
 let musicWindow: BrowserWindow | undefined;
 let shuttingDown = false;
+/** A second launch arrived before bootstrap finished wiring the first window. */
+let pendingFocusRequest = false;
 /** Pending geometry persist; set while the music window can still be read. */
 let flushGeometry: (() => void) | undefined;
 /** Assigned when a smoke run begins; read by the bootstrap failure path. */
@@ -433,6 +447,7 @@ pushService.register("app-state", {
   // `plugin-state`, only the music window holds the dialog.
   payload: (): AppState => ({
     customTheme: currentAppearance().customTheme,
+    isMac: process.platform === "darwin",
     menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
     themeMode: currentAppearance().mode,
   }),
@@ -542,6 +557,10 @@ const applyMenuAutoHide = (
   if (window === undefined || window.isDestroyed()) {
     return;
   }
+  // macOS owns the global menu bar; auto-hide is a Windows/Linux window option.
+  if (process.platform === "darwin") {
+    return;
+  }
   window.setAutoHideMenuBar(autoHide);
   window.setMenuBarVisibility(!autoHide);
 };
@@ -550,14 +569,38 @@ const createMainWindow = (
   geometry: WindowState,
   menuAutoHide: boolean
 ): BrowserWindow => {
+  const saved = windowOptionsFrom(geometry);
+  const workArea =
+    saved.x === undefined || saved.y === undefined
+      ? screen.getPrimaryDisplay().workArea
+      : screen.getDisplayMatching({
+          height: saved.height,
+          width: saved.width,
+          x: saved.x,
+          y: saved.y,
+        }).workArea;
+  const bounds = clampWindowOptionsToWorkArea(saved, workArea);
   const window = createAppWindow("music", {
-    ...windowOptionsFrom(geometry),
+    ...bounds,
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    autoHideMenuBar: menuAutoHide,
+    autoHideMenuBar: menuAutoHide && process.platform !== "darwin",
     backgroundColor: "#030303",
     icon: APP_ICON_PATH,
     show: false,
+    title: APP_NAME,
+  });
+
+  // Overlay panels are auxiliary windows: closing the main window closes them
+  // too, so Windows/Linux quit normally instead of lingering with only a panel
+  // and macOS activate can recreate the main window.
+  window.on("closed", () => {
+    for (const candidate of BrowserWindow.getAllWindows()) {
+      if (candidate === window || candidate.isDestroyed()) {
+        continue;
+      }
+      candidate.close();
+    }
   });
 
   // Popups are denied by default; same-origin music.youtube.com navigations are
@@ -660,6 +703,13 @@ const createMainWindow = (
     window.show();
   });
 
+  // Every page sets its own title ("YouTube Music"); keep the window titled
+  // after the app instead of inheriting the page's title.
+  window.on("page-title-updated", (event) => {
+    event.preventDefault();
+    window.setTitle(APP_NAME);
+  });
+
   return window;
 };
 
@@ -728,6 +778,10 @@ const createUpdates = (store: ConfigStore): UpdateController => {
       }
     },
     logTag: "lounge-music",
+    macSigned:
+      process.platform === "darwin" && app.isPackaged
+        ? isMacAppSigned()
+        : undefined,
     repositoryUrl: REPOSITORY_URL,
   });
 };
@@ -889,6 +943,7 @@ const refreshAppMenu = (): void => {
       backToAppId: "back-to-music",
       backToAppLabel: t("menu.backToYouTubeMusic"),
       debugEntries: !app.isPackaged || process.env[DEBUG_MENU_ENV] === "1",
+      isMac: process.platform === "darwin",
       installUpdate: () => {
         // The menu is a trusted main-process surface, so it can start the same
         // user-driven download-and-install flow as the toast and settings card.
@@ -973,8 +1028,10 @@ const persistWindowState = (
   if (window.isDestroyed()) {
     return;
   }
+  // Normal bounds keep a maximized/fullscreen/minimized close from overwriting
+  // the size and position the window restores to.
   const state: WindowState = {
-    ...window.getBounds(),
+    ...window.getNormalBounds(),
     maximized: window.isMaximized(),
   };
   try {
@@ -1117,6 +1174,44 @@ const raiseMainWindow = (window: BrowserWindow): void => {
   }
   window.show();
   window.focus();
+};
+
+/** Opens a fresh music window after the previous one was closed (macOS activate
+ * or a second launch). Re-points the live core instead of rebuilding holders. */
+const openMainWindow = (): void => {
+  if (shuttingDown) {
+    return;
+  }
+  const window = createMainWindow(
+    configStore?.get("window") ?? {},
+    configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
+  );
+  musicWindow = window;
+  bindWindowGeometry(window);
+  attachSettingsShortcut(window);
+  if (activeCore === undefined) {
+    attachCoreToWindow(window);
+  } else {
+    activeCore.retarget(toWebContentsLike(window.webContents));
+  }
+  void loadInWindow(window, MUSIC_ORIGIN);
+};
+
+/** Focuses the main window when it exists, otherwise recreates it. */
+const focusOrCreateMainWindow = (): void => {
+  if (shuttingDown) {
+    return;
+  }
+  const existing = musicWindow;
+  if (existing !== undefined && !existing.isDestroyed()) {
+    raiseMainWindow(existing);
+    return;
+  }
+  if (activeBridge === undefined || configStore === undefined) {
+    pendingFocusRequest = true;
+    return;
+  }
+  openMainWindow();
 };
 
 /**
@@ -1442,28 +1537,11 @@ const bootstrap = async (): Promise<void> => {
 
     await openEnvironmentWindows();
 
-    app.on("activate", () => {
-      if (!shuttingDown && BrowserWindow.getAllWindows().length === 0) {
-        const window = createMainWindow(
-          configStore?.get("window") ?? {},
-          configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE
-        );
-        musicWindow = window;
-        bindWindowGeometry(window);
-        attachSettingsShortcut(window);
-        // The core outlives the window that closed, and its store is what the
-        // plugin runtime, MPRIS and the volume loop hold. Instead of
-        // rebuilding the core — which would strand those holders on a dead
-        // store — the interceptor is re-pointed at the fresh page. The first
-        // `browser-window-created` push gives the page its state.
-        if (activeCore === undefined) {
-          attachCoreToWindow(window);
-        } else {
-          activeCore.retarget(toWebContentsLike(window.webContents));
-        }
-        void loadInWindow(window, MUSIC_ORIGIN);
-      }
-    });
+    app.on("activate", focusOrCreateMainWindow);
+    if (pendingFocusRequest) {
+      pendingFocusRequest = false;
+      focusOrCreateMainWindow();
+    }
   } catch (error: unknown) {
     console.error("[lounge-music] startup failed", error);
     if (smokeEnabled) {
@@ -1525,22 +1603,25 @@ const shutdown = async (): Promise<void> => {
   app.quit();
 };
 
-app.setAppUserModelId(APP_ID);
+if (hasSingleInstanceLock) {
+  app.setAppUserModelId(APP_ID);
+  app.on("second-instance", focusOrCreateMainWindow);
 
-void bootstrap();
+  void bootstrap();
 
-app.on("before-quit", (event) => {
-  if (shuttingDown) {
-    return;
-  }
-  console.info("[lounge-music] before-quit: starting shutdown");
-  event.preventDefault();
-  void shutdown();
-});
+  app.on("before-quit", (event) => {
+    if (shuttingDown) {
+      return;
+    }
+    console.info("[lounge-music] before-quit: starting shutdown");
+    event.preventDefault();
+    void shutdown();
+  });
 
-app.on("window-all-closed", () => {
-  console.info("[lounge-music] window-all-closed");
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+  app.on("window-all-closed", () => {
+    console.info("[lounge-music] window-all-closed");
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  });
+}

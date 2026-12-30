@@ -40,6 +40,7 @@ const en = {
   "menu.about": "About {name}",
   "menu.backToYouTube": "Back to YouTube",
   "menu.backToYouTubeMusic": "Back to YouTube Music",
+  "menu.file": "File",
   "menu.installUpdate": "Download and install update {version}",
   "menu.settings": "Settings…",
   "menu.view": "View",
@@ -287,7 +288,7 @@ const en = {
   "update.toast.releaseNotes": "Release notes",
   "update.toast.retry": "Retry",
   "update.unavailable":
-    "In-app updates are for AppImage, macOS and Windows builds. Please update this install through your package manager or GitHub Releases.",
+    "In-app updates are for AppImage, signed macOS and Windows builds. Please update this install through your package manager or GitHub Releases.",
   "update.upToDate": "Version {version} is up to date.",
 } as const;
 

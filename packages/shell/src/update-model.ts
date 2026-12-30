@@ -21,7 +21,7 @@ const percentSuffix = (percent: number | null): string =>
 export const updateStatusView = (state: UpdateState): UpdateStatusView => {
   if (!state.canUpdate) {
     return {
-      text: "In-app updates are for AppImage, macOS and Windows builds. Please update this install through your package manager or GitHub Releases.",
+      text: "In-app updates are for AppImage, signed macOS and Windows builds. Please update this install through your package manager or GitHub Releases.",
       tone: "normal",
     };
   }

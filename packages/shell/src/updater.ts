@@ -88,6 +88,8 @@ export const hasUpdateConfig = (): boolean => {
 export interface UpdateSupport {
   readonly appImagePath?: string | undefined;
   readonly isPackaged: boolean;
+  /** Whether a packaged macOS bundle carries a real signature. Defaults true. */
+  readonly macSigned?: boolean | undefined;
   readonly platform: NodeJS.Platform;
   readonly updateConfigPresent: boolean;
 }
@@ -102,6 +104,7 @@ export interface UpdateSupport {
 export const supportsInPlaceUpdates = ({
   appImagePath,
   isPackaged,
+  macSigned,
   platform,
   updateConfigPresent,
 }: UpdateSupport): boolean => {
@@ -111,7 +114,11 @@ export const supportsInPlaceUpdates = ({
   if (platform === "linux") {
     return appImagePath !== undefined && appImagePath !== "";
   }
-  return platform === "darwin" || platform === "win32";
+  if (platform === "darwin") {
+    // Squirrel.Mac refuses to install an update over an unsigned bundle.
+    return macSigned !== false;
+  }
+  return platform === "win32";
 };
 
 /**
@@ -197,6 +204,8 @@ export interface UpdateControllerOptions {
    * the flow without a real package or filesystem.
    */
   readonly isSupported?: () => boolean;
+  /** Whether the packaged macOS bundle is signed; defaults to true. */
+  readonly macSigned?: boolean | undefined;
   /**
    * Loads `electron-updater`. Defaults to the dynamic import; injected so tests
    * can prove it stays unloaded on unsupported runs and observe a load failure
@@ -239,6 +248,7 @@ export const createUpdateController = (
       supportsInPlaceUpdates({
         appImagePath: process.env.APPIMAGE,
         isPackaged: app.isPackaged,
+        macSigned: options.macSigned,
         platform: process.platform,
         updateConfigPresent: hasUpdateConfig(),
       }))

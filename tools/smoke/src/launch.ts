@@ -77,14 +77,28 @@ export interface StartAppOptions {
   readonly userDataDir: string;
 }
 
+const ELECTRON_DIST_BINARIES = [
+  "dist/electron",
+  "dist/electron.exe",
+  "dist/Electron.app/Contents/MacOS/Electron",
+] as const;
+
 const electronCandidates = (
   appDir: string,
   repoRoot: string
-): readonly string[] => [
-  path.join(appDir, "node_modules", "electron", "dist", "electron"),
-  path.join(repoRoot, "node_modules", "electron", "dist", "electron"),
-  path.join(appDir, "node_modules", ".bin", "electron"),
-];
+): readonly string[] => {
+  const candidates = [appDir, repoRoot].flatMap((root) =>
+    ELECTRON_DIST_BINARIES.map((binary) =>
+      path.join(root, "node_modules", "electron", binary)
+    )
+  );
+  // The .bin shim is a shell script on macOS/Linux; on Windows it is a `.cmd`
+  // (or extensionless shell script) that spawn cannot execute directly.
+  if (process.platform !== "win32") {
+    candidates.push(path.join(appDir, "node_modules", ".bin", "electron"));
+  }
+  return candidates;
+};
 
 export const resolveElectronBinary = (options: PlanLaunchOptions): string => {
   const { appDir, repoRoot, fileExists = existsSync } = options;

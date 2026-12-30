@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_TIMEOUT_SECONDS, parseArgs, resolveOptions } from "./args.ts";
@@ -10,7 +12,7 @@ describe("smoke args", () => {
       repoRoot: "/repo",
     });
 
-    expect(options.appPath).toBe("/repo/apps/music");
+    expect(options.appPath).toBe(path.resolve("/repo/apps/music"));
     expect(options.timeoutMs).toBe(DEFAULT_TIMEOUT_SECONDS * 1000);
     expect(options.settings).toBe(false);
     expect(options.debugState).toBe(false);
@@ -30,7 +32,7 @@ describe("smoke args", () => {
       { cwd: "/cwd", repoRoot: "/repo" }
     );
 
-    expect(options.appPath).toBe("/cwd/custom/app");
+    expect(options.appPath).toBe(path.resolve("/cwd/custom/app"));
     expect(options.timeoutMs).toBe(30_000);
     expect(options.settings).toBe(true);
     expect(options.debugState).toBe(true);

@@ -20,6 +20,7 @@ import type { MenuItemConstructorOptions } from "electron";
 /** i18n keys the shared application menu renders. */
 export type AppMenuMessageKey =
   | "menu.about"
+  | "menu.file"
   | "menu.installUpdate"
   | "menu.settings"
   | "menu.view";
@@ -43,6 +44,8 @@ export interface AppMenuInput {
   readonly debugEntries: boolean;
   /** Opens the in-page settings dialog. */
   readonly openSettings: () => void;
+  /** Whether to use the macOS application-menu roles and File/Close menu. */
+  readonly isMac?: boolean | undefined;
   /** Opens the About dialog; the template stays free of Electron dialogs. */
   readonly showAbout: () => void;
   /** App-supplied translator (`t` from `@lounge/i18n` in each app). */
@@ -128,10 +131,28 @@ export const buildAppMenuTemplate = (
           input.showAbout();
         },
       },
+      ...(input.isMac === true
+        ? [
+            { type: "separator" as const },
+            { role: "services" as const },
+            { type: "separator" as const },
+            { role: "hide" as const },
+            { role: "hideOthers" as const },
+            { role: "unhide" as const },
+          ]
+        : []),
       { type: "separator" },
       { role: "quit" },
     ],
   },
+  ...(input.isMac === true
+    ? [
+        {
+          label: input.translate("menu.file"),
+          submenu: [{ role: "close" as const }],
+        },
+      ]
+    : []),
   { role: "editMenu" },
   {
     label: input.translate("menu.view"),

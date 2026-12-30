@@ -97,7 +97,7 @@ describe(resolveOptions, () => {
   it("keeps absolute paths untouched", () => {
     const options = resolveOptions(parseArgs(["--out", "/tmp/fx"]), context);
 
-    expect(options.outDir).toBe("/tmp/fx");
+    expect(options.outDir).toBe(path.resolve("/tmp/fx"));
   });
 
   it("passes the duration through", () => {

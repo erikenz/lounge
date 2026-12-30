@@ -12,6 +12,7 @@
     "./app-menu": "./src/app-menu.ts",
     "./context-menu": "./src/context-menu.ts",
     "./cdp-adapter": "./src/cdp-adapter.ts",
+    "./mac-signing": "./src/mac-signing.ts",
     "./media-session-actions": "./src/media-session-actions.ts",
     "./mpris-mapping": "./src/mpris-mapping.ts",
     "./mpris-player": "./src/mpris-player.ts",
@@ -30,6 +31,7 @@
     "./video-event-bus": "./src/video-event-bus.ts",
     "./video-event-map": "./src/video-event-map.ts",
     "./volume-loop": "./src/volume-loop.ts",
+    "./window-bounds": "./src/window-bounds.ts",
     "./window-like": "./src/window-like.ts",
     "./package.json": "./package.json"
   },

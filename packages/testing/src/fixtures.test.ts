@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import {
   classifyEndpoint,
   heartbeatVideoId,
@@ -33,7 +35,9 @@ describe("fixture library", () => {
 
       expect(fixture, name).toBeTypeOf("object");
       expect(loadFixture(name), `${name} is cached`).toBe(fixture);
-      expect(fixturePath(name).endsWith(`${name}.json`), name).toBe(true);
+      expect(fixturePath(name).endsWith(path.join(`${name}.json`)), name).toBe(
+        true
+      );
     }
   });
 

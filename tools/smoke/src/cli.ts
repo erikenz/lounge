@@ -29,6 +29,26 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const APP_PREFIX = "[app] ";
 const FORCE_KILL_DELAY_MS = 10_000;
 
+/**
+ * Removes the disposable user-data directory without turning a passing smoke
+ * into a cleanup crash. Windows releases Chromium's cache handles slightly
+ * after `app.exit`; `rmSync` retries EBUSY/EPERM for recursive removals.
+ */
+const removeUserDataDir = (directory: string): void => {
+  try {
+    rmSync(directory, {
+      force: true,
+      maxRetries: 10,
+      recursive: true,
+      retryDelay: 50,
+    });
+  } catch (error: unknown) {
+    console.error(
+      `[lounge-smoke] could not remove temporary user data at ${directory}: ${describeError(error)}`
+    );
+  }
+};
+
 const spawnProcess: SpawnFn = (command, args, options) =>
   spawn(command, [...args], {
     cwd: options.cwd,
@@ -178,7 +198,7 @@ const main = (): void => {
       detachStdout?.();
       detachStderr?.();
       if (!options.keepUserData) {
-        rmSync(userDataDir, { force: true, recursive: true });
+        removeUserDataDir(userDataDir);
       }
       process.exitCode = exitCode;
     };

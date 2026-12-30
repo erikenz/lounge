@@ -14,6 +14,7 @@ interface MenuLike {
 
 const english: Readonly<Record<AppMenuMessageKey, string>> = {
   "menu.about": "About {name}",
+  "menu.file": "File",
   "menu.installUpdate": "Download and install update {version}",
   "menu.settings": "Settings…",
   "menu.view": "View",
@@ -21,6 +22,7 @@ const english: Readonly<Record<AppMenuMessageKey, string>> = {
 
 const spanish: Readonly<Record<AppMenuMessageKey, string>> = {
   "menu.about": "Acerca de {name}",
+  "menu.file": "Archivo",
   "menu.installUpdate": "Descargar e instalar la actualización {version}",
   "menu.settings": "Configuración…",
   "menu.view": "Ver",
@@ -178,6 +180,33 @@ describe(buildAppMenuTemplate, () => {
     entry?.click?.();
 
     expect(installUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("uses the macOS app-menu roles and a File/Close menu on macOS", () => {
+    const template = buildAppMenuTemplate(input({ isMac: true }));
+    const labels = template.map((item) => item.label ?? "(role)");
+
+    expect(labels).toStrictEqual([
+      "Lounge Music",
+      "File",
+      "(role)",
+      "View",
+      "(role)",
+    ]);
+
+    const macAppItems = (template[0] as { submenu: MenuLike[] }).submenu;
+
+    expect(macAppItems.map((item) => item.role).filter(Boolean)).toStrictEqual([
+      "services",
+      "hide",
+      "hideOthers",
+      "unhide",
+      "quit",
+    ]);
+
+    const file = template[1] as { submenu: MenuLike[] };
+
+    expect(file.submenu.map((item) => item.role)).toStrictEqual(["close"]);
   });
 
   it("renders every label through the supplied translator", () => {

@@ -227,7 +227,9 @@ const appImagePath = (home: string, appId: string): string =>
 const desktopPath = (home: string, appId: string): string =>
   path.join(home, ".local", "share", "applications", `${appId}.desktop`);
 
-describe("install.sh", () => {
+// `install.sh` is Linux-only by design (it refuses Darwin and Windows); these
+// integration tests need POSIX `/bin/sh`, Linux `uname`, and Linux packages.
+describe.skipIf(process.platform !== "linux")("install.sh", () => {
   afterEach(() => {
     for (const dir of tempDirs) {
       rmSync(dir, { force: true, recursive: true });

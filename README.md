@@ -115,21 +115,28 @@ below when you need that guarantee.
   ```
 
 - **macOS** — download `lounge-music-universal.dmg`, open it and drag
-  **Lounge Music** into Applications.
+  **Lounge Music** into Applications. Builds are currently unsigned and
+  unnotarized, so on recent macOS approve the app in **System Settings →
+  Privacy & Security** on first launch.
 
 - **Windows** — run `lounge-music-<version>-x64-setup.exe` and follow the
-  installer.
+  installer. Builds are currently unsigned, so Windows SmartScreen may ask you
+  to confirm before running the installer.
 
 Packaged Lounge Music builds installed outside a system package manager
-(AppImage on Linux, macOS builds, Windows installer) check GitHub Releases on
-startup unless update checks are disabled in **Settings → App**. Nothing
-downloads or installs on its own: when a newer version is found, a toast offers
-**Download & install**, which downloads it, verifies the signed release
-manifest, installs it and restarts the app. The settings card always shows the
-installed version, a **Check for updates** button for trying again after an
-offline start or failed check, and a link to the Releases page for changelogs.
-Linux deb and pacman packages are updated by your system package manager, not
-by the in-app updater.
+(AppImage on Linux, signed macOS builds, Windows installer) check GitHub
+Releases on startup unless update checks are disabled in **Settings → App**.
+Nothing downloads or installs on its own: when a newer version is found, a
+toast offers **Download & install**, which downloads it, verifies the signed
+release manifest, installs it and restarts the app. The settings card always
+shows the installed version, a **Check for updates** button for trying again
+after an offline start or failed check, and a link to the Releases page for
+changelogs. Linux deb and pacman packages are updated by your system package
+manager, not by the in-app updater.
+
+Unsigned macOS builds cannot update in place or deliver macOS notifications
+(both need a code signature), so update those installs through Homebrew or the
+Releases page and expect notification toasts to be unavailable.
 
 **Lounge Watch** packages are published on the same Releases page for Linux
 (AppImage, deb and pacman), macOS (universal dmg and zip) and Windows (NSIS
@@ -147,8 +154,8 @@ brew install --cask erikenz/lounge/lounge-watch
 
 The casks download the latest release's universal dmg. Upgrade them with
 `brew upgrade --cask erikenz/lounge/lounge-music` (or `brew upgrade --cask`
-for both). Because macOS builds are unsigned, right-click the app in
-Applications and choose Open on first launch.
+for both). Because macOS builds are unsigned and unnotarized, approve the app
+in **System Settings → Privacy & Security** on first launch.
 
 If an AppImage does not launch because FUSE is unavailable on your system, run
 it with:
@@ -181,6 +188,11 @@ macOS) to enable and configure them. Plugins that inject into the web page show
 an injection warning and ask for confirmation before they are enabled. Player
 plugins act on the page by default; a plugin's panel is an optional pop-out or
 fallback that can be opened from Settings.
+
+On macOS, the `shortcuts` plugin's media keys need Accessibility permission
+(**System Settings → Privacy & Security → Accessibility**); macOS notifications
+also need a code-signed app, so they are unavailable in the current unsigned
+builds.
 
 ### Lounge Music plugins
 
@@ -271,7 +283,9 @@ forward it. When enabled:
 
 Packaged Lounge Music builds installed outside a system package manager query
 GitHub Releases for updates unless update checks are disabled in Settings.
-Packaged Lounge Watch builds use the same update flow and setting.
+Packaged Lounge Watch builds use the same update flow and setting. Unsigned
+macOS builds skip in-app updates because Squirrel.Mac requires a signed app;
+update those through Homebrew or the Releases page.
 
 Lounge Watch observes YouTube page traffic locally. When enabled:
 
@@ -285,6 +299,9 @@ Lounge Watch observes YouTube page traffic locally. When enabled:
 ## Build from source
 
 Requires **Node.js >= 22.12** and **pnpm 12.30** (pinned in `package.json`).
+On Windows, also install the **Microsoft Visual C++ Redistributable (x64)**: the
+native `turbo` binary and Electron's install helper fail without the MSVC
+runtime on a clean Windows install.
 
 ```sh
 git clone https://github.com/erikenz/lounge.git

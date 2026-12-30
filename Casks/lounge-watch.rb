@@ -10,7 +10,9 @@ cask "lounge-watch" do
   app "Lounge Watch.app"
 
   caveats <<~EOS
-    Lounge Watch is not signed or notarized. On first launch, right-click the
-    app in Applications and choose Open.
+    Lounge Watch is not signed or notarized. On recent macOS, open System
+    Settings > Privacy & Security and approve the app on first launch. In-app
+    updates and notifications need a signed build, so update with
+    `brew upgrade --cask`.
   EOS
 end

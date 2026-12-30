@@ -3,7 +3,7 @@ import type { ConfigStore, WindowState } from "@lounge/store";
  * Persisted window geometry: sizing defaults, debounced move/resize writes and
  * the final flush used during shutdown.
  */
-import type { BrowserWindow, BrowserWindowConstructorOptions } from "electron";
+import type { BrowserWindow } from "electron";
 
 export const DEFAULT_WIDTH = 1280;
 export const DEFAULT_HEIGHT = 800;
@@ -43,7 +43,12 @@ const debounce = (task: () => void, delayMs: number): Debounced => {
 
 export const windowOptionsFrom = (
   state: WindowState
-): Pick<BrowserWindowConstructorOptions, "height" | "width" | "x" | "y"> => {
+): {
+  readonly height: number;
+  readonly width: number;
+  readonly x?: number;
+  readonly y?: number;
+} => {
   const width = Math.max(MIN_WIDTH, state.width ?? DEFAULT_WIDTH);
   const height = Math.max(MIN_HEIGHT, state.height ?? DEFAULT_HEIGHT);
   if (
@@ -65,7 +70,7 @@ export const persistWindowState = (
     return;
   }
   const state: WindowState = {
-    ...window.getBounds(),
+    ...window.getNormalBounds(),
     maximized: window.isMaximized(),
   };
   try {

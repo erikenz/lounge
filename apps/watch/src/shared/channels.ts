@@ -36,6 +36,7 @@ export type WatchLanguage = z.infer<typeof watchLanguageSchema>;
 /** The state the settings dialog and preload render for app-level choices. */
 export const watchAppStateSchema = z.strictObject({
   customTheme: z.boolean(),
+  isMac: z.boolean(),
   language: watchLanguageSchema,
   menuAutoHide: z.boolean(),
   themeMode: themeModePreferenceSchema,

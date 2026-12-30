@@ -405,9 +405,16 @@ const createHarness = (
       }
       openHandler({ action: "open" });
     },
-    pushAppState: (state: AppState) => {
+    pushAppState: (state: Partial<AppState>) => {
+      const full: AppState = {
+        customTheme: false,
+        isMac: false,
+        menuAutoHide: false,
+        themeMode: "system",
+        ...state,
+      };
       for (const handler of handlers.appStates) {
-        handler(state);
+        handler(full);
       }
     },
     pushPluginState: (state: PluginState) => {
@@ -1132,6 +1139,21 @@ describe("settings dialog", () => {
       ]);
     });
 
+    it("hides the menu-bar card on macOS", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushAppState({ isMac: true });
+
+      const box = fieldControl(harness.document, "lounge-menu-auto-hide");
+      let card = box.parent;
+
+      while (card !== undefined && card.tagName !== "section") {
+        card = card.parent;
+      }
+
+      expect(card?.hidden).toBe(true);
+    });
+
     it("renders the pushed menu auto-hide state on open and while open", () => {
       const harness = createHarness();
       harness.pushAppState({
@@ -1327,7 +1349,7 @@ describe("settings dialog", () => {
         findByText(
           harness.document,
           "p",
-          "In-app updates are for AppImage, macOS and Windows builds. Please update this install through your package manager or GitHub Releases."
+          "In-app updates are for AppImage, signed macOS and Windows builds. Please update this install through your package manager or GitHub Releases."
         )
       ).toBeDefined();
     });
