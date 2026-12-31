@@ -176,8 +176,9 @@ export const installCountryCharts = (
     ".lounge-country-select-host{display:inline-flex;align-items:center;margin-right:8px;max-width:240px}",
     ".lounge-country-select{display:block;width:100%}",
     ".lounge-country-select-host ui-select-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    ".lounge-country-empty{padding:12px 0;color:var(--muted-foreground,#aaa);font-size:14px}",
-  ].join("\\n");
+    ".lounge-country-empty{max-width:var(--ytmusic-content-width,100%);margin:8px auto 24px;padding:12px 0;color:var(--muted-foreground,#aaa);font-size:14px;line-height:1.4}",
+    "ytmusic-carousel-shelf-renderer:has(.lounge-country-empty) ytmusic-carousel{display:none}",
+  ].join("\n");
   doc.head.append(style);
 
   const applied = new Map<HTMLElement, { readonly original: unknown }>();
@@ -287,7 +288,8 @@ export const installCountryCharts = (
     const note = doc.createElement("div");
     note.className = "lounge-country-empty";
     note.textContent = message;
-    shelf.append(note);
+    const shell = shelf.querySelector(".ytmusic-shelf") ?? shelf;
+    shell.append(note);
   };
 
   const applyShelf = (
