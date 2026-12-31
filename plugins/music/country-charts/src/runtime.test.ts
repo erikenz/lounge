@@ -126,6 +126,7 @@ interface FakeShelf {
   readonly group: FakeElement;
   readonly more: FakeElement;
   readonly original: unknown;
+  readonly shell: FakeElement;
 }
 
 const makeShelf = (title: string, playlistId = "PLorig"): FakeShelf => {
@@ -144,7 +145,10 @@ const makeShelf = (title: string, playlistId = "PLorig"): FakeShelf => {
   more.id = "more-content-button";
   group.append(more);
   header.append(titleEl, group);
-  element.append(header);
+  const shell = makeElement("div");
+  shell.className = "ytmusic-shelf";
+  shell.append(header);
+  element.append(shell);
   const original = {
     contents: [{ musicResponsiveListItemRenderer: { title: "Original" } }],
     header: {
@@ -171,7 +175,7 @@ const makeShelf = (title: string, playlistId = "PLorig"): FakeShelf => {
     itemSize: "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
   };
   element.data = original;
-  return { element, group, more, original };
+  return { element, group, more, original, shell };
 };
 
 interface SelectRecord {
@@ -218,7 +222,7 @@ const createHarness = (): Harness => {
     head,
     removeEventListener: () => {},
   });
-  doc.append(body);
+  doc.append(head, body);
   const selects: SelectRecord[] = [];
   const calls: Harness["calls"] = [];
   const hooks: CountryChartsHooks = {
@@ -358,6 +362,14 @@ describe("country-charts page runtime", () => {
       harness.shelves[0]?.element.querySelector(".lounge-country-select-host")
     ).toBeNull();
 
+    const styleText =
+      harness.doc.querySelector("#lounge-country-charts-style")?.textContent ??
+      "";
+
+    expect(styleText).toContain(".lounge-country-empty{");
+
+    expect(styleText).not.toContain("\\n");
+
     for (const shelf of harness.shelves.slice(1)) {
       const host = shelf.element.querySelector(".lounge-country-select-host");
 
@@ -443,7 +455,7 @@ describe("country-charts page runtime", () => {
     ).toStrictEqual([]);
     expect(trending.more.hidden).toBe(true);
     expect(
-      trending.element.querySelector(".lounge-country-empty")?.textContent
+      trending.shell.querySelector(".lounge-country-empty")?.textContent
     ).toBe("Trending not available for this country.");
     expect(
       (top.element.data as { contents: unknown[] }).contents
