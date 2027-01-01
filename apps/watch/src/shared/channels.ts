@@ -39,6 +39,7 @@ export const watchAppStateSchema = z.strictObject({
   isMac: z.boolean(),
   language: watchLanguageSchema,
   menuAutoHide: z.boolean(),
+  resumeOnStart: z.boolean(),
   themeMode: themeModePreferenceSchema,
 });
 
@@ -48,6 +49,10 @@ export type WatchAppState = z.infer<typeof watchAppStateSchema>;
 export const watchAppCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("set-menu-auto-hide"),
+    value: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal("set-resume-on-start"),
     value: z.boolean(),
   }),
   z.strictObject({

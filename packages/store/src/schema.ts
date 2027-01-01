@@ -72,6 +72,22 @@ export const languageSchema = z.string().min(1).default(DEFAULT_LANGUAGE);
 export type MenuConfig = z.infer<typeof menuSchema>;
 
 /**
+ * Whether the app reopens the last page the window was on at the next start.
+ *
+ * Off by default: remembering the page writes the visited URL to the config
+ * file, so it is an opt-in preference. Window geometry and settings are always
+ * persisted regardless of this flag.
+ */
+export const DEFAULT_RESUME_ON_START = false;
+
+export const resumeSchema = z.object({
+  enabled: z.boolean().default(DEFAULT_RESUME_ON_START),
+  lastUrl: z.string().min(1).optional(),
+});
+
+export type ResumeConfig = z.infer<typeof resumeSchema>;
+
+/**
  * Whether a packaged build checks GitHub Releases for a newer version on start.
  *
  * On by default: an update the user has to remember to look for is an update
@@ -108,6 +124,7 @@ export const configSchema = z.object({
   // key parses to the default, so no migration step is needed.
   updates: updatesSchema.default({ checkOnStart: DEFAULT_CHECK_ON_START }),
   menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
+  resume: resumeSchema.default({ enabled: DEFAULT_RESUME_ON_START }),
   appearance: appearanceSchema.default({
     customTheme: DEFAULT_CUSTOM_THEME,
     mode: DEFAULT_THEME_MODE,
@@ -128,6 +145,7 @@ export const createDefaultConfig = (): LoungeConfig => ({
   plugins: {},
   updates: { checkOnStart: DEFAULT_CHECK_ON_START },
   menu: { autoHide: DEFAULT_MENU_AUTO_HIDE },
+  resume: { enabled: DEFAULT_RESUME_ON_START },
   appearance: {
     customTheme: DEFAULT_CUSTOM_THEME,
     mode: DEFAULT_THEME_MODE,

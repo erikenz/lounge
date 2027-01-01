@@ -208,6 +208,7 @@ interface DialogParts {
   readonly themeModeSelect: HTMLSelectElement;
   readonly checkOnStart: HTMLInputElement;
   readonly autoHideMenuBar: HTMLInputElement;
+  readonly resumeOnStart: HTMLInputElement;
   readonly updateVersion: HTMLElement;
   readonly updateStatus: HTMLElement;
   readonly checkForUpdates: HTMLButtonElement;
@@ -1240,6 +1241,9 @@ export const startSettingsDialog = (
     if (activeElement() !== current.autoHideMenuBar) {
       current.autoHideMenuBar.checked = appState.menuAutoHide;
     }
+    if (activeElement() !== current.resumeOnStart) {
+      current.resumeOnStart.checked = appState.resumeOnStart;
+    }
     if (activeElement() !== current.customTheme) {
       current.customTheme.checked = appState.customTheme;
     }
@@ -1378,6 +1382,44 @@ export const startSettingsDialog = (
     container.append(row);
 
     return { autoHideMenuBar: box, card: container };
+  };
+
+  const resumeCard = (): {
+    readonly card: HTMLElement;
+    readonly resumeOnStart: HTMLInputElement;
+  } => {
+    const container = document.createElement("section");
+    container.className = "lounge-ui-card";
+
+    const head = document.createElement("div");
+    head.className = "lounge-ui-card-head";
+    const name = document.createElement("span");
+    name.className = "lounge-ui-card-title";
+    name.textContent = "Resume where you left off";
+    head.append(name);
+    container.append(head);
+
+    const description = document.createElement("p");
+    description.className = "lounge-ui-card-description";
+    description.textContent =
+      "Open the last page you were on when the app starts. Window size and position are always remembered.";
+    container.append(description);
+
+    const row = document.createElement("div");
+    row.className = "lounge-ui-field";
+    const label = document.createElement("label");
+    label.textContent = "Remember the last page";
+    const box = document.createElement("input");
+    box.id = "lounge-resume-on-start";
+    box.type = "checkbox";
+    label.htmlFor = box.id;
+    box.addEventListener("change", () => {
+      sendApp({ action: "set-resume-on-start", value: box.checked });
+    });
+    row.append(label, box);
+    container.append(row);
+
+    return { card: container, resumeOnStart: box };
   };
 
   const appearanceCards = (): {
@@ -1538,8 +1580,9 @@ export const startSettingsDialog = (
     generalHeading.className = "lounge-ui-settings-heading";
     generalHeading.textContent = "General";
     const updates = updatesCard();
+    const resume = resumeCard();
     const menu = menuCard();
-    generalView.append(generalHeading, updates.card, menu.card);
+    generalView.append(generalHeading, updates.card, resume.card, menu.card);
 
     const appearanceView = document.createElement("section");
     appearanceView.className = "lounge-ui-settings-view";
@@ -1624,6 +1667,7 @@ export const startSettingsDialog = (
       menuCard: menu.card,
       pluginViews,
       releasesLink: updates.releasesLink,
+      resumeOnStart: resume.resumeOnStart,
       root,
       sidebar,
       status,

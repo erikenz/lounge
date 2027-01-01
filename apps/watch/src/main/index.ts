@@ -30,6 +30,8 @@ import { isMacAppSigned } from "@lounge/shell/mac-signing";
 import { isPermissionGranted } from "@lounge/shell/permissions";
 import { createPushService } from "@lounge/shell/push-service";
 import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
+import { createPageResumeBinder, resumeStartupUrl } from "@lounge/shell/resume";
+import type { ResumeWindowSeam } from "@lounge/shell/resume";
 import { settingsShortcutAction } from "@lounge/shell/settings-shortcut";
 import {
   createSmokeRun,
@@ -49,6 +51,7 @@ import {
   DEFAULT_CHECK_ON_START,
   DEFAULT_CUSTOM_THEME,
   DEFAULT_MENU_AUTO_HIDE,
+  DEFAULT_RESUME_ON_START,
   DEFAULT_THEME_MODE,
 } from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
@@ -333,6 +336,8 @@ pushService.register("app-state", {
     isMac: process.platform === "darwin",
     language: getLanguage(),
     menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
+    resumeOnStart:
+      configStore?.get("resume.enabled") ?? DEFAULT_RESUME_ON_START,
     themeMode: currentAppearance().mode,
   }),
   primeOnLoad: true,
@@ -372,6 +377,10 @@ const steerBackToYouTube = (): void => {
   }
   void loadInWindow(window, YOUTUBE_ORIGIN);
 };
+
+/** Where the watch window opens: the saved page when resume is on, else home. */
+const watchStartupUrl = (): string =>
+  resumeStartupUrl(configStore?.get("resume"), isYouTubeUrl, YOUTUBE_ORIGIN);
 
 const applyMenuAutoHide = (
   window: BrowserWindow | undefined,
@@ -689,6 +698,54 @@ const attachSettingsShortcut = (window: BrowserWindow): void => {
 
 const geometryBinder = createWindowGeometryBinder(() => configStore);
 
+/**
+ * Remembers the watch page for the next start while the resume option is on.
+ *
+ * Only URLs on the YouTube origin are saved; sign-in and error pages pass an
+ * origin rule that never matches, so they can never become the startup URL.
+ */
+const pageResume = createPageResumeBinder(
+  {
+    enabled: () => configStore?.get("resume.enabled") === true,
+    saveUrl: (url) => {
+      try {
+        configStore?.set("resume.lastUrl", url);
+      } catch (error: unknown) {
+        console.warn("[lounge-watch] could not persist the last page", error);
+      }
+    },
+  },
+  isYouTubeUrl
+);
+
+/** The BrowserWindow seam the shared page-resume binder is driven through. */
+const resumeWindowSeam = (window: BrowserWindow): ResumeWindowSeam => ({
+  currentUrl: () =>
+    window.isDestroyed() || window.webContents.isDestroyed()
+      ? undefined
+      : window.webContents.getURL(),
+  onClose: (listener) => {
+    window.on("close", listener);
+  },
+  onNavigate: (listener) => {
+    window.webContents.on("did-navigate", (_event, url) => {
+      listener(url);
+    });
+    window.webContents.on(
+      "did-navigate-in-page",
+      (_event, url, isMainFrame) => {
+        if (isMainFrame) {
+          listener(url);
+        }
+      }
+    );
+  },
+});
+
+const bindPageResume = (window: BrowserWindow): void => {
+  pageResume.bind(resumeWindowSeam(window));
+};
+
 const attachInitialPlayerIngest = (
   window: BrowserWindow,
   core: IntegrationCore
@@ -751,6 +808,7 @@ const openMainWindow = (): void => {
   );
   watchWindow = window;
   geometryBinder.bind(window);
+  bindPageResume(window);
   attachSettingsShortcut(window);
   if (activeCore === undefined) {
     attachCoreToWindow(window);
@@ -758,7 +816,7 @@ const openMainWindow = (): void => {
     activeCore.retarget(toWebContentsLike(window.webContents));
     attachInitialPlayerIngest(window, activeCore);
   }
-  void loadInWindow(window, YOUTUBE_ORIGIN);
+  void loadInWindow(window, watchStartupUrl());
 };
 
 /** Focuses the main window when it exists, otherwise recreates it. */
@@ -829,6 +887,22 @@ const handleAppCommand = (payload: WatchAppCommand): void => {
     case "set-menu-auto-hide": {
       store.set("menu.autoHide", payload.value);
       applyMenuAutoHide(watchWindow, payload.value);
+      pushService.push("app-state");
+      return;
+    }
+    case "set-resume-on-start": {
+      if (payload.value) {
+        store.set("resume.enabled", true);
+        // The page already open is the one that should resume, even before
+        // any further navigation.
+        if (watchWindow !== undefined && !watchWindow.isDestroyed()) {
+          pageResume.capture(resumeWindowSeam(watchWindow));
+        }
+      } else {
+        // Turning the option off forgets the saved page instead of keeping a
+        // stale URL around until it is re-enabled.
+        store.set("resume", { enabled: false });
+      }
       pushService.push("app-state");
       return;
     }
@@ -1078,11 +1152,12 @@ const bootstrap = async (): Promise<void> => {
       pushService.primeWindow(window);
     });
     geometryBinder.bind(mainWindow);
+    bindPageResume(mainWindow);
 
     // Load the watch page before enabling plugins: page-injecting plugins
     // deliver their scripts through the app's inject seam, whose target is a
     // window already showing the watch origin.
-    await loadInWindow(mainWindow, YOUTUBE_ORIGIN);
+    await loadInWindow(mainWindow, watchStartupUrl());
 
     const startFailures = new Map<string, string>();
     const sendPageEvent = (message: PluginPageEvent): void => {
@@ -1219,6 +1294,7 @@ const shutdown = async (): Promise<void> => {
   stopThemeWatch = undefined;
   nativeTheme.removeListener("updated", onNativeThemeUpdated);
   geometryBinder.flush();
+  pageResume.flush();
   mprisService?.dispose();
   mprisService = undefined;
   if (pluginRuntime !== undefined) {

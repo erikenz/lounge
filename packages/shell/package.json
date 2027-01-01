@@ -22,6 +22,7 @@
     "./push-service": "./src/push-service.ts",
     "./release-links": "./src/release-links.ts",
     "./remote-debugging": "./src/remote-debugging.ts",
+    "./resume": "./src/resume.ts",
     "./settings-shortcut": "./src/settings-shortcut.ts",
     "./update-model": "./src/update-model.ts",
     "./updater": "./src/updater.ts",

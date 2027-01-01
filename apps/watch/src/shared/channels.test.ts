@@ -48,6 +48,18 @@ describe("watchChannels", () => {
     ).toBe(true);
     expect(
       watchAppCommandSchema.safeParse({
+        action: "set-resume-on-start",
+        value: true,
+      }).success
+    ).toBe(true);
+    expect(
+      watchAppCommandSchema.safeParse({
+        action: "set-resume-on-start",
+        value: "yes",
+      }).success
+    ).toBe(false);
+    expect(
+      watchAppCommandSchema.safeParse({
         action: "set-custom-theme",
         value: false,
       }).success

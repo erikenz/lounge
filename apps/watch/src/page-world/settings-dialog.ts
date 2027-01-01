@@ -178,6 +178,7 @@ interface DialogParts {
   readonly checkForUpdates: HTMLButtonElement;
   readonly installUpdate: HTMLButtonElement;
   readonly checkOnStart: HTMLInputElement;
+  readonly resumeOnStart: HTMLInputElement;
 }
 
 /**
@@ -1164,6 +1165,9 @@ export const startSettingsDialog = (
     if (activeElement() !== current.autoHideMenuBar) {
       current.autoHideMenuBar.checked = appState.menuAutoHide;
     }
+    if (activeElement() !== current.resumeOnStart) {
+      current.resumeOnStart.checked = appState.resumeOnStart;
+    }
     if (activeElement() !== current.languageSelect) {
       current.languageSelect.value = appState.language;
     }
@@ -1380,6 +1384,43 @@ export const startSettingsDialog = (
     return { autoHideMenuBar: box, card: container };
   };
 
+  const resumeCard = (): {
+    readonly card: HTMLElement;
+    readonly resumeOnStart: HTMLInputElement;
+  } => {
+    const container = document.createElement("section");
+    container.className = "lounge-ui-card";
+
+    const head = document.createElement("div");
+    head.className = "lounge-ui-card-head";
+    const name = document.createElement("span");
+    name.className = "lounge-ui-card-title";
+    name.textContent = t("settings.resume");
+    head.append(name);
+    container.append(head);
+
+    const description = document.createElement("p");
+    description.className = "lounge-ui-card-description";
+    description.textContent = t("settings.resumeDescription");
+    container.append(description);
+
+    const row = document.createElement("div");
+    row.className = "lounge-ui-field";
+    const label = document.createElement("label");
+    label.textContent = t("settings.resumeOnStart");
+    const box = document.createElement("input");
+    box.id = "lounge-resume-on-start";
+    box.type = "checkbox";
+    label.htmlFor = box.id;
+    box.addEventListener("change", () => {
+      sendApp({ action: "set-resume-on-start", value: box.checked });
+    });
+    row.append(label, box);
+    container.append(row);
+
+    return { card: container, resumeOnStart: box };
+  };
+
   const appearanceCards = (): {
     readonly customTheme: HTMLInputElement;
     readonly modeCard: HTMLElement;
@@ -1539,8 +1580,15 @@ export const startSettingsDialog = (
     generalHeading.textContent = t("settings.general");
     const language = languageCard();
     const updates = updatesCard();
+    const resume = resumeCard();
     const menu = menuCard();
-    generalView.append(generalHeading, language.card, updates.card, menu.card);
+    generalView.append(
+      generalHeading,
+      language.card,
+      updates.card,
+      resume.card,
+      menu.card
+    );
 
     const appearanceView = document.createElement("section");
     appearanceView.className = "lounge-ui-settings-view";
@@ -1577,6 +1625,7 @@ export const startSettingsDialog = (
       languageSelect: language.languageSelect,
       menuCard: menu.card,
       pluginViews,
+      resumeOnStart: resume.resumeOnStart,
       root,
       sidebar,
       status,

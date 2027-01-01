@@ -526,6 +526,7 @@ export const appStateSchema = z.strictObject({
   customTheme: z.boolean(),
   isMac: z.boolean(),
   menuAutoHide: z.boolean(),
+  resumeOnStart: z.boolean(),
   themeMode: themeModePreferenceSchema,
 });
 
@@ -559,6 +560,10 @@ export type ThemeState = z.infer<typeof themeStateSchema>;
 export const appCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("set-menu-auto-hide"),
+    value: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal("set-resume-on-start"),
     value: z.boolean(),
   }),
   z.strictObject({

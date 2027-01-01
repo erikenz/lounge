@@ -410,6 +410,7 @@ const createHarness = (
         customTheme: false,
         isMac: false,
         menuAutoHide: false,
+        resumeOnStart: false,
         themeMode: "system",
         ...state,
       };
@@ -1137,6 +1138,31 @@ describe("settings dialog", () => {
       expect(harness.handlers.appCommands).toStrictEqual([
         { action: "set-menu-auto-hide", value: true },
       ]);
+    });
+
+    it("sends the resume toggle on the app channel and follows pushed state", () => {
+      const harness = createHarness();
+      harness.open();
+      harness.pushAppState({ resumeOnStart: false });
+
+      const box = fieldControl(harness.document, "lounge-resume-on-start");
+
+      expect(box.checked).toBe(false);
+
+      box.checked = true;
+      box.dispatch("change");
+
+      expect(harness.handlers.appCommands).toStrictEqual([
+        { action: "set-resume-on-start", value: true },
+      ]);
+
+      harness.pushAppState({ resumeOnStart: true });
+
+      expect(box.checked).toBe(true);
+
+      harness.pushAppState({ resumeOnStart: false });
+
+      expect(box.checked).toBe(false);
     });
 
     it("hides the menu-bar card on macOS", () => {
