@@ -36,6 +36,7 @@ import type {
   JsonValue,
   LoungeConfig,
   MenuConfig,
+  ResumeConfig,
   ThemeModePreference,
   UpdatesConfig,
   WindowState,
@@ -50,6 +51,9 @@ export type ConfigPath =
   | "menu"
   | "menu.autoHide"
   | "plugins"
+  | "resume"
+  | "resume.enabled"
+  | "resume.lastUrl"
   | "updates"
   | "updates.checkOnStart"
   | "version"
@@ -80,13 +84,19 @@ type PathValue<P extends ConfigPath> = P extends `window.${infer K}`
                   ? MenuConfig
                   : P extends "menu.autoHide"
                     ? boolean
-                    : P extends "language"
-                      ? string
-                      : P extends "volume" | "version"
-                        ? number
-                        : P extends "plugins"
-                          ? Record<string, JsonValue>
-                          : never;
+                    : P extends "resume"
+                      ? ResumeConfig
+                      : P extends "resume.enabled"
+                        ? boolean
+                        : P extends "resume.lastUrl"
+                          ? string
+                          : P extends "language"
+                            ? string
+                            : P extends "volume" | "version"
+                              ? number
+                              : P extends "plugins"
+                                ? Record<string, JsonValue>
+                                : never;
 
 export interface ConfigStoreOptions {
   /** Directory holding the config file; created on first write. */

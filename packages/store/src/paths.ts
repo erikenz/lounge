@@ -21,6 +21,7 @@ export const CONFIG_TOP_LEVEL_KEYS = new Set([
   "language",
   "menu",
   "plugins",
+  "resume",
   "updates",
   "version",
   "volume",

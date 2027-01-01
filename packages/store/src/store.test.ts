@@ -20,9 +20,11 @@ import {
   DEFAULT_CHECK_ON_START,
   DEFAULT_CUSTOM_THEME,
   DEFAULT_MENU_AUTO_HIDE,
+  DEFAULT_RESUME_ON_START,
   DEFAULT_THEME_MODE,
   DEFAULT_VOLUME,
   menuSchema,
+  resumeSchema,
   updatesSchema,
 } from "./schema";
 import { createConfigStore } from "./store";
@@ -88,6 +90,7 @@ describe("store", () => {
       expect(store.get("plugins")).toStrictEqual({});
       expect(store.get("updates.checkOnStart")).toBe(DEFAULT_CHECK_ON_START);
       expect(store.get("menu.autoHide")).toBe(DEFAULT_MENU_AUTO_HIDE);
+      expect(store.get("resume.enabled")).toBe(DEFAULT_RESUME_ON_START);
       expect(store.get("appearance.customTheme")).toBe(DEFAULT_CUSTOM_THEME);
       expect(store.get("appearance.mode")).toBe(DEFAULT_THEME_MODE);
       await expect(fileExists(filePath)).resolves.toBe(false);
@@ -121,6 +124,31 @@ describe("store", () => {
       await reopened.dispose();
     });
 
+    it("persists the resume option and last page, and clears the page when disabled", async () => {
+      const store = await openStore();
+      store.set("resume.enabled", true);
+      store.set("resume.lastUrl", "https://music.youtube.com/watch?v=abc");
+      await store.flush();
+      await store.dispose();
+
+      const reopened = await openStore();
+
+      expect(reopened.get("resume")).toStrictEqual({
+        enabled: true,
+        lastUrl: "https://music.youtube.com/watch?v=abc",
+      });
+
+      reopened.set("resume", { enabled: false });
+      await reopened.flush();
+      await reopened.dispose();
+
+      const cleared = await openStore();
+
+      expect(cleared.get("resume")).toStrictEqual({ enabled: false });
+
+      await cleared.dispose();
+    });
+
     it("gives a file written before the updates key the default", async () => {
       // The key was added after the file format shipped: an older document must
       // load as-is, not be backed up as invalid.
@@ -133,6 +161,7 @@ describe("store", () => {
 
       expect(store.get("updates.checkOnStart")).toBe(DEFAULT_CHECK_ON_START);
       expect(store.get("menu.autoHide")).toBe(DEFAULT_MENU_AUTO_HIDE);
+      expect(store.get("resume.enabled")).toBe(DEFAULT_RESUME_ON_START);
       expect(store.get("volume")).toBe(0.5);
 
       await store.dispose();
@@ -413,6 +442,9 @@ describe("store", () => {
             checkOnStart: DEFAULT_CHECK_ON_START,
           }),
           menu: menuSchema.default({ autoHide: DEFAULT_MENU_AUTO_HIDE }),
+          resume: resumeSchema.default({
+            enabled: DEFAULT_RESUME_ON_START,
+          }),
           appearance: appearanceSchema.default({
             customTheme: DEFAULT_CUSTOM_THEME,
             mode: DEFAULT_THEME_MODE,

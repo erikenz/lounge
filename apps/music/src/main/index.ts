@@ -30,6 +30,8 @@ import { isMacAppSigned } from "@lounge/shell/mac-signing";
 import { isPermissionGranted } from "@lounge/shell/permissions";
 import { createPushService } from "@lounge/shell/push-service";
 import { resolveRemoteDebuggingPlan } from "@lounge/shell/remote-debugging";
+import { createPageResumeBinder, resumeStartupUrl } from "@lounge/shell/resume";
+import type { ResumeWindowSeam } from "@lounge/shell/resume";
 import { settingsShortcutAction } from "@lounge/shell/settings-shortcut";
 import {
   createSmokeRun,
@@ -49,6 +51,7 @@ import {
   DEFAULT_CHECK_ON_START,
   DEFAULT_CUSTOM_THEME,
   DEFAULT_MENU_AUTO_HIDE,
+  DEFAULT_RESUME_ON_START,
   DEFAULT_THEME_MODE,
 } from "@lounge/store";
 import type { ConfigStore, WindowState } from "@lounge/store";
@@ -67,7 +70,11 @@ import {
   shell,
 } from "electron";
 
-import { isMusicHomeUrl, MUSIC_ORIGIN } from "../shared/music-origin";
+import {
+  isMusicHomeUrl,
+  isMusicUrl,
+  MUSIC_ORIGIN,
+} from "../shared/music-origin";
 import { isSignInUrl } from "../shared/sign-in-origin";
 import { aboutDialogOptions, OPEN_REPOSITORY_BUTTON } from "./about";
 import type { AboutInfo } from "./about";
@@ -326,6 +333,54 @@ let smokeRun: SmokeRun | undefined;
  */
 const videoEvents = createVideoEventBus();
 
+/**
+ * Remembers the music page for the next start while the resume option is on.
+ *
+ * Only URLs on the music origin are saved; sign-in and error pages pass an
+ * origin rule that never matches, so they can never become the startup URL.
+ */
+const pageResume = createPageResumeBinder(
+  {
+    enabled: () => configStore?.get("resume.enabled") === true,
+    saveUrl: (url) => {
+      try {
+        configStore?.set("resume.lastUrl", url);
+      } catch (error: unknown) {
+        console.warn("[lounge-music] could not persist the last page", error);
+      }
+    },
+  },
+  isMusicUrl
+);
+
+/** The BrowserWindow seam the shared page-resume binder is driven through. */
+const resumeWindowSeam = (window: BrowserWindow): ResumeWindowSeam => ({
+  currentUrl: () =>
+    window.isDestroyed() || window.webContents.isDestroyed()
+      ? undefined
+      : window.webContents.getURL(),
+  onClose: (listener) => {
+    window.on("close", listener);
+  },
+  onNavigate: (listener) => {
+    window.webContents.on("did-navigate", (_event, url) => {
+      listener(url);
+    });
+    window.webContents.on(
+      "did-navigate-in-page",
+      (_event, url, isMainFrame) => {
+        if (isMainFrame) {
+          listener(url);
+        }
+      }
+    );
+  },
+});
+
+const bindPageResume = (window: BrowserWindow): void => {
+  pageResume.bind(resumeWindowSeam(window));
+};
+
 const warnTheme = (message: string): void => {
   console.warn("[lounge-music] theme", message);
 };
@@ -449,6 +504,8 @@ pushService.register("app-state", {
     customTheme: currentAppearance().customTheme,
     isMac: process.platform === "darwin",
     menuAutoHide: configStore?.get("menu.autoHide") ?? DEFAULT_MENU_AUTO_HIDE,
+    resumeOnStart:
+      configStore?.get("resume.enabled") ?? DEFAULT_RESUME_ON_START,
     themeMode: currentAppearance().mode,
   }),
   primeOnLoad: true,
@@ -510,6 +567,10 @@ const steerBackToMusic = (): void => {
   }
   void loadInWindow(window, MUSIC_ORIGIN);
 };
+
+/** Where the music window opens: the saved page when resume is on, else home. */
+const musicStartupUrl = (): string =>
+  resumeStartupUrl(configStore?.get("resume"), isMusicUrl, MUSIC_ORIGIN);
 
 interface Debounced {
   /** Runs the task after the delay, restarting the timer when called again. */
@@ -838,6 +899,22 @@ const handleAppCommand = (payload: AppCommand): void => {
     case "set-menu-auto-hide": {
       store.set("menu.autoHide", payload.value);
       applyMenuAutoHide(musicWindow, payload.value);
+      pushService.push("app-state");
+      return;
+    }
+    case "set-resume-on-start": {
+      if (payload.value) {
+        store.set("resume.enabled", true);
+        // The page already open is the one that should resume, even before
+        // any further navigation.
+        if (musicWindow !== undefined && !musicWindow.isDestroyed()) {
+          pageResume.capture(resumeWindowSeam(musicWindow));
+        }
+      } else {
+        // Turning the option off forgets the saved page instead of keeping a
+        // stale URL around until it is re-enabled.
+        store.set("resume", { enabled: false });
+      }
       pushService.push("app-state");
       return;
     }
@@ -1188,13 +1265,14 @@ const openMainWindow = (): void => {
   );
   musicWindow = window;
   bindWindowGeometry(window);
+  bindPageResume(window);
   attachSettingsShortcut(window);
   if (activeCore === undefined) {
     attachCoreToWindow(window);
   } else {
     activeCore.retarget(toWebContentsLike(window.webContents));
   }
-  void loadInWindow(window, MUSIC_ORIGIN);
+  void loadInWindow(window, musicStartupUrl());
 };
 
 /** Focuses the main window when it exists, otherwise recreates it. */
@@ -1448,6 +1526,7 @@ const bootstrap = async (): Promise<void> => {
     });
 
     bindWindowGeometry(mainWindow);
+    bindPageResume(mainWindow);
 
     // Startup ordering (issue #70): the persisted request-blocking rules must be
     // registered on the session's `webRequest` BEFORE the first navigation to
@@ -1463,7 +1542,7 @@ const bootstrap = async (): Promise<void> => {
     //
     await startMusicSession({
       loadMusicPage: async () => {
-        await loadInWindow(mainWindow, MUSIC_ORIGIN);
+        await loadInWindow(mainWindow, musicStartupUrl());
       },
       startPlugins: async () => {
         // Read the module-level store here: a closure does not keep the
@@ -1573,6 +1652,7 @@ const shutdown = async (): Promise<void> => {
   // Before anything is torn down: the window is still alive here, the store is
   // still writable, and this is the last moment the geometry can be recorded.
   flushGeometry?.();
+  pageResume.flush();
   // The bus name goes first: a shell must stop seeing a player whose commands
   // would have nowhere to land while the runtime and the store are torn down.
   mprisService?.dispose();

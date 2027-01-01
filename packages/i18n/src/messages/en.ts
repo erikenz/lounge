@@ -245,6 +245,10 @@ const en = {
   "settings.resetting": "resetting {plugin}…",
   "settings.resetTitle":
     "Reset this plugin's settings to their schema defaults",
+  "settings.resume": "Resume where you left off",
+  "settings.resumeDescription":
+    "Open the last page you were on when the app starts. Window size and position are always remembered.",
+  "settings.resumeOnStart": "Remember the last page",
   "settings.searchPlaceholder": "Type to search…",
   "settings.title": "Settings",
 

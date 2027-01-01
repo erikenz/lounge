@@ -257,6 +257,10 @@ const es = {
   "settings.resetting": "restableciendo {plugin}…",
   "settings.resetTitle":
     "Restablecer la configuración de este complemento a sus valores predeterminados",
+  "settings.resume": "Reanudar donde lo dejaste",
+  "settings.resumeDescription":
+    "Vuelve a abrir la última página en la que estabas al iniciar la aplicación. El tamaño y la posición de la ventana siempre se recuerdan.",
+  "settings.resumeOnStart": "Recordar la última página",
   "settings.searchPlaceholder": "Escribe para buscar…",
   "settings.title": "Configuración",
 

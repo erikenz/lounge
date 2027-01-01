@@ -261,18 +261,21 @@ describe("app settings schemas", () => {
         customTheme: true,
         isMac: false,
         menuAutoHide: true,
+        resumeOnStart: false,
         themeMode: "system",
       },
       {
         customTheme: false,
         isMac: true,
         menuAutoHide: false,
+        resumeOnStart: true,
         themeMode: "dark",
       },
       {
         customTheme: true,
         isMac: false,
         menuAutoHide: false,
+        resumeOnStart: false,
         themeMode: "light",
       },
     ]) {
@@ -285,13 +288,22 @@ describe("app settings schemas", () => {
         customTheme: true,
         isMac: false,
         menuAutoHide: "yes",
+        resumeOnStart: false,
         themeMode: "system",
       },
       {
         customTheme: true,
         isMac: false,
         menuAutoHide: true,
+        resumeOnStart: false,
         themeMode: "auto",
+      },
+      {
+        customTheme: true,
+        isMac: false,
+        menuAutoHide: true,
+        resumeOnStart: "yes",
+        themeMode: "system",
       },
       { customTheme: true, isMac: false, menuAutoHide: true },
       { autoHide: true },
@@ -303,6 +315,7 @@ describe("app settings schemas", () => {
   it("accepts only the known app commands with valid values", () => {
     for (const command of [
       { action: "set-menu-auto-hide", value: true },
+      { action: "set-resume-on-start", value: true },
       { action: "set-custom-theme", value: false },
       { action: "set-theme-mode", value: "system" },
       { action: "set-theme-mode", value: "dark" },
@@ -314,6 +327,8 @@ describe("app settings schemas", () => {
     for (const command of [
       { action: "set-menu-auto-hide" },
       { action: "set-menu-auto-hide", value: "yes" },
+      { action: "set-resume-on-start" },
+      { action: "set-resume-on-start", value: "yes" },
       { action: "set-custom-theme", value: "yes" },
       { action: "set-theme-mode", value: "auto" },
       { action: "set-check-on-start", value: true },
